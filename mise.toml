@@ -1,0 +1,23 @@
+[tools]
+go = "1.27.4"
+sqlc = "1.31.1"
+# Must equal the github.com/a-h/templ version in go.mod; bump both together.
+"aqua:a-h/templ" = "0.3.1118"
+"aqua:tailwindlabs/tailwindcss" = "4.3.5"
+
+[tasks.generate]
+description = "Generate sqlc and templ code"
+run = ["sqlc generate", "templ generate"]
+
+[tasks.css]
+description = "Build Tailwind CSS"
+run = "tailwindcss -i internal/web/app.css -o internal/web/static/app.css --minify"
+
+[tasks.test]
+description = "Run all tests"
+run = "go test ./..."
+
+[tasks.run]
+description = "Generate, build CSS and start the server"
+depends = ["generate", "css"]
+run = "go run ./cmd/mwga serve"
