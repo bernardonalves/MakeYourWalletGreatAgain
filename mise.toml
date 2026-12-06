@@ -4,6 +4,7 @@ sqlc = "1.31.1"
 # Must equal the github.com/a-h/templ version in go.mod; bump both together.
 "aqua:a-h/templ" = "0.3.1118"
 "aqua:tailwindlabs/tailwindcss" = "4.3.5"
+golangci-lint = "2.15.0"
 
 [tasks.generate]
 description = "Generate sqlc and templ code"

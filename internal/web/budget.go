@@ -65,13 +65,14 @@ func (s *Server) budgetPage(ctx context.Context, month, open string) (views.Budg
 	if p.View, err = s.budget.Month(ctx, month); err != nil {
 		return p, err
 	}
-	if open != "" {
-		c, err := s.budget.Category(ctx, month, open)
-		if err != nil {
-			return p, err
-		}
-		p.Detail, err = s.categoryDetail(ctx, month, c)
+	if open == "" {
+		return p, nil
 	}
+	c, err := s.budget.Category(ctx, month, open)
+	if err != nil {
+		return p, err
+	}
+	p.Detail, err = s.categoryDetail(ctx, month, c)
 	return p, err
 }
 

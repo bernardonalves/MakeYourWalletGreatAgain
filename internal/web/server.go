@@ -115,7 +115,7 @@ func serveFile(name, contentType string) http.HandlerFunc {
 		}
 		w.Header().Set("Content-Type", contentType)
 		w.Header().Set("Cache-Control", "no-cache")
-		w.Write(b)
+		_, _ = w.Write(b)
 	}
 }
 

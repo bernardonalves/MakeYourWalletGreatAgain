@@ -1,0 +1,30 @@
+version: "2"
+
+linters:
+  # errcheck, govet, ineffassign, staticcheck, unused
+  default: standard
+  enable:
+    - bodyclose
+    - misspell
+    - sqlclosecheck
+    - unconvert
+  settings:
+    errcheck:
+      exclude-functions:
+        # Deferred after Commit, where it returns sql.ErrTxDone by design.
+        - (*database/sql.Tx).Rollback
+  exclusions:
+    # sqlc and templ output carries "Code generated ... DO NOT EDIT."
+    generated: strict
+    # Close, Flush, RemoveAll and print calls.
+    presets:
+      - std-error-handling
+    rules:
+      # Test setup calls whose failures surface in the assertions that follow.
+      - path: _test\.go
+        linters:
+          - errcheck
+
+formatters:
+  enable:
+    - gofmt

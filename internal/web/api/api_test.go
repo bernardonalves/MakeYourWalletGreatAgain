@@ -119,7 +119,7 @@ func TestCreateTransactionErrors(t *testing.T) {
 		{`{"account":"Checking","amount":1,"category":"Missing"}`, 422, "category"},
 		{`{"account":"Checking","amount":1,"date":"06/12/2026"}`, 422, "date"},
 		{`{"account":"Checking","amount":1,"id":"not-a-uuid"}`, 422, "id"},
-		{`{"account":"Checking","ammount":1}`, 400, ""},
+		{`{"account":"Checking","ammount":1}`, 400, ""}, //nolint:misspell // a deliberately unknown field
 		{`{`, 400, ""},
 	}
 	for _, c := range cases {

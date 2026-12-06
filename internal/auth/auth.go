@@ -62,7 +62,7 @@ func (s *Service) CreateUser(ctx context.Context, username, password string) err
 func (s *Service) Login(ctx context.Context, username, password string) (string, time.Time, error) {
 	u, err := s.q.GetUserByUsername(ctx, strings.TrimSpace(username))
 	if errors.Is(err, sql.ErrNoRows) {
-		bcrypt.CompareHashAndPassword(dummyHash, []byte(password))
+		_ = bcrypt.CompareHashAndPassword(dummyHash, []byte(password))
 		return "", time.Time{}, ErrInvalidCredentials
 	}
 	if err != nil {
