@@ -271,7 +271,7 @@ func sidebar(s *Sidebar) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 19, "</div><div class=\"grid grid-cols-2 gap-2 border-t border-navy-800 px-3 pt-3\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 19, "</div><div class=\"grid grid-cols-2 gap-2 border-t border-navy-800 px-3 py-3\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -363,7 +363,7 @@ func sidebar(s *Sidebar) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 26, "<span class=\"privacy:hidden\">Embezzle</span> <span class=\"hidden privacy:inline\">Bestow</span></button></div><div class=\"flex items-center gap-3 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" class=\"size-8 shrink-0 text-navy-400\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"10\"></circle> <circle cx=\"12\" cy=\"10\" r=\"3.25\"></circle> <path d=\"M5.5 19c1.5-2.4 3.8-3.6 6.5-3.6s5 1.2 6.5 3.6\" stroke-linecap=\"round\"></path></svg> <span class=\"min-w-0 flex-1 truncate text-sm text-white\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 26, "<span class=\"privacy:hidden\">Embezzle</span> <span class=\"hidden privacy:inline\">Bestow</span></button></div><div class=\"flex items-center gap-3 border-t border-navy-800 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" class=\"size-8 shrink-0 text-navy-400\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"10\"></circle> <circle cx=\"12\" cy=\"10\" r=\"3.25\"></circle> <path d=\"M5.5 19c1.5-2.4 3.8-3.6 6.5-3.6s5 1.2 6.5 3.6\" stroke-linecap=\"round\"></path></svg> <span class=\"min-w-0 flex-1 truncate text-sm text-white\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
