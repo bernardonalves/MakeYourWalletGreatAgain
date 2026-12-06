@@ -57,32 +57,6 @@ templ NewAccount(name, onBudget, balance, errMsg string) {
 	}
 }
 
-templ EditAccount(a ledger.Account, errMsg string) {
-	@Layout(a.Name, true) {
-		<h1 class="mb-4 text-xl font-semibold">Edit { a.Name }</h1>
-		@ErrorBanner(errMsg)
-		<form method="post" action={ templ.URL("/accounts/" + a.ID) } class="space-y-4">
-			<div>
-				<label for="name" class={ label }>Name</label>
-				<input id="name" name="name" value={ a.Name } required class={ input }/>
-			</div>
-			<button class={ button }>Save</button>
-		</form>
-		<div class="mt-8 border-t border-stone-200 pt-4 dark:border-stone-800">
-			if a.Closed {
-				<form method="post" action={ templ.URL("/accounts/" + a.ID + "/reopen") }>
-					<button class={ subtle }>Reopen account</button>
-				</form>
-			} else {
-				<form method="post" action={ templ.URL("/accounts/" + a.ID + "/close") } data-confirm="Close this account?">
-					<button class={ danger }>Close account</button>
-				</form>
-				<p class="mt-2 text-sm text-stone-500">Only accounts with a zero balance can be closed.</p>
-			}
-		</div>
-	}
-}
-
 func filterAccounts(accounts []ledger.Account, include func(ledger.Account) bool) []ledger.Account {
 	var out []ledger.Account
 	for _, a := range accounts {

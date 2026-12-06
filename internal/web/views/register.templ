@@ -1,6 +1,7 @@
 package views
 
 import (
+	"net/url"
 	"strconv"
 
 	"mwga/internal/ledger"
@@ -18,6 +19,8 @@ type TxForm struct {
 	Notes      string
 	Cleared    bool
 	Error      string
+	From       string // the page section to re-render after saving, see web.renderFrom
+	Focus      bool   // focus the amount field (after adding a transaction)
 }
 
 type FormOptions struct {
@@ -27,39 +30,65 @@ type FormOptions struct {
 }
 
 type RegisterPage struct {
-	Account ledger.Account
-	Rows    []ledger.RegisterRow
-	Page    int
-	Pages   int
-	Form    TxForm
-	Options FormOptions
+	Account      ledger.Account
+	Rows         []ledger.RegisterRow
+	Page         int
+	Pages        int
+	Form         TxForm
+	Options      FormOptions
+	AddOpen      bool
+	SettingsOpen bool
+	AccountError string
+	From         string
 }
 
 templ Register(p RegisterPage) {
 	@Layout(p.Account.Name, true) {
+		@RegisterBody(p)
+	}
+}
+
+templ RegisterBody(p RegisterPage) {
+	<div id="register">
 		<div class="mb-4 flex items-start justify-between gap-4">
 			<div>
 				<h1 class="text-xl font-semibold">{ p.Account.Name }</h1>
 				<p class="text-sm text-stone-500">
+					if p.Account.Closed {
+						Closed -
+					}
 					if !p.Account.OnBudget {
 						Off budget -
 					}
 					Cleared { money(p.Account.ClearedBalance) }
 				</p>
 			</div>
-			<div class="text-right">
-				<p class={ "text-xl font-semibold " + amountClass(p.Account.Balance) }>{ money(p.Account.Balance) }</p>
-				<a href={ templ.URL("/accounts/" + p.Account.ID + "/edit") } class={ "text-sm " + link }>Edit account</a>
-			</div>
+			<p class={ "text-xl font-semibold " + amountClass(p.Account.Balance) }>{ money(p.Account.Balance) }</p>
 		</div>
+		<details class={ card + " mb-4 p-4" } open?={ p.SettingsOpen }>
+			<summary class="cursor-pointer text-sm font-medium text-stone-500">Account settings</summary>
+			<div class="mt-4 space-y-4">
+				@ErrorBanner(p.AccountError)
+				<form hx-post={ "/accounts/" + p.Account.ID } hx-target="#register" hx-swap="outerHTML" hx-disable="find button" class="flex gap-2">
+					<input name="name" value={ p.Account.Name } required aria-label="Account name" class={ input }/>
+					<button class={ subtle }>Rename</button>
+				</form>
+				if p.Account.Closed {
+					<button hx-post={ "/accounts/" + p.Account.ID + "/reopen" } hx-target="#register" hx-swap="outerHTML" class={ subtle }>Reopen account</button>
+				} else {
+					<button hx-post={ "/accounts/" + p.Account.ID + "/close" } hx-confirm="Close this account?" hx-target="#register" hx-swap="outerHTML" class={ danger }>Close account</button>
+					<p class="text-sm text-stone-500">Only accounts with a zero balance can be closed.</p>
+				}
+			</div>
+		</details>
 		if !p.Account.Closed {
-			<details class={ card + " mb-6 p-4" } open?={ p.Form.Error != "" || len(p.Rows) == 0 }>
+			<details class={ card + " mb-6 p-4" } open?={ p.AddOpen || len(p.Rows) == 0 }>
 				<summary class="cursor-pointer font-medium">Add transaction</summary>
-				<form method="post" action="/transactions" class="mt-4 space-y-4">
+				<form hx-post="/transactions" hx-target="#register" hx-swap="outerHTML" hx-disable="find button[type=submit]" class="mt-4 space-y-4">
 					<input type="hidden" name="id" value={ p.Form.ID }/>
 					<input type="hidden" name="account_id" value={ p.Account.ID }/>
 					@TxFields(p.Form, p.Options, false)
-					<button class={ button + " w-full" }>Add</button>
+					<button type="submit" class={ button + " w-full" }>Add</button>
 				</form>
 			</details>
 		}
@@ -68,40 +97,7 @@ templ Register(p RegisterPage) {
 		} else {
 			<ul class={ card + " divide-y divide-stone-200 dark:divide-stone-800" }>
 				for _, r := range p.Rows {
-					<li>
-						<a href={ templ.URL("/transactions/" + r.ID + "/edit") } class="flex items-center gap-3 px-4 py-3">
-							<div class="min-w-0 flex-1">
-								<p class="truncate">
-									if r.TransferAccountName != "" {
-										Transfer: { r.TransferAccountName }
-									} else if r.Payee != "" {
-										{ r.Payee }
-									} else {
-										<span class="text-stone-400">No payee</span>
-									}
-								</p>
-								<p class="truncate text-sm text-stone-500">
-									{ r.Date }
-									if r.Category != "" {
-										- { r.Category }
-									}
-									if r.Notes != "" {
-										- { r.Notes }
-									}
-								</p>
-							</div>
-							<div class="text-right">
-								<p class={ amountClass(r.Amount) }>{ money(r.Amount) }</p>
-								<p class="text-xs text-stone-400">
-									if r.Reconciled {
-										reconciled
-									} else if r.Cleared {
-										cleared
-									}
-								</p>
-							</div>
-						</a>
-					</li>
+					@TxRow(r, p.From)
 				}
 			</ul>
 			if p.Pages > 1 {
@@ -120,15 +116,72 @@ templ Register(p RegisterPage) {
 				</nav>
 			}
 		}
-	}
+	</div>
+}
+
+// TxRow is one transaction; tapping it swaps in TxEditor.
+templ TxRow(r ledger.RegisterRow, from string) {
+	<li id={ "tx-" + r.ID }>
+		<button type="button" hx-get={ "/transactions/" + r.ID + "/edit?from=" + url.QueryEscape(from) } hx-target={ "#tx-" + r.ID } hx-swap="outerHTML" class="flex w-full items-center gap-3 px-4 py-3 text-left">
+			<div class="min-w-0 flex-1">
+				<p class="truncate">
+					if r.TransferAccountName != "" {
+						Transfer: { r.TransferAccountName }
+					} else if r.Payee != "" {
+						{ r.Payee }
+					} else {
+						<span class="text-stone-400">No payee</span>
+					}
+				</p>
+				<p class="truncate text-sm text-stone-500">
+					{ r.Date }
+					if r.Category != "" {
+						- { r.Category }
+					}
+					if r.Notes != "" {
+						- { r.Notes }
+					}
+				</p>
+			</div>
+			<div class="text-right">
+				<p class={ amountClass(r.Amount) }>{ money(r.Amount) }</p>
+				<p class="text-xs text-stone-400">
+					if r.Reconciled {
+						reconciled
+					} else if r.Cleared {
+						cleared
+					}
+				</p>
+			</div>
+		</button>
+	</li>
+}
+
+// TxEditor replaces a TxRow while editing. Save, Cancel and Delete re-render the
+// section named by f.From (the server retargets the swap there).
+templ TxEditor(f TxForm, o FormOptions, reconciled bool) {
+	<li id={ "tx-" + f.ID } class="bg-stone-100 px-4 py-4 dark:bg-stone-800/60">
+		if reconciled {
+			<p class="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-200 dark:bg-amber-950 dark:text-amber-200 dark:ring-amber-900">This transaction is reconciled. Changing it changes a balance you already matched against a statement.</p>
+		}
+		<form hx-post={ "/transactions/" + f.ID } hx-target={ "#tx-" + f.ID } hx-swap="outerHTML" hx-disable="find button" class="space-y-4">
+			<input type="hidden" name="from" value={ f.From }/>
+			@TxFields(f, o, true)
+			<div class="flex gap-2">
+				<button type="submit" class={ button + " flex-1" }>Save</button>
+				<button type="button" hx-get={ "/refresh?from=" + url.QueryEscape(f.From) } hx-target={ "#tx-" + f.ID } class={ subtle }>Cancel</button>
+				<button type="button" hx-post={ "/transactions/" + f.ID + "/delete?from=" + url.QueryEscape(f.From) } hx-confirm="Delete this transaction?" hx-target={ "#tx-" + f.ID } class={ danger }>Delete</button>
+			</div>
+		</form>
+	</li>
 }
 
 templ TxFields(f TxForm, o FormOptions, showAccount bool) {
 	@ErrorBanner(f.Error)
 	if showAccount {
 		<div>
-			<label for="account_id" class={ label }>Account</label>
-			<select id="account_id" name="account_id" class={ input }>
+			<label for={ "account-" + f.ID } class={ label }>Account</label>
+			<select id={ "account-" + f.ID } name="account_id" class={ input }>
 				for _, a := range o.Accounts {
 					<option value={ a.ID } selected?={ a.ID == f.AccountID }>{ a.Name }</option>
 				}
@@ -136,37 +189,37 @@ templ TxFields(f TxForm, o FormOptions, showAccount bool) {
 		</div>
 	}
 	<div class="grid grid-cols-2 gap-2">
-		<label class={ "flex items-center justify-center rounded-lg border border-stone-300 py-2.5 has-checked:border-rose-700 has-checked:bg-rose-700 has-checked:text-white dark:border-stone-700" }>
+		<label class="flex items-center justify-center rounded-lg border border-stone-300 py-2.5 has-checked:border-rose-700 has-checked:bg-rose-700 has-checked:text-white dark:border-stone-700">
 			<input type="radio" name="kind" value="expense" checked?={ f.Kind != "income" } class="sr-only"/>
 			Expense
 		</label>
-		<label class={ "flex items-center justify-center rounded-lg border border-stone-300 py-2.5 has-checked:border-emerald-700 has-checked:bg-emerald-700 has-checked:text-white dark:border-stone-700" }>
+		<label class="flex items-center justify-center rounded-lg border border-stone-300 py-2.5 has-checked:border-emerald-700 has-checked:bg-emerald-700 has-checked:text-white dark:border-stone-700">
 			<input type="radio" name="kind" value="income" checked?={ f.Kind == "income" } class="sr-only"/>
 			Income
 		</label>
 	</div>
 	<div class="grid grid-cols-2 gap-3">
 		<div>
-			<label for="amount" class={ label }>Amount</label>
-			<input id="amount" name="amount" value={ f.Amount } inputmode="decimal" placeholder="0.00" autocomplete="off" required class={ input + " tabular-nums" }/>
+			<label for={ "amount-" + f.ID } class={ label }>Amount</label>
+			<input id={ "amount-" + f.ID } name="amount" value={ f.Amount } inputmode="decimal" placeholder="0.00" autocomplete="off" required autofocus?={ f.Focus } class={ input + " tabular-nums" }/>
 		</div>
 		<div>
-			<label for="date" class={ label }>Date</label>
-			<input id="date" name="date" type="date" value={ f.Date } required class={ input }/>
+			<label for={ "date-" + f.ID } class={ label }>Date</label>
+			<input id={ "date-" + f.ID } name="date" type="date" value={ f.Date } required class={ input }/>
 		</div>
 	</div>
 	<div>
-		<label for="payee" class={ label }>Payee</label>
-		<input id="payee" name="payee" value={ f.Payee } list="payee-list" autocomplete="off" class={ input }/>
-		<datalist id="payee-list">
+		<label for={ "payee-" + f.ID } class={ label }>Payee</label>
+		<input id={ "payee-" + f.ID } name="payee" value={ f.Payee } list={ "payees-" + f.ID } autocomplete="off" class={ input }/>
+		<datalist id={ "payees-" + f.ID }>
 			for _, p := range o.Payees {
 				<option value={ p }></option>
 			}
 		</datalist>
 	</div>
 	<div>
-		<label for="category_id" class={ label }>Category</label>
-		<select id="category_id" name="category_id" class={ input }>
+		<label for={ "category-" + f.ID } class={ label }>Category</label>
+		<select id={ "category-" + f.ID } name="category_id" class={ input }>
 			<option value="">Uncategorized</option>
 			for _, g := range o.Groups {
 				<optgroup label={ g.Name }>
@@ -180,30 +233,11 @@ templ TxFields(f TxForm, o FormOptions, showAccount bool) {
 		</select>
 	</div>
 	<div>
-		<label for="notes" class={ label }>Notes</label>
-		<input id="notes" name="notes" value={ f.Notes } autocomplete="off" class={ input }/>
+		<label for={ "notes-" + f.ID } class={ label }>Notes</label>
+		<input id={ "notes-" + f.ID } name="notes" value={ f.Notes } autocomplete="off" class={ input }/>
 	</div>
 	<label class="flex items-center gap-2">
 		<input type="checkbox" name="cleared" value="1" checked?={ f.Cleared } class="size-5"/>
 		<span>Cleared</span>
 	</label>
-}
-
-templ EditTransaction(f TxForm, o FormOptions, reconciled bool) {
-	@Layout("Edit transaction", true) {
-		<h1 class="mb-4 text-xl font-semibold">Edit transaction</h1>
-		if reconciled {
-			<p class="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-200 dark:bg-amber-950 dark:text-amber-200 dark:ring-amber-900">This transaction is reconciled. Changing it changes a balance you already matched against a statement.</p>
-		}
-		<form method="post" action={ templ.URL("/transactions/" + f.ID) } class="space-y-4">
-			@TxFields(f, o, true)
-			<div class="flex gap-3">
-				<button class={ button + " flex-1" }>Save</button>
-				<a href={ templ.URL("/accounts/" + f.AccountID) } class={ subtle + " flex items-center" }>Cancel</a>
-			</div>
-		</form>
-		<form method="post" action={ templ.URL("/transactions/" + f.ID + "/delete") } data-confirm="Delete this transaction?" class="mt-8 border-t border-stone-200 pt-4 dark:border-stone-800">
-			<button class={ danger }>Delete transaction</button>
-		</form>
-	}
 }

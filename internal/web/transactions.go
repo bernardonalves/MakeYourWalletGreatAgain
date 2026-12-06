@@ -2,7 +2,9 @@ package web
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
@@ -13,6 +15,36 @@ import (
 
 const transferPrefix = "Transfer: "
 
+// A "from" value names the page section an inline editor lives in, so saving can
+// re-render it: "register:<account id>:<page>" or "budget:<month>:<category id>".
+func registerFrom(accountID string, page int) string {
+	return fmt.Sprintf("register:%s:%d", accountID, page)
+}
+
+// renderFrom re-renders the section named by from and retargets the htmx swap to it.
+func (s *Server) renderFrom(w http.ResponseWriter, r *http.Request, from string) {
+	parts := strings.SplitN(from, ":", 3)
+	if len(parts) != 3 {
+		http.Error(w, "bad from", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("HX-Reswap", "outerHTML")
+	switch parts[0] {
+	case "register":
+		page, _ := strconv.Atoi(parts[2])
+		w.Header().Set("HX-Retarget", "#register")
+		s.renderRegisterBody(w, r, http.StatusOK, parts[1], page, views.RegisterPage{})
+	default:
+		http.Error(w, "bad from", http.StatusBadRequest)
+	}
+}
+
+func (s *Server) refresh(w http.ResponseWriter, r *http.Request) {
+	s.renderFrom(w, r, r.URL.Query().Get("from"))
+}
+
+// createTransaction re-renders the register with an empty form that keeps the date
+// and kind, or with the typed values and the error.
 func (s *Server) createTransaction(w http.ResponseWriter, r *http.Request) {
 	form := readTxForm(r)
 	in, err := s.txInput(r, form)
@@ -21,17 +53,18 @@ func (s *Server) createTransaction(w http.ResponseWriter, r *http.Request) {
 	}
 	if msg := validationMsg(err); msg != "" {
 		form.Error = msg
-		s.renderRegister(w, r, http.StatusUnprocessableEntity, form.AccountID, 1, form)
+		s.renderRegisterBody(w, r, http.StatusUnprocessableEntity, form.AccountID, 1, views.RegisterPage{Form: form, AddOpen: true})
 		return
 	}
 	if err != nil {
 		s.serverError(w, r, err)
 		return
 	}
-	http.Redirect(w, r, "/accounts/"+form.AccountID, http.StatusSeeOther)
+	next := views.TxForm{ID: ledger.NewID(), Date: form.Date, Kind: form.Kind, Cleared: true, Focus: true}
+	s.renderRegisterBody(w, r, http.StatusOK, form.AccountID, 1, views.RegisterPage{Form: next, AddOpen: true})
 }
 
-func (s *Server) editTransactionPage(w http.ResponseWriter, r *http.Request) {
+func (s *Server) editTransaction(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	t, err := s.ledger.Transaction(ctx, chi.URLParam(r, "id"))
 	if err != nil {
@@ -40,7 +73,7 @@ func (s *Server) editTransactionPage(w http.ResponseWriter, r *http.Request) {
 	}
 	form := views.TxForm{
 		ID: t.ID, AccountID: t.AccountID, Date: t.Date, Kind: "expense", Amount: ledger.FormatPlain(t.Amount),
-		Payee: t.PayeeName, CategoryID: t.CategoryID, Notes: t.Notes, Cleared: t.Cleared,
+		Payee: t.PayeeName, CategoryID: t.CategoryID, Notes: t.Notes, Cleared: t.Cleared, From: r.URL.Query().Get("from"),
 	}
 	if t.Amount > 0 {
 		form.Kind = "income"
@@ -53,16 +86,16 @@ func (s *Server) editTransactionPage(w http.ResponseWriter, r *http.Request) {
 		}
 		form.Payee = transferPrefix + other.Name
 	}
-	s.renderEditTransaction(w, r, http.StatusOK, form, t.Reconciled)
+	s.renderTxEditor(w, r, http.StatusOK, form, t.Reconciled)
 }
 
-func (s *Server) renderEditTransaction(w http.ResponseWriter, r *http.Request, status int, form views.TxForm, reconciled bool) {
+func (s *Server) renderTxEditor(w http.ResponseWriter, r *http.Request, status int, form views.TxForm, reconciled bool) {
 	opts, err := s.formOptions(r, "")
 	if err != nil {
 		s.serverError(w, r, err)
 		return
 	}
-	s.render(w, r, status, views.EditTransaction(form, opts, reconciled))
+	s.render(w, r, status, views.TxEditor(form, opts, reconciled))
 }
 
 func (s *Server) updateTransaction(w http.ResponseWriter, r *http.Request) {
@@ -80,28 +113,22 @@ func (s *Server) updateTransaction(w http.ResponseWriter, r *http.Request) {
 	}
 	if msg := validationMsg(err); msg != "" {
 		form.Error = msg
-		s.renderEditTransaction(w, r, http.StatusUnprocessableEntity, form, old.Reconciled)
+		s.renderTxEditor(w, r, http.StatusUnprocessableEntity, form, old.Reconciled)
 		return
 	}
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	http.Redirect(w, r, "/accounts/"+in.AccountID, http.StatusSeeOther)
+	s.renderFrom(w, r, form.From)
 }
 
 func (s *Server) deleteTransaction(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
-	t, err := s.ledger.Transaction(ctx, chi.URLParam(r, "id"))
-	if err != nil {
+	if err := s.ledger.DeleteTransaction(r.Context(), chi.URLParam(r, "id")); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	if err := s.ledger.DeleteTransaction(ctx, t.ID); err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	http.Redirect(w, r, "/accounts/"+t.AccountID, http.StatusSeeOther)
+	s.renderFrom(w, r, r.URL.Query().Get("from"))
 }
 
 func readTxForm(r *http.Request) views.TxForm {
@@ -115,6 +142,7 @@ func readTxForm(r *http.Request) views.TxForm {
 		CategoryID: r.FormValue("category_id"),
 		Notes:      strings.TrimSpace(r.FormValue("notes")),
 		Cleared:    r.FormValue("cleared") != "",
+		From:       r.FormValue("from"),
 	}
 }
 

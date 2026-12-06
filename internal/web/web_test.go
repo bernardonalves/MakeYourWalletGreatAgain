@@ -82,8 +82,13 @@ func TestDoubleSubmitCreatesOneTransaction(t *testing.T) {
 		"amount": {"12,50"}, "payee": {"Cafe"}, "cleared": {"1"},
 	}
 	for range 2 {
-		if rec := ts.post(t, "/transactions", form); rec.Code != http.StatusSeeOther {
+		rec := ts.post(t, "/transactions", form)
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `id="register"`) {
 			t.Fatalf("create: %d %s", rec.Code, rec.Body.String())
+		}
+		// The fresh form keeps the date and gets a new id.
+		if !strings.Contains(rec.Body.String(), `value="2026-12-06"`) || strings.Contains(rec.Body.String(), `name="id" value="`+form.Get("id")) {
+			t.Fatal("fresh add form after create")
 		}
 	}
 	a, _ := ts.l.Account(ctx, acct)
@@ -101,7 +106,7 @@ func TestTransferFromForm(t *testing.T) {
 		"id": {ledger.NewID()}, "account_id": {chk}, "date": {"2026-12-06"}, "kind": {"expense"},
 		"amount": {"100"}, "payee": {"Transfer: Savings"},
 	}
-	if rec := ts.post(t, "/transactions", form); rec.Code != http.StatusSeeOther {
+	if rec := ts.post(t, "/transactions", form); rec.Code != http.StatusOK {
 		t.Fatalf("create: %d %s", rec.Code, rec.Body.String())
 	}
 	a, _ := ts.l.Account(ctx, sav)
@@ -143,8 +148,8 @@ func TestPagesRender(t *testing.T) {
 	tx, _, _ := ts.l.CreateTransaction(ctx, ledger.TxInput{AccountID: acct, Date: "2026-12-01", Amount: -5, PayeeName: "Shop", CategoryID: cat})
 	payees, _ := ts.l.Payees(ctx)
 	for _, path := range []string{
-		"/accounts", "/accounts/new", "/accounts/" + acct, "/accounts/" + acct + "/edit",
-		"/transactions/" + tx + "/edit", "/categories", "/categories/" + cat + "/edit", "/groups/" + g + "/edit",
+		"/accounts", "/accounts/new", "/accounts/" + acct,
+		"/transactions/" + tx + "/edit?from=register:" + acct + ":1", "/categories", "/categories/" + cat + "/edit", "/groups/" + g + "/edit",
 		"/payees", "/payees/" + payees[0].ID + "/edit", "/sw.js", "/manifest.webmanifest",
 	} {
 		rec := ts.do(t, httptest.NewRequest(http.MethodGet, path, nil))
@@ -218,5 +223,54 @@ func TestBudgetPages(t *testing.T) {
 		if rec := ts.do(t, httptest.NewRequest(http.MethodGet, path, nil)); rec.Code != http.StatusNotFound {
 			t.Errorf("GET %s: %d", path, rec.Code)
 		}
+	}
+}
+
+func TestInlineTransactionEditing(t *testing.T) {
+	ts := newTestServer(t)
+	ctx := context.Background()
+	chk, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", OnBudget: true})
+	sav, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Savings", OnBudget: true})
+	tx, _, _ := ts.l.CreateTransaction(ctx, ledger.TxInput{AccountID: chk, Date: "2026-12-01", Amount: -500, PayeeName: "Cafe"})
+	from := "register:" + chk + ":1"
+
+	rec := ts.do(t, httptest.NewRequest(http.MethodGet, "/transactions/"+tx+"/edit?from="+url.QueryEscape(from), nil))
+	body := rec.Body.String()
+	if rec.Code != http.StatusOK || !strings.Contains(body, `id="tx-`+tx+`"`) || !strings.Contains(body, `value="5.00"`) || !strings.Contains(body, from) {
+		t.Fatalf("editor: %d %s", rec.Code, body)
+	}
+
+	// A validation error re-renders the editor in place.
+	rec = ts.post(t, "/transactions/"+tx, url.Values{"from": {from}, "account_id": {chk}, "date": {"bad"}, "amount": {"5"}})
+	if rec.Code != http.StatusUnprocessableEntity || rec.Header().Get("HX-Retarget") != "" || !strings.Contains(rec.Body.String(), `id="tx-`+tx+`"`) {
+		t.Fatalf("editor error: %d %v", rec.Code, rec.Header())
+	}
+
+	// Saving re-renders the whole register, retargeted there.
+	rec = ts.post(t, "/transactions/"+tx, url.Values{"from": {from}, "account_id": {chk}, "date": {"2026-12-01"}, "amount": {"7"}, "kind": {"expense"}, "payee": {"Cafe"}})
+	if rec.Code != http.StatusOK || rec.Header().Get("HX-Retarget") != "#register" || !strings.Contains(rec.Body.String(), "-7.00") {
+		t.Fatalf("save: %d %v", rec.Code, rec.Header())
+	}
+
+	// Cancel is a plain refresh of the section.
+	rec = ts.do(t, httptest.NewRequest(http.MethodGet, "/refresh?from="+url.QueryEscape(from), nil))
+	if rec.Code != http.StatusOK || rec.Header().Get("HX-Retarget") != "#register" {
+		t.Fatalf("refresh: %d", rec.Code)
+	}
+
+	rec = ts.post(t, "/transactions/"+tx+"/delete?from="+url.QueryEscape(from), nil)
+	if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), `id="tx-`+tx+`"`) {
+		t.Fatalf("delete: %d", rec.Code)
+	}
+
+	// Account settings: closing with money fails in place; renaming works.
+	ts.l.CreateTransaction(ctx, ledger.TxInput{AccountID: sav, Date: "2026-12-01", Amount: 100})
+	rec = ts.post(t, "/accounts/"+sav+"/close", nil)
+	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "before closing") {
+		t.Fatalf("close with balance: %d", rec.Code)
+	}
+	rec = ts.post(t, "/accounts/"+sav, url.Values{"name": {"Rainy day"}})
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Rainy day") {
+		t.Fatalf("rename: %d", rec.Code)
 	}
 }

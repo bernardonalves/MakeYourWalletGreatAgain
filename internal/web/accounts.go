@@ -62,74 +62,77 @@ func (s *Server) createAccount(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) register(w http.ResponseWriter, r *http.Request) {
-	id := chi.URLParam(r, "id")
 	page, _ := strconv.Atoi(r.URL.Query().Get("page"))
-	s.renderRegister(w, r, http.StatusOK, id, page, views.TxForm{})
-}
-
-// renderRegister shows an account's transactions with the add form, keeping form values after an error.
-func (s *Server) renderRegister(w http.ResponseWriter, r *http.Request, status int, accountID string, page int, form views.TxForm) {
-	ctx := r.Context()
-	a, err := s.ledger.Account(ctx, accountID)
+	p, err := s.registerPage(r, chi.URLParam(r, "id"), page, views.RegisterPage{})
 	if err != nil {
 		s.fail(w, r, err)
 		return
+	}
+	s.render(w, r, http.StatusOK, views.Register(p))
+}
+
+// renderRegisterBody renders just the #register section, for htmx swaps.
+func (s *Server) renderRegisterBody(w http.ResponseWriter, r *http.Request, status int, accountID string, page int, base views.RegisterPage) {
+	p, err := s.registerPage(r, accountID, page, base)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.render(w, r, status, views.RegisterBody(p))
+}
+
+// registerPage fills in the account, rows and options; base carries form values,
+// errors and open sections.
+func (s *Server) registerPage(r *http.Request, accountID string, page int, base views.RegisterPage) (views.RegisterPage, error) {
+	ctx := r.Context()
+	p := base
+	a, err := s.ledger.Account(ctx, accountID)
+	if err != nil {
+		return p, err
 	}
 	if page < 1 {
 		page = 1
 	}
 	rows, total, err := s.ledger.Register(ctx, accountID, page)
 	if err != nil {
-		s.serverError(w, r, err)
-		return
+		return p, err
 	}
 	opts, err := s.formOptions(r, accountID)
 	if err != nil {
-		s.serverError(w, r, err)
-		return
+		return p, err
 	}
-	if form.ID == "" {
-		form = views.TxForm{ID: ledger.NewID(), Date: s.ledger.Today(), Kind: "expense", Cleared: true}
+	if p.Form.ID == "" {
+		p.Form = views.TxForm{ID: ledger.NewID(), Date: s.ledger.Today(), Kind: "expense", Cleared: true}
 	}
-	s.render(w, r, status, views.Register(views.RegisterPage{
-		Account: a, Rows: rows, Page: page, Pages: (total + ledger.PageSize - 1) / ledger.PageSize,
-		Form: form, Options: opts,
-	}))
+	p.Account, p.Rows, p.Page, p.Options = a, rows, page, opts
+	p.Pages = (total + ledger.PageSize - 1) / ledger.PageSize
+	p.From = registerFrom(accountID, page)
+	return p, nil
 }
 
-func (s *Server) editAccountPage(w http.ResponseWriter, r *http.Request) {
-	a, err := s.ledger.Account(r.Context(), chi.URLParam(r, "id"))
+// Account settings re-render the register; a validation error opens the settings with the message.
+func (s *Server) accountSetting(w http.ResponseWriter, r *http.Request, apply func(id string) error) {
+	id := chi.URLParam(r, "id")
+	err := apply(id)
+	if msg := validationMsg(err); msg != "" {
+		s.renderRegisterBody(w, r, http.StatusUnprocessableEntity, id, 1, views.RegisterPage{SettingsOpen: true, AccountError: msg})
+		return
+	}
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	s.render(w, r, http.StatusOK, views.EditAccount(a, r.URL.Query().Get("error")))
+	s.renderRegisterBody(w, r, http.StatusOK, id, 1, views.RegisterPage{})
 }
 
 func (s *Server) renameAccount(w http.ResponseWriter, r *http.Request) {
-	id := chi.URLParam(r, "id")
-	err := s.ledger.RenameAccount(r.Context(), id, r.FormValue("name"))
-	if err != nil {
-		s.back(w, r, "/accounts/"+id+"/edit", err)
-		return
-	}
-	http.Redirect(w, r, "/accounts/"+id, http.StatusSeeOther)
+	s.accountSetting(w, r, func(id string) error { return s.ledger.RenameAccount(r.Context(), id, r.FormValue("name")) })
 }
 
 func (s *Server) closeAccount(w http.ResponseWriter, r *http.Request) {
-	id := chi.URLParam(r, "id")
-	if err := s.ledger.CloseAccount(r.Context(), id); err != nil {
-		s.back(w, r, "/accounts/"+id+"/edit", err)
-		return
-	}
-	http.Redirect(w, r, "/accounts", http.StatusSeeOther)
+	s.accountSetting(w, r, func(id string) error { return s.ledger.CloseAccount(r.Context(), id) })
 }
 
 func (s *Server) reopenAccount(w http.ResponseWriter, r *http.Request) {
-	id := chi.URLParam(r, "id")
-	if err := s.ledger.ReopenAccount(r.Context(), id); err != nil {
-		s.back(w, r, "/accounts/"+id+"/edit", err)
-		return
-	}
-	http.Redirect(w, r, "/accounts/"+id, http.StatusSeeOther)
+	s.accountSetting(w, r, func(id string) error { return s.ledger.ReopenAccount(r.Context(), id) })
 }
