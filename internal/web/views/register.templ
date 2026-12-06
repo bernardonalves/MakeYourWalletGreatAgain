@@ -97,7 +97,7 @@ templ RegisterBody(p RegisterPage) {
 		} else {
 			<ul class={ card + " divide-y divide-navy-200 dark:divide-navy-800" }>
 				for _, r := range p.Rows {
-					@TxRow(r, p.From)
+					@TxRow(r, p.From, !p.Account.OnBudget)
 				}
 			</ul>
 			if p.Pages > 1 {
@@ -119,32 +119,40 @@ templ RegisterBody(p RegisterPage) {
 	</div>
 }
 
-// TxRow is one transaction; tapping it swaps in TxEditor.
-templ TxRow(r ledger.RegisterRow, from string) {
+// TxRow is one transaction; tapping it swaps in TxEditor. Off-budget accounts have
+// no categories, so their rows lead with the notes (or the date) instead.
+templ TxRow(r ledger.RegisterRow, from string, offBudget bool) {
 	<li id={ "tx-" + r.ID }>
 		<button type="button" hx-get={ "/transactions/" + r.ID + "/edit?from=" + url.QueryEscape(from) } hx-target={ "#tx-" + r.ID } hx-swap="outerHTML" class="flex w-full items-center gap-3 px-4 py-3 text-left">
 			<div class="min-w-0 flex-1">
-				<p class="truncate">
-					if r.Category != "" {
-						{ r.Category }
-					} else if r.TransferAccountName != "" {
-						Transfer: { r.TransferAccountName }
-					} else {
-						<span class="text-navy-400">Uncategorized</span>
+				if offBudget {
+					<p class="truncate">{ offBudgetTitle(r) }</p>
+					if sub := offBudgetSubtitle(r); sub != "" {
+						<p class="truncate text-sm text-navy-500">{ sub }</p>
 					}
-					if r.Notes != "" {
-						- { shortNotes(r.Notes) }
-					}
-				</p>
-				<p class="truncate text-sm text-navy-500">
-					{ r.Date }
-					if r.Payee != "" {
-						- { r.Payee }
-					}
-					if r.Category != "" && r.TransferAccountName != "" {
-						- Transfer: { r.TransferAccountName }
-					}
-				</p>
+				} else {
+					<p class="truncate">
+						if r.Category != "" {
+							{ r.Category }
+						} else if r.TransferAccountName != "" {
+							Transfer: { r.TransferAccountName }
+						} else {
+							<span class="text-navy-400">Uncategorized</span>
+						}
+						if r.Notes != "" {
+							- { shortNotes(r.Notes) }
+						}
+					</p>
+					<p class="truncate text-sm text-navy-500">
+						{ r.Date }
+						if r.Payee != "" {
+							- { r.Payee }
+						}
+						if r.Category != "" && r.TransferAccountName != "" {
+							- Transfer: { r.TransferAccountName }
+						}
+					</p>
+				}
 			</div>
 			<div class="text-right">
 				<p class={ amountClass(r.Amount) }><span class="money">{ money(r.Amount) }</span></p>

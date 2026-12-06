@@ -446,3 +446,35 @@ func TestOffBudgetFormHasNoCategory(t *testing.T) {
 		t.Error("off-budget editor offers a category")
 	}
 }
+
+func TestOffBudgetRows(t *testing.T) {
+	ts := newTestServer(t)
+	ctx := context.Background()
+	off, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Brokerage", OnBudget: false})
+	chk, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", OnBudget: true})
+	noted, _, _ := ts.l.CreateTransaction(ctx, ledger.TxInput{AccountID: off, Date: "2026-03-01", Amount: 100, Notes: "dividend", PayeeName: "Broker"})
+	bare, _, _ := ts.l.CreateTransaction(ctx, ledger.TxInput{AccountID: off, Date: "2026-03-02", Amount: 200})
+	ts.l.CreateTransaction(ctx, ledger.TxInput{AccountID: chk, Date: "2026-03-03", Amount: -300, TransferAccountID: off})
+
+	body := ts.do(t, httptest.NewRequest(http.MethodGet, "/accounts/"+off, nil)).Body.String()
+	if strings.Contains(body, "Uncategorized") {
+		t.Error("off-budget rows say Uncategorized")
+	}
+	row := func(id string) string {
+		i := strings.Index(body, `id="tx-`+id+`"`)
+		return body[i : i+strings.Index(body[i:], "</li>")]
+	}
+	if r := row(noted); !strings.Contains(r, `<p class="truncate">dividend</p>`) || !strings.Contains(r, "2026-03-01 - Broker") {
+		t.Errorf("row with notes: %s", r)
+	}
+	if r := row(bare); !strings.Contains(r, `<p class="truncate">2026-03-02</p>`) || strings.Contains(r, "text-sm text-navy-500") {
+		t.Errorf("row without notes: %s", r)
+	}
+	if !strings.Contains(body, "Transfer: Checking") {
+		t.Error("transfer row")
+	}
+	// On-budget rows still lead with the category.
+	if !strings.Contains(ts.do(t, httptest.NewRequest(http.MethodGet, "/accounts/"+chk, nil)).Body.String(), "Transfer: Brokerage") {
+		t.Error("on-budget transfer row")
+	}
+}

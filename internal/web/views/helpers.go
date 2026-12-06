@@ -87,3 +87,29 @@ func onBudget(o FormOptions, accountID string) bool {
 	}
 	return true
 }
+
+// offBudgetTitle is the first line of an off-budget row: the transfer and notes,
+// else the notes, else the date.
+func offBudgetTitle(r ledger.RegisterRow) string {
+	switch {
+	case r.TransferAccountName != "" && r.Notes != "":
+		return "Transfer: " + r.TransferAccountName + " - " + shortNotes(r.Notes)
+	case r.TransferAccountName != "":
+		return "Transfer: " + r.TransferAccountName
+	case r.Notes != "":
+		return shortNotes(r.Notes)
+	}
+	return r.Date
+}
+
+// offBudgetSubtitle is the second line: the date (unless it is already the title) and the payee.
+func offBudgetSubtitle(r ledger.RegisterRow) string {
+	var parts []string
+	if offBudgetTitle(r) != r.Date {
+		parts = append(parts, r.Date)
+	}
+	if r.Payee != "" {
+		parts = append(parts, r.Payee)
+	}
+	return strings.Join(parts, " - ")
+}
