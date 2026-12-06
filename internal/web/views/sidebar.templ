@@ -86,19 +86,34 @@ templ sidebar(s *Sidebar) {
 
 // SidebarAccounts is also sent out of band after transaction changes, so balances stay current.
 templ SidebarAccounts(accounts []ledger.Account, active string, oob bool) {
-	<ul id="sidebar-accounts" { oobAttr(oob)... } class="space-y-0.5 text-sm">
-		for _, a := range accounts {
-			<li>
-				<a href={ templ.URL("/accounts/" + a.ID) } class={ "flex items-center justify-between gap-3 rounded-md px-3 py-2 " + accountItem(a.ID == active) }>
-					<span class="truncate">{ a.Name }</span>
-					<span class={ "shrink-0 tabular-nums", templ.KV("text-rose-400", a.Balance < 0) }>{ money(a.Balance) }</span>
-				</a>
-			</li>
-		}
+	<div id="sidebar-accounts" { oobAttr(oob)... } class="space-y-4 text-sm">
+		@accountGroup("On budget", filterAccounts(accounts, func(a ledger.Account) bool { return a.OnBudget }), active)
+		@accountGroup("Off budget", filterAccounts(accounts, func(a ledger.Account) bool { return !a.OnBudget }), active)
 		if len(accounts) == 0 {
-			<li class="px-3 py-2 text-navy-500">No open accounts</li>
+			<p class="px-3 py-2 text-navy-500">No open accounts</p>
 		}
-	</ul>
+	</div>
+}
+
+templ accountGroup(title string, accounts []ledger.Account, active string) {
+	if len(accounts) > 0 {
+		<section>
+			<div class="flex justify-between px-3 py-1 text-xs text-navy-400">
+				<h3>{ title }</h3>
+				<span class={ "tabular-nums", templ.KV("text-rose-400", totalBalance(accounts) < 0) }>{ money(totalBalance(accounts)) }</span>
+			</div>
+			<ul class="space-y-0.5">
+				for _, a := range accounts {
+					<li>
+						<a href={ templ.URL("/accounts/" + a.ID) } class={ "flex items-center justify-between gap-3 rounded-md px-3 py-2 " + accountItem(a.ID == active) }>
+							<span class="truncate">{ a.Name }</span>
+							<span class={ "shrink-0 tabular-nums", templ.KV("text-rose-400", a.Balance < 0) }>{ money(a.Balance) }</span>
+						</a>
+					</li>
+				}
+			</ul>
+		</section>
+	}
 }
 
 templ iconBudget() {

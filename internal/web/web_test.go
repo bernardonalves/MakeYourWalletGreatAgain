@@ -347,12 +347,17 @@ func TestSidebar(t *testing.T) {
 	chk, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", OnBudget: true, StartingBalance: 12345})
 	old, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Old card", OnBudget: true})
 	ts.l.CloseAccount(ctx, old)
+	ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Brokerage", OnBudget: false, StartingBalance: 99900})
 
 	rec := ts.do(t, httptest.NewRequest(http.MethodGet, "/budget/2026-01", nil))
 	body := rec.Body.String()
 	if !strings.Contains(body, `id="sidebar-accounts"`) || !strings.Contains(body, "Checking") || !strings.Contains(body, "123.45") ||
 		strings.Contains(body, "Old card") || !strings.Contains(body, ">me<") || !strings.Contains(body, `action="/logout"`) {
 		t.Fatalf("sidebar on full page: %s", body)
+	}
+	on, off := strings.Index(body, "On budget"), strings.Index(body, "Off budget")
+	if on < 0 || off < on || strings.Index(body, "Checking") > off || strings.Index(body, "Brokerage") < off || !strings.Contains(body, "999.00") {
+		t.Fatal("sidebar groups: Checking under On budget, Brokerage under Off budget")
 	}
 
 	// Adding a transaction sends the account balances out of band.
