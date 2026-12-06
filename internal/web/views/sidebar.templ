@@ -70,7 +70,21 @@ templ sidebar(s *Sidebar) {
 			</div>
 			@SidebarAccounts(s.Accounts, activeAccount(s.Path), false)
 		</div>
-		<div class="flex items-center gap-3 border-t border-navy-800 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+		<div class="grid grid-cols-2 gap-2 border-t border-navy-800 px-3 pt-3">
+			<button type="button" data-toggle="theme" title="Switch between light and dark mode" class={ toggleButton }>
+				<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" class="size-4 dark:hidden" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" stroke-linejoin="round"></path></svg>
+				<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" class="hidden size-4 dark:block" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4" stroke-linecap="round"></path></svg>
+				<span class="dark:hidden">Dark</span>
+				<span class="hidden dark:inline">Light</span>
+			</button>
+			<button type="button" data-toggle="privacy" title="Blur or show amounts" class={ toggleButton }>
+				<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" class="size-4 privacy:hidden" aria-hidden="true"><path d="M3 3l18 18M10.6 5.1A9.9 9.9 0 0 1 12 5c5 0 8.5 4.2 9.5 7-.4 1.1-1.2 2.5-2.4 3.8M6.6 6.6C4.6 7.9 3.1 9.9 2.5 12c1 2.8 4.5 7 9.5 7 1.9 0 3.6-.6 5-1.5M9.9 9.9a3 3 0 0 0 4.2 4.2" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+				<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" class="hidden size-4 privacy:block" aria-hidden="true"><path d="M2.5 12C3.5 9.2 7 5 12 5s8.5 4.2 9.5 7c-1 2.8-4.5 7-9.5 7s-8.5-4.2-9.5-7Z" stroke-linejoin="round"></path><circle cx="12" cy="12" r="3"></circle></svg>
+				<span class="privacy:hidden">Hide</span>
+				<span class="hidden privacy:inline">Show</span>
+			</button>
+		</div>
+		<div class="flex items-center gap-3 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
 			<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" class="size-8 shrink-0 text-navy-400" aria-hidden="true">
 				<circle cx="12" cy="12" r="10"></circle>
 				<circle cx="12" cy="10" r="3.25"></circle>
@@ -100,14 +114,14 @@ templ accountGroup(title string, accounts []ledger.Account, active string) {
 		<section>
 			<div class="flex justify-between px-3 py-1.5 font-semibold text-white">
 				<h3>{ title }</h3>
-				<span class={ "tabular-nums", templ.KV("text-rose-400", totalBalance(accounts) < 0) }>{ money(totalBalance(accounts)) }</span>
+				<span class={ "tabular-nums", templ.KV("text-rose-400", totalBalance(accounts) < 0) }><span class="money">{ money(totalBalance(accounts)) }</span></span>
 			</div>
 			<ul class="space-y-0.5">
 				for _, a := range accounts {
 					<li>
 						<a href={ templ.URL("/accounts/" + a.ID) } class={ "flex items-center justify-between gap-3 rounded-md px-3 py-2 " + accountItem(a.ID == active) }>
 							<span class="truncate">{ a.Name }</span>
-							<span class={ "shrink-0 tabular-nums", templ.KV("text-rose-400", a.Balance < 0) }>{ money(a.Balance) }</span>
+							<span class={ "shrink-0 tabular-nums", templ.KV("text-rose-400", a.Balance < 0) }><span class="money">{ money(a.Balance) }</span></span>
 						</a>
 					</li>
 				}
@@ -130,6 +144,8 @@ templ iconSettings() {
 		<circle cx="9" cy="17" r="2"></circle>
 	</svg>
 }
+
+const toggleButton = "flex items-center justify-center gap-2 rounded-md bg-navy-800 px-2 py-2 text-xs font-medium text-navy-200 hover:bg-navy-700 hover:text-white"
 
 func navItem(active bool) string {
 	base := "flex items-center gap-3 rounded-md px-3 py-2 font-medium "

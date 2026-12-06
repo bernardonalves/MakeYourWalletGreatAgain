@@ -190,7 +190,7 @@ func TestBudgetPages(t *testing.T) {
 	}
 
 	rec = ts.do(t, httptest.NewRequest(http.MethodGet, "/budget/2026-03", nil))
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `value="100.00"`) || !strings.Contains(rec.Body.String(), "Spent 45.50") {
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `value="100.00"`) || !strings.Contains(rec.Body.String(), `Spent <span class="money">45.50</span>`) {
 		t.Fatalf("month page: %d", rec.Code)
 	}
 
@@ -219,7 +219,7 @@ func TestBudgetPages(t *testing.T) {
 	// Editing a transaction from the details re-renders the budget.
 	from := "budget:2026-03:" + groc
 	rec = ts.post(t, "/transactions/"+tx, url.Values{"from": {from}, "account_id": {acct}, "date": {"2026-03-10"}, "amount": {"10"}, "kind": {"expense"}, "category_id": {groc}})
-	if rec.Code != http.StatusOK || rec.Header().Get("HX-Retarget") != "#budget" || !strings.Contains(rec.Body.String(), "Spent 10.00") {
+	if rec.Code != http.StatusOK || rec.Header().Get("HX-Retarget") != "#budget" || !strings.Contains(rec.Body.String(), `Spent <span class="money">10.00</span>`) {
 		t.Fatalf("edit from budget: %d %v", rec.Code, rec.Header())
 	}
 
@@ -382,5 +382,34 @@ func TestLoginPageBranding(t *testing.T) {
 	body := rec.Body.String()
 	if rec.Code != http.StatusOK || !strings.Contains(body, "/static/logo.png?v=") || !strings.Contains(body, "Make Your Wallet Great Again") || !strings.Contains(body, "<blockquote") {
 		t.Fatalf("login page: %d %s", rec.Code, body)
+	}
+}
+
+func TestPreferences(t *testing.T) {
+	ts := newTestServer(t)
+	rec := ts.post(t, "/preferences", url.Values{"theme": {"dark"}, "privacy": {"1"}})
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("save: %d", rec.Code)
+	}
+	req := httptest.NewRequest(http.MethodGet, "/accounts", nil)
+	for _, c := range rec.Result().Cookies() {
+		if !c.HttpOnly || c.MaxAge <= 0 {
+			t.Fatalf("cookie %+v", c)
+		}
+		req.AddCookie(c)
+	}
+	body := ts.do(t, req).Body.String()
+	if !strings.Contains(body, `<html lang="en" class="dark privacy">`) || !strings.Contains(body, `data-toggle="theme"`) || !strings.Contains(body, `data-toggle="privacy"`) {
+		t.Fatalf("page with preferences: %s", body[:min(len(body), 300)])
+	}
+
+	// Unknown values are ignored; no cookies means follow the system.
+	rec = ts.post(t, "/preferences", url.Values{"theme": {"purple"}})
+	if len(rec.Result().Cookies()) != 0 {
+		t.Fatal("stored an unknown theme")
+	}
+	body = ts.do(t, httptest.NewRequest(http.MethodGet, "/accounts", nil)).Body.String()
+	if !strings.Contains(body, `<html lang="en" class="">`) {
+		t.Fatal("default html class")
 	}
 }

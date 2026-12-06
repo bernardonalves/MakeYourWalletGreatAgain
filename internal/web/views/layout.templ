@@ -6,7 +6,7 @@ import "mwga/internal/web/static"
 // visible; on phones it is a drawer opened from the top bar (a CSS-only toggle).
 templ Layout(title string, nav bool) {
 	<!DOCTYPE html>
-	<html lang="en">
+	<html lang="en" class={ htmlClass(ctx) }>
 		<head>
 			<meta charset="utf-8"/>
 			<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>

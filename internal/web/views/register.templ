@@ -60,10 +60,10 @@ templ RegisterBody(p RegisterPage) {
 					if !p.Account.OnBudget {
 						Off budget -
 					}
-					Cleared { money(p.Account.ClearedBalance) }
+					Cleared <span class="money">{ money(p.Account.ClearedBalance) }</span>
 				</p>
 			</div>
-			<p class={ "text-xl font-semibold " + amountClass(p.Account.Balance) }>{ money(p.Account.Balance) }</p>
+			<p class={ "text-xl font-semibold " + amountClass(p.Account.Balance) }><span class="money">{ money(p.Account.Balance) }</span></p>
 		</div>
 		<details class={ card + " mb-4 p-4" } open?={ p.SettingsOpen }>
 			<summary class="cursor-pointer text-sm font-medium text-navy-500">Account settings</summary>
@@ -147,7 +147,7 @@ templ TxRow(r ledger.RegisterRow, from string) {
 				</p>
 			</div>
 			<div class="text-right">
-				<p class={ amountClass(r.Amount) }>{ money(r.Amount) }</p>
+				<p class={ amountClass(r.Amount) }><span class="money">{ money(r.Amount) }</span></p>
 				<p class="text-xs text-navy-400">
 					if r.Reconciled {
 						reconciled
@@ -204,7 +204,7 @@ templ TxFields(f TxForm, o FormOptions, showAccount bool) {
 	<div class="grid grid-cols-2 gap-3">
 		<div>
 			<label for={ "amount-" + f.ID } class={ label }>Amount</label>
-			<input id={ "amount-" + f.ID } name="amount" value={ f.Amount } inputmode="decimal" placeholder="0.00" autocomplete="off" required autofocus?={ f.Focus } class={ input + " tabular-nums" }/>
+			<input id={ "amount-" + f.ID } name="amount" value={ f.Amount } inputmode="decimal" placeholder="0.00" autocomplete="off" required autofocus?={ f.Focus } class={ input + " money tabular-nums" }/>
 		</div>
 		<div>
 			<label for={ "date-" + f.ID } class={ label }>Date</label>

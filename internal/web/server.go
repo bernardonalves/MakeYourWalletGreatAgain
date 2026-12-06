@@ -20,7 +20,11 @@ import (
 	"mwga/internal/web/views"
 )
 
-const sessionCookie = "mwga_session"
+const (
+	sessionCookie = "mwga_session"
+	themeCookie   = "mwga_theme"
+	privacyCookie = "mwga_privacy"
+)
 
 type Server struct {
 	ledger *ledger.Ledger
@@ -59,6 +63,7 @@ func (s *Server) Handler() http.Handler {
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireLogin)
 			r.Get("/", s.home)
+			r.Post("/preferences", s.savePreferences)
 			r.Get("/budget", s.budgetHome)
 			r.Get("/budget/{month}", s.budgetMonth)
 			r.Post("/budget/{month}/actions/{action}", s.budgetAction)
@@ -151,6 +156,24 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
+// savePreferences stores the sidebar toggles (theme=light|dark, privacy=1|0) in
+// cookies; the page has already switched itself.
+func (s *Server) savePreferences(w http.ResponseWriter, r *http.Request) {
+	set := func(name, value string) {
+		http.SetCookie(w, &http.Cookie{
+			Name: name, Value: value, Path: "/", MaxAge: 365 * 24 * 60 * 60,
+			HttpOnly: true, Secure: !s.Dev, SameSite: http.SameSiteLaxMode,
+		})
+	}
+	if t := r.FormValue("theme"); t == "light" || t == "dark" {
+		set(themeCookie, t)
+	}
+	if p := r.FormValue("privacy"); p == "1" || p == "0" {
+		set(privacyCookie, p)
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 	if c, err := r.Cookie(sessionCookie); err == nil {
 		if err := s.auth.Logout(r.Context(), c.Value); err != nil {
@@ -173,17 +196,29 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, c te
 	h.Set("Referrer-Policy", "same-origin")
 	h.Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
-	if err := c.Render(s.withSidebar(r), w); err != nil {
+	if err := c.Render(s.pageContext(r), w); err != nil {
 		slog.Error("render", "path", r.URL.Path, "err", err)
 	}
 }
 
-// withSidebar adds the sidebar's data for full-page renders of logged-in pages.
-// htmx requests swap fragments and never render the layout, so they skip the query.
-func (s *Server) withSidebar(r *http.Request) context.Context {
+// pageContext adds what the layout needs for full-page renders: display
+// preferences from cookies, and the sidebar's data for logged-in pages. htmx
+// requests swap fragments and never render the layout, so they skip this.
+func (s *Server) pageContext(r *http.Request) context.Context {
 	ctx := r.Context()
+	if r.Header.Get("HX-Request") == "true" {
+		return ctx
+	}
+	var p views.Prefs
+	if c, err := r.Cookie(themeCookie); err == nil && (c.Value == "light" || c.Value == "dark") {
+		p.Theme = c.Value
+	}
+	if c, err := r.Cookie(privacyCookie); err == nil {
+		p.Privacy = c.Value == "1"
+	}
+	ctx = views.WithPrefs(ctx, p)
 	u, ok := ctx.Value(userKey{}).(auth.User)
-	if !ok || r.Header.Get("HX-Request") == "true" {
+	if !ok {
 		return ctx
 	}
 	accounts, err := s.ledger.Accounts(ctx)

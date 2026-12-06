@@ -83,21 +83,21 @@ templ BudgetSummary(v budget.MonthView, oob bool) {
 	<section id="budget-summary" { oobAttr(oob)... } class={ card + " mb-4 grid grid-cols-2 gap-4 p-4 text-sm" }>
 		<div>
 			<p class="text-navy-500">Income</p>
-			<p class={ "text-lg font-semibold " + amountClass(v.IncomeReceived) }>{ money(v.IncomeReceived) }</p>
-			<p class="text-navy-500">of { money(v.IncomeBudgeted) } budgeted</p>
+			<p class={ "text-lg font-semibold " + amountClass(v.IncomeReceived) }><span class="money">{ money(v.IncomeReceived) }</span></p>
+			<p class="text-navy-500">of <span class="money">{ money(v.IncomeBudgeted) }</span> budgeted</p>
 		</div>
 		<div>
 			<p class="text-navy-500">Expenses</p>
-			<p class="text-lg font-semibold tabular-nums">{ money(-v.ExpenseSpent) }</p>
-			<p class="text-navy-500">of { money(v.ExpenseBudgeted) } budgeted</p>
+			<p class="text-lg font-semibold tabular-nums"><span class="money">{ money(-v.ExpenseSpent) }</span></p>
+			<p class="text-navy-500">of <span class="money">{ money(v.ExpenseBudgeted) }</span> budgeted</p>
 		</div>
 		<div>
 			<p class="text-navy-500">Saved</p>
-			<p class={ "text-lg font-semibold " + amountClass(v.Saved) }>{ money(v.Saved) }</p>
+			<p class={ "text-lg font-semibold " + amountClass(v.Saved) }><span class="money">{ money(v.Saved) }</span></p>
 		</div>
 		<div>
 			<p class="text-navy-500">Projected savings</p>
-			<p class={ "text-lg font-semibold " + amountClass(v.ProjectedSaved) }>{ money(v.ProjectedSaved) }</p>
+			<p class={ "text-lg font-semibold " + amountClass(v.ProjectedSaved) }><span class="money">{ money(v.ProjectedSaved) }</span></p>
 		</div>
 	</section>
 }
@@ -105,9 +105,9 @@ templ BudgetSummary(v budget.MonthView, oob bool) {
 templ GroupTotal(g budget.GroupMonth, oob bool) {
 	<span id={ "group-" + g.ID + "-total" } { oobAttr(oob)... } class="tabular-nums">
 		if g.IsIncome {
-			{ money(g.Spent) } of { money(g.Budgeted) }
+			<span class="money">{ money(g.Spent) }</span> of <span class="money">{ money(g.Budgeted) }</span>
 		} else {
-			<span class={ amountClass(g.Balance) }>{ money(g.Balance) }</span>
+			<span class={ amountClass(g.Balance) }><span class="money">{ money(g.Balance) }</span></span>
 		}
 	</span>
 }
@@ -124,30 +124,44 @@ templ CategoryRow(month string, c budget.CategoryMonth, open bool, d CategoryDet
 			</button>
 			<form hx-post={ "/budget/" + month + "/categories/" + c.ID } hx-trigger="change, submit" hx-swap="none" hx-sync="this:replace" class="w-28 shrink-0">
 				<input type="hidden" name="op" value="save"/>
-				<input name="amount" value={ budgetInput(c.Budgeted) } inputmode="decimal" placeholder="0.00" autocomplete="off" aria-label={ "Budget for " + c.Name } class={ input + " py-1.5 text-right tabular-nums" }/>
+				<input name="amount" value={ budgetInput(c.Budgeted) } inputmode="decimal" placeholder="0.00" autocomplete="off" aria-label={ "Budget for " + c.Name } class={ input + " money py-1.5 text-right tabular-nums" }/>
 			</form>
 		</div>
 		@CategoryStats(c, "", false)
 		if open {
 			<div class="mt-3 space-y-3 rounded-lg bg-navy-100 p-3 text-sm dark:bg-navy-800/60">
 				<div class="grid grid-cols-2 gap-2">
-					@fill(month, c.ID, "last", "Last month: "+money(d.LastMonth))
-					@fill(month, c.ID, "avg3", "3-month avg: "+money(d.Averages[3]))
-					@fill(month, c.ID, "avg6", "6-month avg: "+money(d.Averages[6]))
-					@fill(month, c.ID, "avg12", "12-month avg: "+money(d.Averages[12]))
+					@fill(month, c.ID, "last") {
+						Last month: <span class="money">{ money(d.LastMonth) }</span>
+					}
+					@fill(month, c.ID, "avg3") {
+						3-month avg: <span class="money">{ money(d.Averages[3]) }</span>
+					}
+					@fill(month, c.ID, "avg6") {
+						6-month avg: <span class="money">{ money(d.Averages[6]) }</span>
+					}
+					@fill(month, c.ID, "avg12") {
+						12-month avg: <span class="money">{ money(d.Averages[12]) }</span>
+					}
 				</div>
-				@fill(month, c.ID, "year-end", "Copy this amount to the end of the year")
+				@fill(month, c.ID, "year-end") {
+					Copy this amount to the end of the year
+				}
 				<div class="flex items-center justify-between gap-3">
 					if c.Rollover {
 						<p>Rollover is <strong>on</strong>: the balance carries into next month.</p>
-						@fill(month, c.ID, "rollover-off", "Turn off")
+						@fill(month, c.ID, "rollover-off") {
+							Turn off
+						}
 					} else {
 						<p>Rollover is <strong>off</strong>: the balance resets every month.</p>
-						@fill(month, c.ID, "rollover-on", "Turn on")
+						@fill(month, c.ID, "rollover-on") {
+							Turn on
+						}
 					}
 				</div>
 				if c.CarriedIn != 0 {
-					<p class="text-navy-500">Carried in from last month: { money(c.CarriedIn) }</p>
+					<p class="text-navy-500">Carried in from last month: <span class="money">{ money(c.CarriedIn) }</span></p>
 				}
 				if len(d.Transactions) == 0 {
 					<p class="text-navy-500">No transactions this month.</p>
@@ -167,15 +181,15 @@ templ CategoryStats(c budget.CategoryMonth, errMsg string, oob bool) {
 	<div id={ "cat-" + c.ID + "-stats" } { oobAttr(oob)... }>
 		<div class="mt-1 flex justify-between gap-3 text-xs text-navy-500">
 			if c.IsIncome {
-				<span>Received { money(c.Spent) }</span>
+				<span>Received <span class="money">{ money(c.Spent) }</span></span>
 			} else {
 				<span>
-					Spent { money(-c.Spent) }
+					Spent <span class="money">{ money(-c.Spent) }</span>
 					if c.Rollover {
 						- rolls over
 					}
 				</span>
-				<span class={ "font-medium " + amountClass(c.Balance) }>{ money(c.Balance) }</span>
+				<span class={ "font-medium " + amountClass(c.Balance) }><span class="money">{ money(c.Balance) }</span></span>
 			}
 		</div>
 		if errMsg != "" {
@@ -185,8 +199,10 @@ templ CategoryStats(c budget.CategoryMonth, errMsg string, oob bool) {
 	</div>
 }
 
-templ fill(month, categoryID, op, text string) {
-	<button hx-post={ "/budget/" + month + "/categories/" + categoryID } hx-vals={ `{"op":"` + op + `"}` } hx-target="#budget" hx-swap="outerHTML" class={ subtle + " w-full bg-white dark:bg-navy-900" }>{ text }</button>
+templ fill(month, categoryID, op string) {
+	<button hx-post={ "/budget/" + month + "/categories/" + categoryID } hx-vals={ `{"op":"` + op + `"}` } hx-target="#budget" hx-swap="outerHTML" class={ subtle + " w-full bg-white dark:bg-navy-900" }>
+		{ children... }
+	</button>
 }
 
 templ budgetTxRow(t budget.CategoryTransaction, category, from string) {
@@ -207,7 +223,7 @@ templ budgetTxRow(t budget.CategoryTransaction, category, from string) {
 					- { t.Account }
 				</p>
 			</div>
-			<span class={ amountClass(t.Amount) }>{ money(t.Amount) }</span>
+			<span class={ amountClass(t.Amount) }><span class="money">{ money(t.Amount) }</span></span>
 		</button>
 	</li>
 }

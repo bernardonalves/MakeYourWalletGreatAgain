@@ -15,3 +15,25 @@
   --color-navy-900: #1f2638;
   --color-navy-950: #151926;
 }
+
+/* Dark mode follows the system unless <html> has class "light" or "dark" (the sidebar toggle). */
+@custom-variant dark {
+  &:where(.dark, .dark *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where(:not(.light, .light *)) {
+      @slot;
+    }
+  }
+}
+
+/* Privacy mode: <html class="privacy"> blurs every amount until hovered or focused. */
+@custom-variant privacy (&:where(.privacy, .privacy *));
+
+html { color-scheme: light dark; }
+html.light { color-scheme: light; }
+html.dark { color-scheme: dark; }
+
+.privacy .money { filter: blur(0.4em); transition: filter 0.15s; }
+.privacy .money:hover, .privacy .money:focus { filter: none; }

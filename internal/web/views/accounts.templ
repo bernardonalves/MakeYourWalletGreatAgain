@@ -19,14 +19,14 @@ templ accountSection(title string, accounts []ledger.Account, include func(ledge
 		<section class="mb-6">
 			<div class="mb-2 flex justify-between px-1 text-sm font-medium text-navy-500">
 				<h2>{ title }</h2>
-				<span class={ amountClass(totalBalance(rows)) }>{ money(totalBalance(rows)) }</span>
+				<span class={ amountClass(totalBalance(rows)) }><span class="money">{ money(totalBalance(rows)) }</span></span>
 			</div>
 			<ul class={ card + " divide-y divide-navy-200 dark:divide-navy-800" }>
 				for _, a := range rows {
 					<li>
 						<a href={ templ.URL("/accounts/" + a.ID) } class="flex justify-between px-4 py-3">
 							<span>{ a.Name }</span>
-							<span class={ amountClass(a.Balance) }>{ money(a.Balance) }</span>
+							<span class={ amountClass(a.Balance) }><span class="money">{ money(a.Balance) }</span></span>
 						</a>
 					</li>
 				}
