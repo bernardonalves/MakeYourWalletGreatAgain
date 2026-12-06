@@ -30,6 +30,9 @@ func (s *Server) renderFrom(w http.ResponseWriter, r *http.Request, from string)
 	}
 	w.Header().Set("HX-Reswap", "outerHTML")
 	switch parts[0] {
+	case "budget":
+		w.Header().Set("HX-Retarget", "#budget")
+		s.renderBudgetBody(w, r, http.StatusOK, parts[1], parts[2])
 	case "register":
 		page, _ := strconv.Atoi(parts[2])
 		w.Header().Set("HX-Retarget", "#register")

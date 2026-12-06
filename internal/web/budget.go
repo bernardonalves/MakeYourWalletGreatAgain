@@ -1,9 +1,11 @@
 package web
 
 import (
+	"context"
 	"net/http"
 	"strings"
 
+	"github.com/a-h/templ"
 	"github.com/go-chi/chi/v5"
 
 	"mwga/internal/budget"
@@ -30,70 +32,56 @@ func (s *Server) budgetMonth(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	v, err := s.budget.Month(r.Context(), month)
+	p, err := s.budgetPage(r.Context(), month, "")
 	if err != nil {
 		s.serverError(w, r, err)
 		return
 	}
-	s.render(w, r, http.StatusOK, views.BudgetMonth(views.BudgetPage{View: v, Current: s.budget.CurrentMonth()}))
+	s.render(w, r, http.StatusOK, views.BudgetMonth(p))
 }
 
-func (s *Server) budgetEditPage(w http.ResponseWriter, r *http.Request) {
-	month, ok := s.month(w, r)
-	if !ok {
+// renderBudgetBody renders the #budget section with one category's details open (or none).
+func (s *Server) renderBudgetBody(w http.ResponseWriter, r *http.Request, status int, month, open string) {
+	if _, err := budget.ParseMonth(month); err != nil {
+		s.fail(w, r, ledger.ErrNotFound)
 		return
 	}
-	s.renderBudgetEdit(w, r, http.StatusOK, month, nil, "")
-}
-
-func (s *Server) renderBudgetEdit(w http.ResponseWriter, r *http.Request, status int, month string, values map[string]string, errMsg string) {
-	v, err := s.budget.Month(r.Context(), month)
+	p, err := s.budgetPage(r.Context(), month, open)
 	if err != nil {
-		s.serverError(w, r, err)
-		return
-	}
-	s.render(w, r, status, views.BudgetEdit(views.BudgetPage{View: v, Current: s.budget.CurrentMonth(), Values: values, Error: errMsg}))
-}
-
-// saveBudget reads one amount per visible category ("b_<id>"); empty means zero.
-func (s *Server) saveBudget(w http.ResponseWriter, r *http.Request) {
-	month, ok := s.month(w, r)
-	if !ok {
-		return
-	}
-	v, err := s.budget.Month(r.Context(), month)
-	if err != nil {
-		s.serverError(w, r, err)
-		return
-	}
-	values := map[string]string{}
-	amounts := map[string]int64{}
-	var bad []string
-	for _, g := range v.Groups {
-		for _, c := range g.Categories {
-			raw := strings.TrimSpace(r.FormValue("b_" + c.ID))
-			values[c.ID] = raw
-			if raw == "" {
-				amounts[c.ID] = 0
-				continue
-			}
-			cents, err := ledger.ParseAmount(raw)
-			if err != nil {
-				bad = append(bad, c.Name)
-				continue
-			}
-			amounts[c.ID] = cents
-		}
-	}
-	if len(bad) > 0 {
-		s.renderBudgetEdit(w, r, http.StatusUnprocessableEntity, month, values, "Not a valid amount: "+strings.Join(bad, ", "))
-		return
-	}
-	if err := s.budget.SetBudgets(r.Context(), month, amounts); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	http.Redirect(w, r, "/budget/"+month, http.StatusSeeOther)
+	s.render(w, r, status, views.BudgetBody(p))
+}
+
+func (s *Server) budgetPage(ctx context.Context, month, open string) (views.BudgetPage, error) {
+	p := views.BudgetPage{Current: s.budget.CurrentMonth(), Open: open}
+	var err error
+	if p.View, err = s.budget.Month(ctx, month); err != nil {
+		return p, err
+	}
+	if open != "" {
+		c, err := s.budget.Category(ctx, month, open)
+		if err != nil {
+			return p, err
+		}
+		p.Detail, err = s.categoryDetail(ctx, month, c)
+	}
+	return p, err
+}
+
+func (s *Server) categoryDetail(ctx context.Context, month string, c budget.CategoryMonth) (views.CategoryDetail, error) {
+	var d views.CategoryDetail
+	last, err := s.budget.Category(ctx, budget.AddMonths(month, -1), c.ID)
+	if err != nil {
+		return d, err
+	}
+	d.LastMonth = last.Budgeted
+	if d.Averages, err = s.budget.Averages(ctx, month, c.ID, c.IsIncome); err != nil {
+		return d, err
+	}
+	d.Transactions, err = s.budget.Transactions(ctx, month, c.ID)
+	return d, err
 }
 
 func (s *Server) budgetAction(w http.ResponseWriter, r *http.Request) {
@@ -121,47 +109,35 @@ func (s *Server) budgetAction(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	http.Redirect(w, r, "/budget/"+month+"/edit", http.StatusSeeOther)
+	s.renderBudgetBody(w, r, http.StatusOK, month, "")
 }
 
-func (s *Server) budgetCategoryPage(w http.ResponseWriter, r *http.Request) {
+// categoryRow toggles a category's details (?open=true|false).
+func (s *Server) categoryRow(w http.ResponseWriter, r *http.Request) {
 	month, ok := s.month(w, r)
 	if !ok {
 		return
 	}
 	ctx := r.Context()
-	id := chi.URLParam(r, "id")
-	c, err := s.budget.Category(ctx, month, id)
+	c, err := s.budget.Category(ctx, month, chi.URLParam(r, "id"))
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	g, err := s.ledger.CategoryGroup(ctx, c.GroupID)
-	if err != nil {
-		s.serverError(w, r, err)
-		return
+	open := r.URL.Query().Get("open") == "true"
+	var d views.CategoryDetail
+	if open {
+		if d, err = s.categoryDetail(ctx, month, c); err != nil {
+			s.serverError(w, r, err)
+			return
+		}
 	}
-	last, err := s.budget.Category(ctx, budget.AddMonths(month, -1), id)
-	if err != nil {
-		s.serverError(w, r, err)
-		return
-	}
-	avgs, err := s.budget.Averages(ctx, month, id, c.IsIncome)
-	if err != nil {
-		s.serverError(w, r, err)
-		return
-	}
-	txs, err := s.budget.Transactions(ctx, month, id)
-	if err != nil {
-		s.serverError(w, r, err)
-		return
-	}
-	s.render(w, r, http.StatusOK, views.BudgetCategory(views.BudgetCategoryPage{
-		Month: month, Current: s.budget.CurrentMonth(), Category: c, GroupName: g.Name,
-		LastMonth: last.Budgeted, Averages: avgs, Transactions: txs, Error: r.URL.Query().Get("error"),
-	}))
+	s.render(w, r, http.StatusOK, views.CategoryRow(month, c, open, d))
 }
 
+// budgetCategory handles one category: "save" stores the typed amount and answers
+// with out-of-band updates for the row, its group and the summary; the fill and
+// rollover operations re-render the whole month with the details kept open.
 func (s *Server) budgetCategory(w http.ResponseWriter, r *http.Request) {
 	month, ok := s.month(w, r)
 	if !ok {
@@ -169,17 +145,22 @@ func (s *Server) budgetCategory(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	id := chi.URLParam(r, "id")
-	back := "/budget/" + month + "/categories/" + id
 	var err error
 	switch op := r.FormValue("op"); op {
 	case "save":
 		var cents int64
 		if raw := strings.TrimSpace(r.FormValue("amount")); raw != "" {
-			cents, err = ledger.ParseAmount(raw)
+			if cents, err = ledger.ParseAmount(raw); err != nil {
+				s.renderBudgetUpdates(w, r, http.StatusUnprocessableEntity, month, id, validationMsg(err))
+				return
+			}
 		}
-		if err == nil {
-			err = s.budget.SetBudgets(ctx, month, map[string]int64{id: cents})
+		if err := s.budget.SetBudgets(ctx, month, map[string]int64{id: cents}); err != nil {
+			s.fail(w, r, err)
+			return
 		}
+		s.renderBudgetUpdates(w, r, http.StatusOK, month, id, "")
+		return
 	case "last", "avg3", "avg6", "avg12", "year-end":
 		err = s.budget.Fill(ctx, month, id, op)
 	case "rollover-on", "rollover-off":
@@ -187,5 +168,26 @@ func (s *Server) budgetCategory(w http.ResponseWriter, r *http.Request) {
 	default:
 		err = ledger.ErrNotFound
 	}
-	s.back(w, r, back, err)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.renderBudgetBody(w, r, http.StatusOK, month, id)
+}
+
+func (s *Server) renderBudgetUpdates(w http.ResponseWriter, r *http.Request, status int, month, id, errMsg string) {
+	v, err := s.budget.Month(r.Context(), month)
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	parts := []templ.Component{views.BudgetSummary(v, true)}
+	for _, g := range v.Groups {
+		for _, c := range g.Categories {
+			if c.ID == id {
+				parts = append(parts, views.GroupTotal(g, true), views.CategoryStats(c, errMsg, true))
+			}
+		}
+	}
+	s.render(w, r, status, templ.Join(parts...))
 }
