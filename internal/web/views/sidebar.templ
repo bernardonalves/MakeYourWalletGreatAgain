@@ -98,7 +98,7 @@ templ SidebarAccounts(accounts []ledger.Account, active string, oob bool) {
 templ accountGroup(title string, accounts []ledger.Account, active string) {
 	if len(accounts) > 0 {
 		<section>
-			<div class="flex justify-between px-3 py-1 text-xs text-navy-400">
+			<div class="flex justify-between px-3 py-1.5 font-semibold text-white">
 				<h3>{ title }</h3>
 				<span class={ "tabular-nums", templ.KV("text-rose-400", totalBalance(accounts) < 0) }>{ money(totalBalance(accounts)) }</span>
 			</div>
