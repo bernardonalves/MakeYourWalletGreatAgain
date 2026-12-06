@@ -125,21 +125,24 @@ templ TxRow(r ledger.RegisterRow, from string) {
 		<button type="button" hx-get={ "/transactions/" + r.ID + "/edit?from=" + url.QueryEscape(from) } hx-target={ "#tx-" + r.ID } hx-swap="outerHTML" class="flex w-full items-center gap-3 px-4 py-3 text-left">
 			<div class="min-w-0 flex-1">
 				<p class="truncate">
-					if r.TransferAccountName != "" {
+					if r.Category != "" {
+						{ r.Category }
+					} else if r.TransferAccountName != "" {
 						Transfer: { r.TransferAccountName }
-					} else if r.Payee != "" {
-						{ r.Payee }
 					} else {
-						<span class="text-stone-400">No payee</span>
+						<span class="text-stone-400">Uncategorized</span>
+					}
+					if r.Notes != "" {
+						- { shortNotes(r.Notes) }
 					}
 				</p>
 				<p class="truncate text-sm text-stone-500">
 					{ r.Date }
-					if r.Category != "" {
-						- { r.Category }
+					if r.Payee != "" {
+						- { r.Payee }
 					}
-					if r.Notes != "" {
-						- { r.Notes }
+					if r.Category != "" && r.TransferAccountName != "" {
+						- Transfer: { r.TransferAccountName }
 					}
 				</p>
 			</div>

@@ -2,6 +2,7 @@ package views
 
 import (
 	"fmt"
+	"strings"
 
 	"mwga/internal/budget"
 	"mwga/internal/ledger"
@@ -66,4 +67,13 @@ func bar(c budget.CategoryMonth) string {
 		return barBase + "[&::-webkit-progress-value]:bg-rose-600 [&::-moz-progress-bar]:bg-rose-600"
 	}
 	return barBase + "[&::-webkit-progress-value]:bg-teal-600 [&::-moz-progress-bar]:bg-teal-600"
+}
+
+// shortNotes cuts notes to 40 characters for one-line titles.
+func shortNotes(s string) string {
+	r := []rune(s)
+	if len(r) <= 40 {
+		return s
+	}
+	return strings.TrimSpace(string(r[:40])) + "..."
 }

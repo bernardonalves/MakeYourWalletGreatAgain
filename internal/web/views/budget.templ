@@ -154,7 +154,7 @@ templ CategoryRow(month string, c budget.CategoryMonth, open bool, d CategoryDet
 				} else {
 					<ul class="divide-y divide-stone-200 rounded-lg bg-white dark:divide-stone-800 dark:bg-stone-900">
 						for _, t := range d.Transactions {
-							@budgetTxRow(t, "budget:"+month+":"+c.ID)
+							@budgetTxRow(t, c.Name, "budget:"+month+":"+c.ID)
 						}
 					</ul>
 				}
@@ -189,22 +189,22 @@ templ fill(month, categoryID, op, text string) {
 	<button hx-post={ "/budget/" + month + "/categories/" + categoryID } hx-vals={ `{"op":"` + op + `"}` } hx-target="#budget" hx-swap="outerHTML" class={ subtle + " w-full bg-white dark:bg-stone-900" }>{ text }</button>
 }
 
-templ budgetTxRow(t budget.CategoryTransaction, from string) {
+templ budgetTxRow(t budget.CategoryTransaction, category, from string) {
 	<li id={ "tx-" + t.ID }>
 		<button type="button" hx-get={ "/transactions/" + t.ID + "/edit?from=" + url.QueryEscape(from) } hx-target={ "#tx-" + t.ID } hx-swap="outerHTML" class="flex w-full items-center gap-3 px-3 py-2 text-left">
 			<div class="min-w-0 flex-1">
 				<p class="truncate">
-					if t.Payee != "" {
-						{ t.Payee }
-					} else {
-						<span class="text-stone-400">No payee</span>
+					{ category }
+					if t.Notes != "" {
+						- { shortNotes(t.Notes) }
 					}
 				</p>
 				<p class="truncate text-xs text-stone-500">
-					{ t.Date } - { t.Account }
-					if t.Notes != "" {
-						- { t.Notes }
+					{ t.Date }
+					if t.Payee != "" {
+						- { t.Payee }
 					}
+					- { t.Account }
 				</p>
 			</div>
 			<span class={ amountClass(t.Amount) }>{ money(t.Amount) }</span>
