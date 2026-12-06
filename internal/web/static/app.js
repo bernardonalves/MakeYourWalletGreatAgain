@@ -2,10 +2,11 @@ if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("/sw.js");
 }
 
-// Forms with data-confirm ask first; every submit button is disabled after the
-// first press. The server also ignores a repeated create (same transaction id).
+// Plain (non-htmx) forms: data-confirm asks first, and submit buttons are disabled
+// after the first press. htmx forms use hx-confirm and hx-disable instead.
 document.addEventListener("submit", (e) => {
   const form = e.target;
+  if (form.hasAttribute("hx-post")) return;
   if (form.dataset.confirm && !confirm(form.dataset.confirm)) {
     e.preventDefault();
     return;

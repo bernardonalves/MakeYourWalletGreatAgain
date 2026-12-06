@@ -7,7 +7,7 @@ import (
 	"encoding/hex"
 )
 
-//go:embed app.css app.js sw.js manifest.webmanifest offline.html icon-180.png icon-192.png icon-512.png
+//go:embed app.css app.js htmx.min.js sw.js manifest.webmanifest offline.html icon-180.png icon-192.png icon-512.png
 var FS embed.FS
 
 var versions = map[string]string{}
