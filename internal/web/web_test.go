@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"mwga/internal/auth"
+	"mwga/internal/budget"
 	"mwga/internal/db"
 	"mwga/internal/ledger"
 )
@@ -26,7 +27,7 @@ func newTestServer(t *testing.T) testServer {
 	if err := a.CreateUser(context.Background(), "me", "pw"); err != nil {
 		t.Fatal(err)
 	}
-	ts := testServer{h: New(ledger.New(conn), a).Handler(), l: ledger.New(conn)}
+	ts := testServer{h: New(ledger.New(conn), a, budget.New(conn)).Handler(), l: ledger.New(conn)}
 
 	rec := ts.post(t, "/login", url.Values{"username": {"me"}, "password": {"pw"}})
 	if rec.Code != http.StatusSeeOther {
@@ -154,5 +155,68 @@ func TestPagesRender(t *testing.T) {
 	rec := ts.do(t, httptest.NewRequest(http.MethodGet, "/accounts/nope", nil))
 	if rec.Code != http.StatusNotFound {
 		t.Errorf("missing account: %d", rec.Code)
+	}
+}
+
+func TestBudgetPages(t *testing.T) {
+	ts := newTestServer(t)
+	ctx := context.Background()
+	acct, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", OnBudget: true})
+	g, _ := ts.l.CreateCategoryGroup(ctx, "Food", false)
+	groc, _ := ts.l.CreateCategory(ctx, g, "Groceries")
+	ts.l.CreateTransaction(ctx, ledger.TxInput{AccountID: acct, Date: "2026-03-10", Amount: -4550, PayeeName: "Shop", CategoryID: groc})
+
+	rec := ts.do(t, httptest.NewRequest(http.MethodGet, "/budget", nil))
+	if rec.Code != http.StatusSeeOther || !strings.HasPrefix(rec.Header().Get("Location"), "/budget/") {
+		t.Fatalf("budget home: %d %s", rec.Code, rec.Header().Get("Location"))
+	}
+
+	// Save the month's budget from the edit form.
+	if rec := ts.post(t, "/budget/2026-03", url.Values{"b_" + groc: {"100,00"}}); rec.Code != http.StatusSeeOther {
+		t.Fatalf("save: %d %s", rec.Code, rec.Body.String())
+	}
+	rec = ts.do(t, httptest.NewRequest(http.MethodGet, "/budget/2026-03", nil))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Spent 45.50 of 100.00") || !strings.Contains(rec.Body.String(), "54.50") {
+		t.Fatalf("month page: %d", rec.Code)
+	}
+
+	// Invalid amount keeps the typed value.
+	rec = ts.post(t, "/budget/2026-03", url.Values{"b_" + groc: {"12x"}})
+	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "12x") {
+		t.Fatalf("invalid amount: %d", rec.Code)
+	}
+
+	// Bulk action, then the edit page shows the copied amount.
+	if rec := ts.post(t, "/budget/2026-04/actions/copy-last-month", nil); rec.Code != http.StatusSeeOther {
+		t.Fatalf("copy last month: %d", rec.Code)
+	}
+	rec = ts.do(t, httptest.NewRequest(http.MethodGet, "/budget/2026-04/edit", nil))
+	if !strings.Contains(rec.Body.String(), `value="100.00"`) {
+		t.Fatal("edit page after copy-last-month")
+	}
+
+	// Category page: rollover on from March carries 54.50 into April.
+	if rec := ts.post(t, "/budget/2026-03/categories/"+groc, url.Values{"op": {"rollover-on"}}); rec.Code != http.StatusSeeOther {
+		t.Fatalf("rollover: %d", rec.Code)
+	}
+	rec = ts.do(t, httptest.NewRequest(http.MethodGet, "/budget/2026-04/categories/"+groc, nil))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "154.50") || !strings.Contains(rec.Body.String(), "Rollover is <strong>on</strong>") {
+		t.Fatalf("category page: %d", rec.Code)
+	}
+	rec = ts.do(t, httptest.NewRequest(http.MethodGet, "/budget/2026-03/categories/"+groc, nil))
+	if !strings.Contains(rec.Body.String(), "Shop") {
+		t.Fatal("category page lists the month's transactions")
+	}
+
+	// Bad amount on the category page redirects back with an error.
+	rec = ts.post(t, "/budget/2026-03/categories/"+groc, url.Values{"op": {"save"}, "amount": {"nope"}})
+	if rec.Code != http.StatusSeeOther || !strings.Contains(rec.Header().Get("Location"), "error=") {
+		t.Fatalf("bad category amount: %d %s", rec.Code, rec.Header().Get("Location"))
+	}
+
+	for _, path := range []string{"/budget/2026-13", "/budget/26-03", "/budget/2026-03/categories/nope"} {
+		if rec := ts.do(t, httptest.NewRequest(http.MethodGet, path, nil)); rec.Code != http.StatusNotFound {
+			t.Errorf("GET %s: %d", path, rec.Code)
+		}
 	}
 }

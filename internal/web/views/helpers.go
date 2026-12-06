@@ -3,6 +3,7 @@ package views
 import (
 	"fmt"
 
+	"mwga/internal/budget"
 	"mwga/internal/ledger"
 )
 
@@ -28,3 +29,41 @@ const (
 	card   = "rounded-xl bg-white shadow-sm ring-1 ring-stone-200 dark:bg-stone-900 dark:ring-stone-800"
 	link   = "text-teal-700 underline-offset-2 hover:underline dark:text-teal-400"
 )
+
+// budgetInput renders a budget amount for an input: empty for zero, signed otherwise.
+func budgetInput(cents int64) string {
+	if cents == 0 {
+		return ""
+	}
+	if cents < 0 {
+		return "-" + ledger.FormatPlain(cents)
+	}
+	return ledger.FormatPlain(cents)
+}
+
+// progress is the share of the budget used (expenses) or received (income), 0-100.
+func progress(c budget.CategoryMonth) int {
+	used := -c.Spent
+	if c.IsIncome {
+		used = c.Spent
+	}
+	switch {
+	case used <= 0:
+		return 0
+	case c.Budgeted <= 0 || used >= c.Budgeted:
+		return 100
+	}
+	return int(used * 100 / c.Budgeted)
+}
+
+const barBase = "mt-2 block h-1.5 w-full appearance-none overflow-hidden rounded-full bg-stone-200 dark:bg-stone-800 [&::-webkit-progress-bar]:bg-stone-200 dark:[&::-webkit-progress-bar]:bg-stone-800 "
+
+func bar(c budget.CategoryMonth) string {
+	switch {
+	case c.IsIncome:
+		return barBase + "[&::-webkit-progress-value]:bg-emerald-600 [&::-moz-progress-bar]:bg-emerald-600"
+	case c.Balance < 0:
+		return barBase + "[&::-webkit-progress-value]:bg-rose-600 [&::-moz-progress-bar]:bg-rose-600"
+	}
+	return barBase + "[&::-webkit-progress-value]:bg-teal-600 [&::-moz-progress-bar]:bg-teal-600"
+}

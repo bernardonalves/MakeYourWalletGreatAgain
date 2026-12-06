@@ -86,7 +86,7 @@ func Layout(title string, nav bool) templ.Component {
 			return templ_7745c5c3_Err
 		}
 		if nav {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, "<header class=\"sticky top-0 z-10 bg-teal-700 pt-[env(safe-area-inset-top)] text-white shadow\"><nav class=\"mx-auto flex max-w-2xl items-center gap-4 px-4 py-3 text-sm\"><a href=\"/accounts\" class=\"text-base font-semibold\">mwga</a> <a href=\"/accounts\">Accounts</a> <a href=\"/categories\">Categories</a> <a href=\"/payees\">Payees</a><form method=\"post\" action=\"/logout\" class=\"ml-auto\"><button class=\"opacity-80\">Log out</button></form></nav></header>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, "<header class=\"sticky top-0 z-10 bg-teal-700 pt-[env(safe-area-inset-top)] text-white shadow\"><nav class=\"mx-auto flex max-w-2xl items-center gap-4 overflow-x-auto whitespace-nowrap px-4 py-3 text-sm\"><a href=\"/budget\" class=\"font-medium\">Budget</a> <a href=\"/accounts\" class=\"font-medium\">Accounts</a> <a href=\"/categories\">Categories</a> <a href=\"/payees\">Payees</a><form method=\"post\" action=\"/logout\" class=\"ml-auto\"><button class=\"opacity-80\">Log out</button></form></nav></header>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

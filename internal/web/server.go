@@ -14,6 +14,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"mwga/internal/auth"
+	"mwga/internal/budget"
 	"mwga/internal/ledger"
 	"mwga/internal/web/api"
 	"mwga/internal/web/static"
@@ -25,12 +26,13 @@ const sessionCookie = "mwga_session"
 type Server struct {
 	ledger *ledger.Ledger
 	auth   *auth.Service
+	budget *budget.Budget
 	// Dev drops the Secure cookie flag so login works over plain http://localhost.
 	Dev bool
 }
 
-func New(l *ledger.Ledger, a *auth.Service) *Server {
-	return &Server{ledger: l, auth: a}
+func New(l *ledger.Ledger, a *auth.Service, b *budget.Budget) *Server {
+	return &Server{ledger: l, auth: a, budget: b}
 }
 
 func (s *Server) Handler() http.Handler {
@@ -58,6 +60,13 @@ func (s *Server) Handler() http.Handler {
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireLogin)
 			r.Get("/", s.home)
+			r.Get("/budget", s.budgetHome)
+			r.Get("/budget/{month}", s.budgetMonth)
+			r.Get("/budget/{month}/edit", s.budgetEditPage)
+			r.Post("/budget/{month}", s.saveBudget)
+			r.Post("/budget/{month}/actions/{action}", s.budgetAction)
+			r.Get("/budget/{month}/categories/{id}", s.budgetCategoryPage)
+			r.Post("/budget/{month}/categories/{id}", s.budgetCategory)
 			r.Get("/accounts", s.accounts)
 			r.Get("/accounts/new", s.newAccountPage)
 			r.Post("/accounts", s.createAccount)
