@@ -1,0 +1,179 @@
+package main
+
+import (
+	"bufio"
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"os"
+	"strings"
+	"text/tabwriter"
+
+	"golang.org/x/term"
+
+	"mwga/internal/auth"
+	"mwga/internal/db"
+	"mwga/internal/importer/actual"
+	"mwga/internal/ledger"
+)
+
+const usage = `usage: mwga <command>
+
+commands:
+  serve                       start the web server
+  create-user <username>      add a login (prompts for the password)
+  create-token <name>         create an API token and print it once
+  revoke-token <name>         delete an API token
+  import-actual <export.zip>  import an Actual Budget export into an empty database
+
+environment:
+  MWGA_DB    database file (default ./mwga.db)
+  MWGA_ADDR  listen address (default 127.0.0.1:8080)
+  MWGA_DEV   set to 1 to allow login over plain http (drops the Secure cookie flag)
+`
+
+func main() {
+	if err := run(context.Background(), os.Args[1:]); err != nil {
+		fmt.Fprintln(os.Stderr, "error:", err)
+		os.Exit(1)
+	}
+}
+
+func run(ctx context.Context, args []string) error {
+	if len(args) == 0 {
+		fmt.Print(usage)
+		return nil
+	}
+	cmd, args := args[0], args[1:]
+	arg := func() (string, error) {
+		if len(args) != 1 {
+			return "", fmt.Errorf("%s takes exactly one argument\n\n%s", cmd, usage)
+		}
+		return args[0], nil
+	}
+
+	conn, err := db.Open(ctx, env("MWGA_DB", "mwga.db"))
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+
+	switch cmd {
+	case "serve":
+		return serve(ctx, conn)
+	case "create-user":
+		name, err := arg()
+		if err != nil {
+			return err
+		}
+		pw, err := readPassword()
+		if err != nil {
+			return err
+		}
+		if err := auth.New(conn).CreateUser(ctx, name, pw); err != nil {
+			return err
+		}
+		fmt.Printf("user %q created\n", name)
+	case "create-token":
+		name, err := arg()
+		if err != nil {
+			return err
+		}
+		token, err := auth.New(conn).CreateAPIToken(ctx, name)
+		if err != nil {
+			return err
+		}
+		fmt.Printf("%s\n\nStore it now; it can't be shown again.\n", token)
+	case "revoke-token":
+		name, err := arg()
+		if err != nil {
+			return err
+		}
+		if err := auth.New(conn).RevokeAPIToken(ctx, name); err != nil {
+			return err
+		}
+		fmt.Printf("token %q revoked\n", name)
+	case "import-actual":
+		path, err := arg()
+		if err != nil {
+			return err
+		}
+		return importActual(ctx, conn, path)
+	default:
+		return fmt.Errorf("unknown command %q\n\n%s", cmd, usage)
+	}
+	return nil
+}
+
+func readPassword() (string, error) {
+	if !term.IsTerminal(int(os.Stdin.Fd())) {
+		line, err := bufio.NewReader(os.Stdin).ReadString('\n')
+		if err != nil && line == "" {
+			return "", err
+		}
+		return strings.TrimRight(line, "\r\n"), nil
+	}
+	fmt.Print("Password: ")
+	pw, err := term.ReadPassword(int(os.Stdin.Fd()))
+	fmt.Println()
+	if err != nil {
+		return "", err
+	}
+	fmt.Print("Repeat password: ")
+	again, err := term.ReadPassword(int(os.Stdin.Fd()))
+	fmt.Println()
+	if err != nil {
+		return "", err
+	}
+	if string(pw) != string(again) {
+		return "", errors.New("passwords don't match")
+	}
+	return string(pw), nil
+}
+
+func importActual(ctx context.Context, conn *sql.DB, path string) error {
+	r, err := actual.Import(ctx, conn, path)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("Imported %d accounts, %d category groups, %d categories, %d payees, %d transactions.\n",
+		r.Accounts, r.Groups, r.Categories, r.Payees, r.Transactions)
+	list := func(title string, items []string) {
+		if len(items) == 0 {
+			return
+		}
+		fmt.Printf("\n%s (%d):\n", title, len(items))
+		for _, s := range items {
+			fmt.Println("  " + s)
+		}
+	}
+	list("Payees merged (same name, different case)", r.MergedPayees)
+	list("Categories skipped (their group was deleted)", r.SkippedCategories)
+	list("Transfers without a matching other leg, imported as plain transactions", r.UnpairedTransfers)
+	if r.OffBudgetCategoriesCleared > 0 {
+		fmt.Printf("\nCategories removed from %d off-budget transactions.\n", r.OffBudgetCategoriesCleared)
+	}
+
+	fmt.Println()
+	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', tabwriter.AlignRight)
+	fmt.Fprintln(w, "Account\tActual\tmwga\tActual cleared\tmwga cleared\t")
+	for _, b := range r.Balances {
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t\n", b.Account,
+			ledger.FormatAmount(b.ActualBalance), ledger.FormatAmount(b.MwgaBalance),
+			ledger.FormatAmount(b.ActualCleared), ledger.FormatAmount(b.MwgaCleared))
+	}
+	w.Flush()
+	fmt.Printf("\n%d mismatches\n", r.Mismatches)
+	if r.Mismatches > 0 {
+		return errors.New("balances don't match")
+	}
+	return nil
+}
+
+func env(key, def string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return def
+}
