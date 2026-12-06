@@ -321,3 +321,20 @@ func TestCategoryDeleteAndMove(t *testing.T) {
 		t.Fatalf("ambiguous resolve: %v", err)
 	}
 }
+
+func TestDeleteCategoryWithBudget(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	c, _ := f.l.Category(ctx, f.groceries)
+	unused, _ := f.l.CreateCategory(ctx, c.GroupID, "Unused")
+	f.l.db.Exec(`INSERT INTO budgets (month, category_id, amount) VALUES ('2026-01', ?, 100)`, unused)
+	f.l.db.Exec(`INSERT INTO rollovers (category_id, from_month, enabled) VALUES (?, '2026-01', 1)`, unused)
+	var ve *ValidationError
+	if err := f.l.DeleteCategory(ctx, unused); !errors.As(err, &ve) {
+		t.Fatalf("deleting a category with a budget: %v", err)
+	}
+	f.l.db.Exec(`DELETE FROM budgets WHERE category_id = ?`, unused)
+	if err := f.l.DeleteCategory(ctx, unused); err != nil {
+		t.Fatalf("category with only a rollover setting should delete: %v", err)
+	}
+}

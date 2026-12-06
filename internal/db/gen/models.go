@@ -24,6 +24,12 @@ type ApiToken struct {
 	LastUsedAt sql.NullString
 }
 
+type Budget struct {
+	Month      string
+	CategoryID string
+	Amount     int64
+}
+
 type Category struct {
 	ID        string
 	GroupID   string
@@ -43,6 +49,12 @@ type CategoryGroup struct {
 type Payee struct {
 	ID   string
 	Name string
+}
+
+type Rollover struct {
+	CategoryID string
+	FromMonth  string
+	Enabled    int64
 }
 
 type Session struct {

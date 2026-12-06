@@ -207,7 +207,20 @@ func (l *Ledger) DeleteCategory(ctx context.Context, id string) error {
 	if n > 0 {
 		return invalid("category", "%q is used by %d transactions; hide it instead", c.Name, n)
 	}
-	return l.q().DeleteCategory(ctx, id)
+	// Deleting budget amounts would silently change past months' totals.
+	b, err := l.q().CountNonZeroBudgets(ctx, id)
+	if err != nil {
+		return err
+	}
+	if b > 0 {
+		return invalid("category", "%q has budget amounts in %d months; hide it instead", c.Name, b)
+	}
+	return l.inTx(ctx, func(q *gen.Queries) error {
+		if err := q.DeleteRolloversForCategory(ctx, id); err != nil {
+			return err
+		}
+		return q.DeleteCategory(ctx, id)
+	})
 }
 
 // MoveCategoryGroup and MoveCategory swap an item with its neighbor. Siblings are
