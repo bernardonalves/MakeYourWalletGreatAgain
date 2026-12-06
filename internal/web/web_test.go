@@ -146,11 +146,10 @@ func TestPagesRender(t *testing.T) {
 	g, _ := ts.l.CreateCategoryGroup(ctx, "Food", false)
 	cat, _ := ts.l.CreateCategory(ctx, g, "Groceries")
 	tx, _, _ := ts.l.CreateTransaction(ctx, ledger.TxInput{AccountID: acct, Date: "2026-12-01", Amount: -5, PayeeName: "Shop", CategoryID: cat})
-	payees, _ := ts.l.Payees(ctx)
 	for _, path := range []string{
 		"/accounts", "/accounts/new", "/accounts/" + acct,
-		"/transactions/" + tx + "/edit?from=register:" + acct + ":1", "/categories", "/categories/" + cat + "/edit", "/groups/" + g + "/edit",
-		"/payees", "/payees/" + payees[0].ID + "/edit", "/sw.js", "/manifest.webmanifest",
+		"/transactions/" + tx + "/edit?from=register:" + acct + ":1", "/categories",
+		"/payees", "/sw.js", "/manifest.webmanifest",
 	} {
 		rec := ts.do(t, httptest.NewRequest(http.MethodGet, path, nil))
 		if rec.Code != http.StatusOK {
@@ -277,5 +276,67 @@ func TestInlineTransactionEditing(t *testing.T) {
 	rec = ts.post(t, "/accounts/"+sav, url.Values{"name": {"Rainy day"}})
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Rainy day") {
 		t.Fatalf("rename: %d", rec.Code)
+	}
+}
+
+func TestCategoriesAndPayeesInline(t *testing.T) {
+	ts := newTestServer(t)
+	ctx := context.Background()
+	acct, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", OnBudget: true})
+	g, _ := ts.l.CreateCategoryGroup(ctx, "Food", false)
+	groc, _ := ts.l.CreateCategory(ctx, g, "Groceries")
+	ts.l.CreateCategory(ctx, g, "Restaurants")
+	ts.l.CreateTransaction(ctx, ledger.TxInput{AccountID: acct, Date: "2026-12-01", Amount: -1, PayeeName: "Amazon", CategoryID: groc})
+	ts.l.CreateTransaction(ctx, ledger.TxInput{AccountID: acct, Date: "2026-12-01", Amount: -1, PayeeName: "AMZN"})
+
+	rec := ts.post(t, "/categories/"+groc, url.Values{"name": {"Food shopping"}, "group_id": {g}})
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `id="categories"`) || !strings.Contains(rec.Body.String(), "Food shopping") {
+		t.Fatalf("rename category: %d", rec.Code)
+	}
+	rec = ts.post(t, "/categories/"+groc, url.Values{"name": {"restaurants"}, "group_id": {g}})
+	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "already exists") {
+		t.Fatalf("duplicate name: %d", rec.Code)
+	}
+	rec = ts.post(t, "/categories/"+groc, url.Values{"name": {"Food shopping"}, "group_id": {g}, "hidden": {"1"}})
+	if c, _ := ts.l.Category(ctx, groc); rec.Code != http.StatusOK || !c.Hidden {
+		t.Fatalf("hide: %d %+v", rec.Code, c)
+	}
+	rec = ts.post(t, "/categories/"+groc+"/delete", nil)
+	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "hide it instead") {
+		t.Fatalf("delete used category: %d", rec.Code)
+	}
+	if rec := ts.post(t, "/groups/"+g+"/move", url.Values{"dir": {"up"}}); rec.Code != http.StatusOK {
+		t.Fatalf("move group: %d", rec.Code)
+	}
+
+	var amazon, amzn string
+	payees, _ := ts.l.Payees(ctx)
+	for _, p := range payees {
+		switch p.Name {
+		case "Amazon":
+			amazon = p.ID
+		case "AMZN":
+			amzn = p.ID
+		}
+	}
+	rec = ts.post(t, "/payees/"+amzn+"/merge", url.Values{"target": {"nobody"}})
+	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "no payee named") {
+		t.Fatalf("merge into unknown: %d", rec.Code)
+	}
+	rec = ts.post(t, "/payees/"+amzn+"/merge", url.Values{"target": {"amazon"}})
+	if p, _ := ts.l.Payee(ctx, amazon); rec.Code != http.StatusOK || p.TransactionCount != 2 {
+		t.Fatalf("merge: %d %+v", rec.Code, p)
+	}
+	rec = ts.post(t, "/payees/"+amazon, url.Values{"name": {"Amazon EU"}})
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Amazon EU") {
+		t.Fatalf("rename payee: %d", rec.Code)
+	}
+
+	// htmx requests that fail get a banner, not a whole page.
+	req := httptest.NewRequest(http.MethodGet, "/transactions/nope/edit", nil)
+	req.Header.Set("HX-Request", "true")
+	rec = ts.do(t, req)
+	if rec.Code != http.StatusNotFound || strings.Contains(rec.Body.String(), "<html") {
+		t.Fatalf("htmx 404: %d %s", rec.Code, rec.Body.String())
 	}
 }

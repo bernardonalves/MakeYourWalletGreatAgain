@@ -5,35 +5,79 @@ import "mwga/internal/ledger"
 templ Categories(groups []ledger.CategoryGroup, errMsg string) {
 	@Layout("Categories", true) {
 		<h1 class="mb-4 text-xl font-semibold">Categories</h1>
+		@CategoriesBody(groups, errMsg)
+	}
+}
+
+// CategoriesBody is swapped as a whole after every change. Names save when the
+// field loses focus; the "More" panel holds the rarer options.
+templ CategoriesBody(groups []ledger.CategoryGroup, errMsg string) {
+	<div id="categories">
 		@ErrorBanner(errMsg)
 		for _, g := range groups {
 			<section class="mb-6">
-				<div class="mb-2 flex items-center gap-2 px-1">
-					<a href={ templ.URL("/groups/" + g.ID + "/edit") } class="flex-1 font-medium">
-						{ g.Name }
+				<form hx-post={ "/groups/" + g.ID } hx-trigger="change" hx-target="#categories" hx-swap="outerHTML" class="mb-2">
+					<div class="flex items-center gap-2">
+						<input name="name" value={ g.Name } required aria-label="Group name" class="min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-1 py-1 font-medium hover:border-stone-300 focus:border-stone-300 dark:hover:border-stone-700"/>
 						if g.IsIncome {
-							<span class="text-sm font-normal text-stone-500">(income)</span>
+							<span class="text-sm text-stone-500">income</span>
 						}
-						if g.Hidden {
-							<span class="text-sm font-normal text-stone-500">(hidden)</span>
-						}
-					</a>
-					@moveButtons("/groups/" + g.ID + "/move")
-				</div>
+						@moveButtons("/groups/" + g.ID + "/move")
+					</div>
+					<details class="px-1 text-sm">
+						<summary class={ "cursor-pointer text-stone-500", templ.KV("font-medium text-amber-700 dark:text-amber-400", g.Hidden) }>
+							if g.Hidden {
+								Hidden group
+							} else {
+								More
+							}
+						</summary>
+						<div class="mt-2 flex items-center gap-4">
+							<label class="flex items-center gap-2">
+								<input type="checkbox" name="hidden" value="1" checked?={ g.Hidden } class="size-5"/>
+								<span>Hidden</span>
+							</label>
+							<button type="button" hx-post={ "/groups/" + g.ID + "/delete" } hx-confirm="Delete this group?" hx-target="#categories" hx-swap="outerHTML" class={ danger }>Delete group</button>
+						</div>
+					</details>
+				</form>
 				<ul class={ card + " divide-y divide-stone-200 dark:divide-stone-800" }>
 					for _, c := range g.Categories {
-						<li class="flex items-center gap-2 px-4 py-2">
-							<a href={ templ.URL("/categories/" + c.ID + "/edit") } class={ "flex-1 py-1", templ.KV("text-stone-400", c.Hidden) }>
-								{ c.Name }
-								if c.Hidden {
-									<span class="text-sm">(hidden)</span>
-								}
-							</a>
-							@moveButtons("/categories/" + c.ID + "/move")
+						<li class="px-4 py-2">
+							<form hx-post={ "/categories/" + c.ID } hx-trigger="change" hx-target="#categories" hx-swap="outerHTML">
+								<div class="flex items-center gap-2">
+									<input name="name" value={ c.Name } required aria-label="Category name" class={ "min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-1 py-1 hover:border-stone-300 focus:border-stone-300 dark:hover:border-stone-700", templ.KV("text-stone-400", c.Hidden) }/>
+									@moveButtons("/categories/" + c.ID + "/move")
+								</div>
+								<details class="px-1 text-sm">
+									<summary class={ "cursor-pointer text-stone-500", templ.KV("font-medium text-amber-700 dark:text-amber-400", c.Hidden) }>
+										if c.Hidden {
+											Hidden
+										} else {
+											More
+										}
+									</summary>
+									<div class="mt-2 space-y-3">
+										<select name="group_id" aria-label="Group" class={ input }>
+											for _, o := range groups {
+												<option value={ o.ID } selected?={ o.ID == c.GroupID }>{ o.Name }</option>
+											}
+										</select>
+										<div class="flex items-center gap-4">
+											<label class="flex items-center gap-2">
+												<input type="checkbox" name="hidden" value="1" checked?={ c.Hidden } class="size-5"/>
+												<span>Hidden</span>
+											</label>
+											<button type="button" hx-post={ "/categories/" + c.ID + "/delete" } hx-confirm="Delete this category?" hx-target="#categories" hx-swap="outerHTML" class={ danger }>Delete</button>
+										</div>
+										<p class="text-stone-500">Only unused categories can be deleted. Hide a used one instead.</p>
+									</div>
+								</details>
+							</form>
 						</li>
 					}
 					<li class="px-4 py-2">
-						<form method="post" action="/categories" class="flex gap-2">
+						<form hx-post="/categories" hx-target="#categories" hx-swap="outerHTML" class="flex gap-2">
 							<input type="hidden" name="group_id" value={ g.ID }/>
 							<input name="name" placeholder="New category" required class={ input + " py-1.5" }/>
 							<button class={ subtle }>Add</button>
@@ -42,7 +86,7 @@ templ Categories(groups []ledger.CategoryGroup, errMsg string) {
 				</ul>
 			</section>
 		}
-		<form method="post" action="/groups" class={ card + " space-y-3 p-4" }>
+		<form hx-post="/groups" hx-target="#categories" hx-swap="outerHTML" class={ card + " space-y-3 p-4" }>
 			<h2 class="font-medium">New group</h2>
 			<input name="name" placeholder="Group name" required class={ input }/>
 			<label class="flex items-center gap-2">
@@ -51,70 +95,10 @@ templ Categories(groups []ledger.CategoryGroup, errMsg string) {
 			</label>
 			<button class={ button }>Add group</button>
 		</form>
-	}
+	</div>
 }
 
 templ moveButtons(action string) {
-	<form method="post" action={ templ.URL(action) } class="flex gap-1">
-		<button name="dir" value="up" aria-label="Move up" class="rounded px-2 py-1 text-stone-500">&uarr;</button>
-		<button name="dir" value="down" aria-label="Move down" class="rounded px-2 py-1 text-stone-500">&darr;</button>
-	</form>
-}
-
-templ EditCategory(c ledger.Category, groups []ledger.CategoryGroup, errMsg string) {
-	@Layout(c.Name, true) {
-		<h1 class="mb-4 text-xl font-semibold">Edit category</h1>
-		@ErrorBanner(errMsg)
-		<form method="post" action={ templ.URL("/categories/" + c.ID) } class="space-y-4">
-			<div>
-				<label for="name" class={ label }>Name</label>
-				<input id="name" name="name" value={ c.Name } required class={ input }/>
-			</div>
-			<div>
-				<label for="group_id" class={ label }>Group</label>
-				<select id="group_id" name="group_id" class={ input }>
-					for _, g := range groups {
-						<option value={ g.ID } selected?={ g.ID == c.GroupID }>{ g.Name }</option>
-					}
-				</select>
-			</div>
-			<label class="flex items-center gap-2">
-				<input type="checkbox" name="hidden" value="1" checked?={ c.Hidden } class="size-5"/>
-				<span>Hidden</span>
-			</label>
-			<div class="flex gap-3">
-				<button class={ button }>Save</button>
-				<a href="/categories" class={ subtle + " flex items-center" }>Cancel</a>
-			</div>
-		</form>
-		<form method="post" action={ templ.URL("/categories/" + c.ID + "/delete") } data-confirm="Delete this category?" class="mt-8 border-t border-stone-200 pt-4 dark:border-stone-800">
-			<button class={ danger }>Delete category</button>
-			<p class="mt-2 text-sm text-stone-500">Only unused categories can be deleted. Hide a used one instead.</p>
-		</form>
-	}
-}
-
-templ EditGroup(g ledger.CategoryGroup, errMsg string) {
-	@Layout(g.Name, true) {
-		<h1 class="mb-4 text-xl font-semibold">Edit group</h1>
-		@ErrorBanner(errMsg)
-		<form method="post" action={ templ.URL("/groups/" + g.ID) } class="space-y-4">
-			<div>
-				<label for="name" class={ label }>Name</label>
-				<input id="name" name="name" value={ g.Name } required class={ input }/>
-			</div>
-			<label class="flex items-center gap-2">
-				<input type="checkbox" name="hidden" value="1" checked?={ g.Hidden } class="size-5"/>
-				<span>Hidden</span>
-			</label>
-			<div class="flex gap-3">
-				<button class={ button }>Save</button>
-				<a href="/categories" class={ subtle + " flex items-center" }>Cancel</a>
-			</div>
-		</form>
-		<form method="post" action={ templ.URL("/groups/" + g.ID + "/delete") } data-confirm="Delete this group?" class="mt-8 border-t border-stone-200 pt-4 dark:border-stone-800">
-			<button class={ danger }>Delete group</button>
-			<p class="mt-2 text-sm text-stone-500">Only empty groups can be deleted.</p>
-		</form>
-	}
+	<button type="button" hx-post={ action } hx-vals={ `{"dir":"up"}` } hx-target="#categories" hx-swap="outerHTML" aria-label="Move up" class="rounded px-2 py-1 text-stone-500">&uarr;</button>
+	<button type="button" hx-post={ action } hx-vals={ `{"dir":"down"}` } hx-target="#categories" hx-swap="outerHTML" aria-label="Move down" class="rounded px-2 py-1 text-stone-500">&darr;</button>
 }

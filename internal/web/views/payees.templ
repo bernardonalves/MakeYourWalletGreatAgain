@@ -6,56 +6,47 @@ import (
 	"mwga/internal/ledger"
 )
 
-templ Payees(payees []ledger.Payee) {
+templ Payees(payees []ledger.Payee, errMsg string) {
 	@Layout("Payees", true) {
 		<h1 class="mb-4 text-xl font-semibold">Payees</h1>
+		@PayeesBody(payees, errMsg)
+	}
+}
+
+// PayeesBody is swapped as a whole after every change.
+templ PayeesBody(payees []ledger.Payee, errMsg string) {
+	<div id="payees">
+		@ErrorBanner(errMsg)
 		if len(payees) == 0 {
 			<p class="text-stone-500">Payees are created when you add transactions.</p>
 		} else {
+			<datalist id="payee-names">
+				for _, p := range payees {
+					<option value={ p.Name }></option>
+				}
+			</datalist>
 			<ul class={ card + " divide-y divide-stone-200 dark:divide-stone-800" }>
 				for _, p := range payees {
-					<li>
-						<a href={ templ.URL("/payees/" + p.ID + "/edit") } class="flex justify-between px-4 py-3">
-							<span>{ p.Name }</span>
+					<li class="px-4 py-2">
+						<div class="flex items-center gap-2">
+							<form hx-post={ "/payees/" + p.ID } hx-trigger="change" hx-target="#payees" hx-swap="outerHTML" class="min-w-0 flex-1">
+								<input name="name" value={ p.Name } required aria-label="Payee name" class="w-full rounded-lg border border-transparent bg-transparent px-1 py-1 hover:border-stone-300 focus:border-stone-300 dark:hover:border-stone-700"/>
+							</form>
 							<span class="text-sm text-stone-500">{ strconv.FormatInt(p.TransactionCount, 10) }</span>
-						</a>
+						</div>
+						<details class="px-1 text-sm">
+							<summary class="cursor-pointer text-stone-500">More</summary>
+							<form hx-post={ "/payees/" + p.ID + "/merge" } hx-confirm={ "Merge " + p.Name + "? It will be deleted." } hx-target="#payees" hx-swap="outerHTML" class="mt-2 flex gap-2">
+								<input name="target" list="payee-names" placeholder="Merge into..." required autocomplete="off" aria-label="Merge into" class={ input + " py-1.5" }/>
+								<button class={ subtle }>Merge</button>
+							</form>
+							if p.TransactionCount == 0 {
+								<button hx-post={ "/payees/" + p.ID + "/delete" } hx-confirm="Delete this payee?" hx-target="#payees" hx-swap="outerHTML" class={ danger + " mt-2" }>Delete payee</button>
+							}
+						</details>
 					</li>
 				}
 			</ul>
 		}
-	}
-}
-
-templ EditPayee(p ledger.Payee, all []ledger.Payee, errMsg string) {
-	@Layout(p.Name, true) {
-		<h1 class="mb-4 text-xl font-semibold">Edit payee</h1>
-		@ErrorBanner(errMsg)
-		<form method="post" action={ templ.URL("/payees/" + p.ID) } class="space-y-4">
-			<div>
-				<label for="name" class={ label }>Name</label>
-				<input id="name" name="name" value={ p.Name } required class={ input }/>
-			</div>
-			<div class="flex gap-3">
-				<button class={ button }>Rename</button>
-				<a href="/payees" class={ subtle + " flex items-center" }>Cancel</a>
-			</div>
-		</form>
-		<form method="post" action={ templ.URL("/payees/" + p.ID + "/merge") } data-confirm="Merge this payee? It will be deleted." class="mt-8 space-y-3 border-t border-stone-200 pt-4 dark:border-stone-800">
-			<label for="target" class={ label }>Merge into</label>
-			<select id="target" name="target" class={ input }>
-				for _, o := range all {
-					if o.ID != p.ID {
-						<option value={ o.ID }>{ o.Name }</option>
-					}
-				}
-			</select>
-			<button class={ subtle }>Merge</button>
-			<p class="text-sm text-stone-500">Moves its { strconv.FormatInt(p.TransactionCount, 10) } transactions to the chosen payee, then deletes it.</p>
-		</form>
-		if p.TransactionCount == 0 {
-			<form method="post" action={ templ.URL("/payees/" + p.ID + "/delete") } data-confirm="Delete this payee?" class="mt-8 border-t border-stone-200 pt-4 dark:border-stone-800">
-				<button class={ danger }>Delete payee</button>
-			</form>
-		}
-	}
+	</div>
 }

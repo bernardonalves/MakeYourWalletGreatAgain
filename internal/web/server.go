@@ -7,7 +7,6 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
-	"net/url"
 	"time"
 
 	"github.com/a-h/templ"
@@ -81,18 +80,15 @@ func (s *Server) Handler() http.Handler {
 
 			r.Get("/categories", s.categories)
 			r.Post("/categories", s.createCategory)
-			r.Get("/categories/{id}/edit", s.editCategoryPage)
 			r.Post("/categories/{id}", s.updateCategory)
 			r.Post("/categories/{id}/delete", s.deleteCategory)
 			r.Post("/categories/{id}/move", s.moveCategory)
 			r.Post("/groups", s.createGroup)
-			r.Get("/groups/{id}/edit", s.editGroupPage)
 			r.Post("/groups/{id}", s.updateGroup)
 			r.Post("/groups/{id}/delete", s.deleteGroup)
 			r.Post("/groups/{id}/move", s.moveGroup)
 
 			r.Get("/payees", s.payees)
-			r.Get("/payees/{id}/edit", s.editPayeePage)
 			r.Post("/payees/{id}", s.renamePayee)
 			r.Post("/payees/{id}/merge", s.mergePayee)
 			r.Post("/payees/{id}/delete", s.deletePayee)
@@ -182,14 +178,14 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, c te
 	}
 }
 
-// fail renders a validation error as a message page, a missing row as 404, anything else as 500.
+// fail renders a validation error as 422, a missing row as 404, anything else as 500.
 func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	var ve *ledger.ValidationError
 	switch {
 	case errors.As(err, &ve):
-		s.render(w, r, http.StatusUnprocessableEntity, views.Message("Can't do that", ve.Msg))
+		s.message(w, r, http.StatusUnprocessableEntity, "Can't do that", ve.Msg)
 	case errors.Is(err, ledger.ErrNotFound):
-		s.render(w, r, http.StatusNotFound, views.Message("Not found", "That item doesn't exist anymore."))
+		s.message(w, r, http.StatusNotFound, "Not found", "That item doesn't exist anymore.")
 	default:
 		s.serverError(w, r, err)
 	}
@@ -197,18 +193,14 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 
 func (s *Server) serverError(w http.ResponseWriter, r *http.Request, err error) {
 	slog.Error("request failed", "method", r.Method, "path", r.URL.Path, "err", err)
-	s.render(w, r, http.StatusInternalServerError, views.Message("Something went wrong", "The error was logged on the server."))
+	s.message(w, r, http.StatusInternalServerError, "Something went wrong", "The error was logged on the server.")
 }
 
-// back redirects to target, carrying a validation error as ?error= so the page can show it.
-func (s *Server) back(w http.ResponseWriter, r *http.Request, target string, err error) {
-	var ve *ledger.ValidationError
-	if err != nil && !errors.As(err, &ve) {
-		s.fail(w, r, err)
+// message renders a full page, or for htmx requests just a banner in place of the target.
+func (s *Server) message(w http.ResponseWriter, r *http.Request, status int, title, msg string) {
+	if r.Header.Get("HX-Request") == "true" {
+		s.render(w, r, status, views.ErrorBanner(title+": "+msg))
 		return
 	}
-	if ve != nil {
-		target += "?error=" + url.QueryEscape(ve.Msg)
-	}
-	http.Redirect(w, r, target, http.StatusSeeOther)
+	s.render(w, r, status, views.Message(title, msg))
 }
