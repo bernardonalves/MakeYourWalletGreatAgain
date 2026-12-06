@@ -24,11 +24,11 @@ func pageURL(accountID string, page int) string {
 const (
 	input  = "block w-full rounded-lg border border-navy-300 bg-white px-3 py-2.5 text-base dark:border-navy-700 dark:bg-navy-900"
 	label  = "block text-sm font-medium text-navy-600 dark:text-navy-400 mb-1"
-	button = "rounded-lg bg-teal-700 px-4 py-2.5 font-medium text-white active:bg-teal-800 disabled:opacity-50"
+	button = "rounded-lg bg-navy-900 px-4 py-2.5 font-medium text-white hover:bg-navy-800 active:bg-navy-950 disabled:opacity-50 dark:bg-navy-600 dark:hover:bg-navy-500 dark:active:bg-navy-700"
 	subtle = "rounded-lg border border-navy-300 px-3 py-2 text-sm dark:border-navy-700"
 	danger = "rounded-lg border border-rose-300 px-3 py-2 text-sm text-rose-700 dark:border-rose-800 dark:text-rose-400"
 	card   = "rounded-xl bg-white shadow-sm ring-1 ring-navy-200 dark:bg-navy-900 dark:ring-navy-800"
-	link   = "text-teal-700 underline-offset-2 hover:underline dark:text-teal-400"
+	link   = "font-medium text-navy-700 underline underline-offset-2 hover:text-navy-950 dark:text-navy-300 dark:hover:text-white"
 )
 
 // budgetInput renders a budget amount for an input: empty for zero, signed otherwise.
@@ -66,7 +66,7 @@ func bar(c budget.CategoryMonth) string {
 	case c.Balance < 0:
 		return barBase + "[&::-webkit-progress-value]:bg-rose-600 [&::-moz-progress-bar]:bg-rose-600"
 	}
-	return barBase + "[&::-webkit-progress-value]:bg-teal-600 [&::-moz-progress-bar]:bg-teal-600"
+	return barBase + "[&::-webkit-progress-value]:bg-navy-600 [&::-moz-progress-bar]:bg-navy-600 dark:[&::-webkit-progress-value]:bg-navy-400 dark:[&::-moz-progress-bar]:bg-navy-400"
 }
 
 // shortNotes cuts notes to 40 characters for one-line titles.

@@ -45,7 +45,7 @@ templ NewAccount(name, onBudget, balance, errMsg string) {
 				<input id="name" name="name" value={ name } required class={ input }/>
 			</div>
 			<label class="flex items-center gap-2">
-				<input type="checkbox" name="on_budget" value="1" checked?={ onBudget != "" } class="size-5"/>
+				<input type="checkbox" name="on_budget" value="1" checked?={ onBudget != "" } class="size-5 accent-navy-900 dark:accent-navy-400"/>
 				<span>On budget</span>
 			</label>
 			<div>

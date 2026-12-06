@@ -191,7 +191,7 @@ func CategoriesBody(groups []ledger.CategoryGroup, errMsg string) templ.Componen
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 15, " class=\"size-5\"> <span>Hidden</span></label> ")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 15, " class=\"size-5 accent-navy-900 dark:accent-navy-400\"> <span>Hidden</span></label> ")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -514,7 +514,7 @@ func CategoriesBody(groups []ledger.CategoryGroup, errMsg string) templ.Componen
 						return templ_7745c5c3_Err
 					}
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 46, " class=\"size-5\"> <span>Hidden</span></label> ")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 46, " class=\"size-5 accent-navy-900 dark:accent-navy-400\"> <span>Hidden</span></label> ")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -746,7 +746,7 @@ func CategoriesBody(groups []ledger.CategoryGroup, errMsg string) templ.Componen
 			}
 			templ.ReleaseBuffer(templ_7745c5c3_Buffer)
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 64, "> <label class=\"flex items-center gap-2\"><input type=\"checkbox\" name=\"is_income\" value=\"1\" class=\"size-5\"> <span>Income group</span></label> ")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 64, "> <label class=\"flex items-center gap-2\"><input type=\"checkbox\" name=\"is_income\" value=\"1\" class=\"size-5 accent-navy-900 dark:accent-navy-400\"> <span>Income group</span></label> ")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

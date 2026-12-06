@@ -2257,7 +2257,7 @@ func TxFields(f TxForm, o FormOptions, showAccount bool) templ.Component {
 				return templ_7745c5c3_Err
 			}
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 187, " class=\"size-5\"> <span>Cleared</span></label>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 187, " class=\"size-5 accent-navy-900 dark:accent-navy-400\"> <span>Cleared</span></label>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

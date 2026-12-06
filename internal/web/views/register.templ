@@ -240,7 +240,7 @@ templ TxFields(f TxForm, o FormOptions, showAccount bool) {
 		<input id={ "notes-" + f.ID } name="notes" value={ f.Notes } autocomplete="off" class={ input }/>
 	</div>
 	<label class="flex items-center gap-2">
-		<input type="checkbox" name="cleared" value="1" checked?={ f.Cleared } class="size-5"/>
+		<input type="checkbox" name="cleared" value="1" checked?={ f.Cleared } class="size-5 accent-navy-900 dark:accent-navy-400"/>
 		<span>Cleared</span>
 	</label>
 }
