@@ -1,0 +1,61 @@
+package views
+
+import (
+	"strconv"
+
+	"mwga/internal/ledger"
+)
+
+templ Payees(payees []ledger.Payee) {
+	@Layout("Payees", true) {
+		<h1 class="mb-4 text-xl font-semibold">Payees</h1>
+		if len(payees) == 0 {
+			<p class="text-stone-500">Payees are created when you add transactions.</p>
+		} else {
+			<ul class={ card + " divide-y divide-stone-200 dark:divide-stone-800" }>
+				for _, p := range payees {
+					<li>
+						<a href={ templ.URL("/payees/" + p.ID + "/edit") } class="flex justify-between px-4 py-3">
+							<span>{ p.Name }</span>
+							<span class="text-sm text-stone-500">{ strconv.FormatInt(p.TransactionCount, 10) }</span>
+						</a>
+					</li>
+				}
+			</ul>
+		}
+	}
+}
+
+templ EditPayee(p ledger.Payee, all []ledger.Payee, errMsg string) {
+	@Layout(p.Name, true) {
+		<h1 class="mb-4 text-xl font-semibold">Edit payee</h1>
+		@ErrorBanner(errMsg)
+		<form method="post" action={ templ.URL("/payees/" + p.ID) } class="space-y-4">
+			<div>
+				<label for="name" class={ label }>Name</label>
+				<input id="name" name="name" value={ p.Name } required class={ input }/>
+			</div>
+			<div class="flex gap-3">
+				<button class={ button }>Rename</button>
+				<a href="/payees" class={ subtle + " flex items-center" }>Cancel</a>
+			</div>
+		</form>
+		<form method="post" action={ templ.URL("/payees/" + p.ID + "/merge") } data-confirm="Merge this payee? It will be deleted." class="mt-8 space-y-3 border-t border-stone-200 pt-4 dark:border-stone-800">
+			<label for="target" class={ label }>Merge into</label>
+			<select id="target" name="target" class={ input }>
+				for _, o := range all {
+					if o.ID != p.ID {
+						<option value={ o.ID }>{ o.Name }</option>
+					}
+				}
+			</select>
+			<button class={ subtle }>Merge</button>
+			<p class="text-sm text-stone-500">Moves its { strconv.FormatInt(p.TransactionCount, 10) } transactions to the chosen payee, then deletes it.</p>
+		</form>
+		if p.TransactionCount == 0 {
+			<form method="post" action={ templ.URL("/payees/" + p.ID + "/delete") } data-confirm="Delete this payee?" class="mt-8 border-t border-stone-200 pt-4 dark:border-stone-800">
+				<button class={ danger }>Delete payee</button>
+			</form>
+		}
+	}
+}

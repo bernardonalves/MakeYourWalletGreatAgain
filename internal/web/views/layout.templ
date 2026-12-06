@@ -1,0 +1,71 @@
+package views
+
+import "mwga/internal/web/static"
+
+templ Layout(title string, nav bool) {
+	<!DOCTYPE html>
+	<html lang="en">
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
+			<meta name="theme-color" content="#0f766e"/>
+			<title>{ title } - mwga</title>
+			<link rel="manifest" href="/manifest.webmanifest"/>
+			<link rel="apple-touch-icon" href={ templ.URL(static.URL("icon-180.png")) }/>
+			<link rel="stylesheet" href={ templ.URL(static.URL("app.css")) }/>
+			<script src={ static.URL("app.js") } defer></script>
+		</head>
+		<body class="min-h-dvh bg-stone-50 text-stone-900 antialiased dark:bg-stone-950 dark:text-stone-100 pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)]">
+			if nav {
+				<header class="sticky top-0 z-10 bg-teal-700 pt-[env(safe-area-inset-top)] text-white shadow">
+					<nav class="mx-auto flex max-w-2xl items-center gap-4 px-4 py-3 text-sm">
+						<a href="/accounts" class="text-base font-semibold">mwga</a>
+						<a href="/accounts">Accounts</a>
+						<a href="/categories">Categories</a>
+						<a href="/payees">Payees</a>
+						<form method="post" action="/logout" class="ml-auto">
+							<button class="opacity-80">Log out</button>
+						</form>
+					</nav>
+				</header>
+			}
+			<main class="mx-auto max-w-2xl px-4 py-4">
+				{ children... }
+			</main>
+		</body>
+	</html>
+}
+
+templ ErrorBanner(msg string) {
+	if msg != "" {
+		<p role="alert" class="mb-4 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-800 ring-1 ring-rose-200 dark:bg-rose-950 dark:text-rose-200 dark:ring-rose-900">{ msg }</p>
+	}
+}
+
+templ Message(title, msg string) {
+	@Layout(title, true) {
+		<h1 class="mb-2 text-xl font-semibold">{ title }</h1>
+		<p>{ msg }</p>
+		<p class="mt-4"><a href="/accounts" class={ link }>Back to accounts</a></p>
+	}
+}
+
+templ Login(errMsg string) {
+	@Layout("Log in", false) {
+		<div class="mx-auto mt-[15vh] max-w-sm">
+			<h1 class="mb-6 text-center text-2xl font-semibold">mwga</h1>
+			@ErrorBanner(errMsg)
+			<form method="post" action="/login" class="space-y-4">
+				<div>
+					<label for="username" class={ label }>Username</label>
+					<input id="username" name="username" autocomplete="username" autocapitalize="none" required class={ input }/>
+				</div>
+				<div>
+					<label for="password" class={ label }>Password</label>
+					<input id="password" name="password" type="password" autocomplete="current-password" required class={ input }/>
+				</div>
+				<button class={ button + " w-full" }>Log in</button>
+			</form>
+		</div>
+	}
+}

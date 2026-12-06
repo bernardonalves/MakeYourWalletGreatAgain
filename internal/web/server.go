@@ -1,0 +1,207 @@
+// Package web serves the HTML pages, static files and the JSON API.
+package web
+
+import (
+	"context"
+	"errors"
+	"io/fs"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"time"
+
+	"github.com/a-h/templ"
+	"github.com/go-chi/chi/v5"
+
+	"mwga/internal/auth"
+	"mwga/internal/ledger"
+	"mwga/internal/web/api"
+	"mwga/internal/web/static"
+	"mwga/internal/web/views"
+)
+
+const sessionCookie = "mwga_session"
+
+type Server struct {
+	ledger *ledger.Ledger
+	auth   *auth.Service
+	// Dev drops the Secure cookie flag so login works over plain http://localhost.
+	Dev bool
+}
+
+func New(l *ledger.Ledger, a *auth.Service) *Server {
+	return &Server{ledger: l, auth: a}
+}
+
+func (s *Server) Handler() http.Handler {
+	r := chi.NewRouter()
+
+	staticFiles := http.StripPrefix("/static/", http.FileServerFS(static.FS))
+	r.Get("/static/*", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("v") != "" {
+			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		}
+		staticFiles.ServeHTTP(w, r)
+	})
+	// The service worker and manifest live at the root so the worker's scope is the whole app.
+	r.Get("/sw.js", serveFile("sw.js", "text/javascript"))
+	r.Get("/manifest.webmanifest", serveFile("manifest.webmanifest", "application/manifest+json"))
+
+	r.Mount("/api/v1", api.New(s.ledger, s.auth).Handler())
+
+	r.Group(func(r chi.Router) {
+		r.Use(http.NewCrossOriginProtection().Handler)
+		r.Get("/login", s.loginPage)
+		r.Post("/login", s.login)
+		r.Post("/logout", s.logout)
+
+		r.Group(func(r chi.Router) {
+			r.Use(s.requireLogin)
+			r.Get("/", s.home)
+			r.Get("/accounts", s.accounts)
+			r.Get("/accounts/new", s.newAccountPage)
+			r.Post("/accounts", s.createAccount)
+			r.Get("/accounts/{id}", s.register)
+			r.Get("/accounts/{id}/edit", s.editAccountPage)
+			r.Post("/accounts/{id}", s.renameAccount)
+			r.Post("/accounts/{id}/close", s.closeAccount)
+			r.Post("/accounts/{id}/reopen", s.reopenAccount)
+
+			r.Post("/transactions", s.createTransaction)
+			r.Get("/transactions/{id}/edit", s.editTransactionPage)
+			r.Post("/transactions/{id}", s.updateTransaction)
+			r.Post("/transactions/{id}/delete", s.deleteTransaction)
+
+			r.Get("/categories", s.categories)
+			r.Post("/categories", s.createCategory)
+			r.Get("/categories/{id}/edit", s.editCategoryPage)
+			r.Post("/categories/{id}", s.updateCategory)
+			r.Post("/categories/{id}/delete", s.deleteCategory)
+			r.Post("/categories/{id}/move", s.moveCategory)
+			r.Post("/groups", s.createGroup)
+			r.Get("/groups/{id}/edit", s.editGroupPage)
+			r.Post("/groups/{id}", s.updateGroup)
+			r.Post("/groups/{id}/delete", s.deleteGroup)
+			r.Post("/groups/{id}/move", s.moveGroup)
+
+			r.Get("/payees", s.payees)
+			r.Get("/payees/{id}/edit", s.editPayeePage)
+			r.Post("/payees/{id}", s.renamePayee)
+			r.Post("/payees/{id}/merge", s.mergePayee)
+			r.Post("/payees/{id}/delete", s.deletePayee)
+		})
+	})
+	return r
+}
+
+func serveFile(name, contentType string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		b, err := fs.ReadFile(static.FS, name)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", contentType)
+		w.Header().Set("Cache-Control", "no-cache")
+		w.Write(b)
+	}
+}
+
+type userKey struct{}
+
+func (s *Server) requireLogin(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c, err := r.Cookie(sessionCookie)
+		if err == nil {
+			u, err := s.auth.SessionUser(r.Context(), c.Value)
+			if err == nil {
+				next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), userKey{}, u)))
+				return
+			}
+			if !errors.Is(err, auth.ErrNoSession) {
+				s.serverError(w, r, err)
+				return
+			}
+		}
+		http.Redirect(w, r, "/login", http.StatusSeeOther)
+	})
+}
+
+func (s *Server) loginPage(w http.ResponseWriter, r *http.Request) {
+	s.render(w, r, http.StatusOK, views.Login(""))
+}
+
+func (s *Server) login(w http.ResponseWriter, r *http.Request) {
+	token, expires, err := s.auth.Login(r.Context(), r.FormValue("username"), r.FormValue("password"))
+	if errors.Is(err, auth.ErrInvalidCredentials) {
+		s.render(w, r, http.StatusUnauthorized, views.Login("Wrong username or password."))
+		return
+	}
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name: sessionCookie, Value: token, Path: "/", Expires: expires,
+		HttpOnly: true, Secure: !s.Dev, SameSite: http.SameSiteLaxMode,
+	})
+	http.Redirect(w, r, "/", http.StatusSeeOther)
+}
+
+func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
+	if c, err := r.Cookie(sessionCookie); err == nil {
+		if err := s.auth.Logout(r.Context(), c.Value); err != nil {
+			s.serverError(w, r, err)
+			return
+		}
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name: sessionCookie, Path: "/", Expires: time.Unix(0, 0), MaxAge: -1,
+		HttpOnly: true, Secure: !s.Dev, SameSite: http.SameSiteLaxMode,
+	})
+	http.Redirect(w, r, "/login", http.StatusSeeOther)
+}
+
+func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, c templ.Component) {
+	h := w.Header()
+	h.Set("Content-Type", "text/html; charset=utf-8")
+	h.Set("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'")
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Referrer-Policy", "same-origin")
+	h.Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	if err := c.Render(r.Context(), w); err != nil {
+		slog.Error("render", "path", r.URL.Path, "err", err)
+	}
+}
+
+// fail renders a validation error as a message page, a missing row as 404, anything else as 500.
+func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
+	var ve *ledger.ValidationError
+	switch {
+	case errors.As(err, &ve):
+		s.render(w, r, http.StatusUnprocessableEntity, views.Message("Can't do that", ve.Msg))
+	case errors.Is(err, ledger.ErrNotFound):
+		s.render(w, r, http.StatusNotFound, views.Message("Not found", "That item doesn't exist anymore."))
+	default:
+		s.serverError(w, r, err)
+	}
+}
+
+func (s *Server) serverError(w http.ResponseWriter, r *http.Request, err error) {
+	slog.Error("request failed", "method", r.Method, "path", r.URL.Path, "err", err)
+	s.render(w, r, http.StatusInternalServerError, views.Message("Something went wrong", "The error was logged on the server."))
+}
+
+// back redirects to target, carrying a validation error as ?error= so the page can show it.
+func (s *Server) back(w http.ResponseWriter, r *http.Request, target string, err error) {
+	var ve *ledger.ValidationError
+	if err != nil && !errors.As(err, &ve) {
+		s.fail(w, r, err)
+		return
+	}
+	if ve != nil {
+		target += "?error=" + url.QueryEscape(ve.Msg)
+	}
+	http.Redirect(w, r, target, http.StatusSeeOther)
+}
