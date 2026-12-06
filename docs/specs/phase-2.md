@@ -87,11 +87,11 @@ Bulk actions apply immediately (POST, then redirect back), like Actual.
 | Route | What |
 |---|---|
 | `GET /budget` | Redirect to the current month |
-| `GET /budget/{month}` | Month view: previous/next month links; summary card (income received of budgeted, expenses spent of budgeted, saved, projected savings); a notice with the uncategorized count if > 0; then each group with its categories. Each category row shows name and balance on the first line, and "Spent X of Y" with a progress bar on the second. Income rows show "Received X of Y" |
-| `GET /budget/{month}/edit`, `POST /budget/{month}` | One form with an amount input per visible category (`inputmode="decimal"`), saved together. Bulk action buttons at the top |
-| `POST /budget/{month}/actions/{action}` | `copy-last-month`, `avg-3`, `avg-6`, `avg-12`, `zero` |
-| `GET /budget/{month}/categories/{id}` | Category detail: budgeted, spent, carried in, balance; budget amount form with "Use last month", "Use 3/6/12-month average", "Copy to end of year"; rollover toggle ("Roll over the balance from this month on"); the month's transactions in this category, linked to their edit pages |
-| `POST /budget/{month}/categories/{id}` | Save the amount, apply a fill action, or set rollover |
+| `GET /budget/{month}` | Month view: previous/next month links; summary card (income received of budgeted, expenses spent of budgeted, saved, projected savings); a notice with the uncategorized count if > 0; "Budget actions" (collapsible); then each group with its categories. Each category row has the name, the budget amount as an input, "Spent X" with the balance, and a progress bar. Income rows show "Received X" |
+| `POST /budget/{month}/categories/{id}` with `op=save` | Sent when an amount input loses focus or on Enter. Answers only with out-of-band updates for that row's stats, its group total and the summary, so the input keeps focus |
+| `POST /budget/{month}/actions/{action}` | `copy-last-month`, `avg-3`, `avg-6`, `avg-12`, `zero`; re-renders the month |
+| `GET /budget/{month}/categories/{id}?open=true` | Opens the category's details in place: "Last month", "3/6/12-month average", "Copy to end of year", rollover toggle, carried-in amount, and the month's transactions (each editable in place) |
+| `POST /budget/{month}/categories/{id}` with a fill or rollover `op` | Re-renders the month with the details kept open |
 
 Nav gets a "Budget" link. On a 390 px screen the nav must still fit (drop the "mwga" brand text, or let the nav scroll sideways).
 

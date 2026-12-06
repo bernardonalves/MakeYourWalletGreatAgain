@@ -11,6 +11,7 @@ templ Layout(title string, nav bool) {
 			<meta name="theme-color" content="#0f766e"/>
 			<title>{ title } - mwga</title>
 			<link rel="manifest" href="/manifest.webmanifest"/>
+			<link rel="icon" href={ templ.URL(static.URL("icon-192.png")) }/>
 			<link rel="apple-touch-icon" href={ templ.URL(static.URL("icon-180.png")) }/>
 			<link rel="stylesheet" href={ templ.URL(static.URL("app.css")) }/>
 			<meta name="htmx-config" content='{"includeIndicatorCSS": false}'/>

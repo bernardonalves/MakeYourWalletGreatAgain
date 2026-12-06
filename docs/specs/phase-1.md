@@ -19,7 +19,7 @@ Out of scope for Phase 1: budget (Phase 2), rules and reconciliation (Phase 3), 
 |---|---|---|
 | Language | Go 1.27 | Chosen 2026-12-06 |
 | HTTP | `net/http` + chi | Mainstream Go stack; chi adds route groups and middleware |
-| HTML | templ + plain HTML forms (POST, then redirect) + Tailwind 4 (standalone CLI). htmx is deferred until a page needs partial updates | Server-rendered; no client state to get out of sync; works without JavaScript |
+| HTML | templ + htmx 4 (vendored) + Tailwind 4 (standalone CLI). Everything is edited in place: the server renders the changed section and htmx swaps it in | Server-rendered; no client state to get out of sync |
 | Database | SQLite via `modernc.org/sqlite` (pure Go) | One file, one binary, no C compiler, runs on a Pi |
 | Queries | sqlc | Typed Go from plain SQL |
 | Migrations | goose, embedded, run on startup | No separate migrate step to forget |
@@ -153,11 +153,13 @@ Connection settings: WAL, `foreign_keys = ON`, `busy_timeout = 5000`, `BEGIN IMM
 |---|---|
 | `GET/POST /login`, `POST /logout` | Username + password; 30-day session cookie (`HttpOnly`, `Secure`, `SameSite=Lax`) |
 | `GET /` | Redirect to the first open account |
-| `GET /accounts/{id}` | Register: add form at the top, transactions below, 100 per page, balances in the header |
-| `POST /transactions`, `POST /transactions/{id}`, `POST /transactions/{id}/delete` | Create, update, delete; each posts a form, then redirects back to the register |
-| `GET/POST /accounts/new`, `POST /accounts/{id}` | Create; rename, close, reopen |
-| `GET /categories` + POSTs | Create, rename, hide, move groups and categories. Delete only when unused; otherwise hide |
-| `GET /payees` + POSTs | Rename; merge (repoints transactions, then deletes the merged payees) |
+| `GET /accounts/{id}` | Register: account settings (rename, close, reopen) and the add form as collapsible sections, transactions below, 100 per page, balances in the header |
+| `POST /transactions` | Add; re-renders the register with an empty form that keeps the date |
+| `GET /transactions/{id}/edit?from=...` | Swaps the row for an inline editor. `from` names the section to re-render after Save, Cancel or Delete: `register:<account>:<page>` or `budget:<month>:<category>` |
+| `POST /transactions/{id}`, `POST /transactions/{id}/delete`, `GET /refresh?from=...` | Save, delete, cancel; the server re-renders the `from` section and retargets the swap there (`HX-Retarget`) |
+| `GET/POST /accounts/new`, `POST /accounts/{id}`, `/close`, `/reopen` | Create (full page); rename, close, reopen re-render the register |
+| `GET /categories` + POSTs | Names save when the field loses focus; hide, move to another group and delete sit under "More"; arrows reorder. Every change re-renders the list. Delete only when unused; otherwise hide |
+| `GET /payees` + POSTs | Rename in place; merge by typing the target payee's name; delete when unused |
 
 The payee field offers existing payees plus "Transfer: <account>" for each other open account. The amount field uses `inputmode="decimal"` (number keypad with a decimal key) with an Expense/Income toggle, because that keypad has no minus key, and the date field `type="date"` (native iOS picker). All authenticated routes sit behind the session middleware and Go's `http.CrossOriginProtection` (CSRF).
 
@@ -264,7 +266,7 @@ Entity notes, rules (Phase 3) and `reflect_budgets` (Phase 2) are not imported y
 2. DB open + migrations on startup; `create-user`; login/logout + session middleware.
 3. Ledger rules + tests.
 4. Importer + balance check + tests. Run it on your export.
-5. Pages: accounts, register with add/edit/delete and transfers, categories, payees.
+5. Pages: accounts, register with add/edit/delete and transfers, categories, payees, all edited in place.
 6. PWA: manifest, icons, service worker, offline page, safe-area layout.
 7. API: tokens (`create-token`, `revoke-token`), bearer middleware, endpoints + tests.
 8. Put it behind your WireGuard + TLS proxy, install on your iPhone, build the Shortcut.
