@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"mwga/internal/ledger"
+	"mwga/internal/web/static"
 )
 
 // Sidebar is what the navigation needs; the server puts it in the request context
@@ -39,7 +40,10 @@ func OpenAccounts(all []ledger.Account) []ledger.Account {
 
 templ sidebar(s *Sidebar) {
 	<div class="flex h-full flex-col">
-		<div class="px-5 pt-5 pb-4 text-lg font-semibold tracking-tight text-white">mwga</div>
+		<a href="/budget" class="flex items-center gap-3 px-5 pt-5 pb-4 text-lg font-semibold tracking-tight text-white">
+			<img src={ static.URL("logo-mark.png") } alt="" width="36" height="36" class="size-9 rounded-full"/>
+			mwga
+		</a>
 		<nav class="space-y-1 px-3 text-sm">
 			<a href="/budget" class={ navItem(strings.HasPrefix(s.Path, "/budget")) }>
 				@iconBudget()
@@ -58,23 +62,23 @@ templ sidebar(s *Sidebar) {
 			</details>
 		</nav>
 		<div class="mt-6 min-h-0 flex-1 overflow-y-auto px-3">
-			<div class="mb-1 flex items-center justify-between px-3 text-xs font-medium uppercase tracking-wide text-stone-400">
+			<div class="mb-1 flex items-center justify-between px-3 text-xs font-medium uppercase tracking-wide text-navy-400">
 				<a href="/accounts" class="hover:text-white">Accounts</a>
-				<a href="/accounts/new" aria-label="New account" class="rounded p-1 hover:bg-stone-800 hover:text-white">
+				<a href="/accounts/new" aria-label="New account" class="rounded p-1 hover:bg-navy-800 hover:text-white">
 					<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" class="size-4" aria-hidden="true"><path d="M10 4v12M4 10h12" stroke-linecap="round"></path></svg>
 				</a>
 			</div>
 			@SidebarAccounts(s.Accounts, activeAccount(s.Path), false)
 		</div>
-		<div class="flex items-center gap-3 border-t border-stone-800 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-			<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" class="size-8 shrink-0 text-stone-400" aria-hidden="true">
+		<div class="flex items-center gap-3 border-t border-navy-800 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+			<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" class="size-8 shrink-0 text-navy-400" aria-hidden="true">
 				<circle cx="12" cy="12" r="10"></circle>
 				<circle cx="12" cy="10" r="3.25"></circle>
 				<path d="M5.5 19c1.5-2.4 3.8-3.6 6.5-3.6s5 1.2 6.5 3.6" stroke-linecap="round"></path>
 			</svg>
 			<span class="min-w-0 flex-1 truncate text-sm text-white">{ s.Username }</span>
 			<form method="post" action="/logout">
-				<button class="rounded-md px-2 py-1 text-sm text-stone-300 hover:bg-stone-800 hover:text-white">Log out</button>
+				<button class="rounded-md px-2 py-1 text-sm text-navy-300 hover:bg-navy-800 hover:text-white">Log out</button>
 			</form>
 		</div>
 	</div>
@@ -92,7 +96,7 @@ templ SidebarAccounts(accounts []ledger.Account, active string, oob bool) {
 			</li>
 		}
 		if len(accounts) == 0 {
-			<li class="px-3 py-2 text-stone-500">No open accounts</li>
+			<li class="px-3 py-2 text-navy-500">No open accounts</li>
 		}
 	</ul>
 }
@@ -115,23 +119,23 @@ templ iconSettings() {
 func navItem(active bool) string {
 	base := "flex items-center gap-3 rounded-md px-3 py-2 font-medium "
 	if active {
-		return base + "bg-stone-800 text-white"
+		return base + "bg-navy-800 text-white"
 	}
-	return base + "text-stone-300 hover:bg-stone-800 hover:text-white"
+	return base + "text-navy-300 hover:bg-navy-800 hover:text-white"
 }
 
 func subItem(active bool) string {
 	if active {
-		return "block rounded-md px-3 py-1.5 bg-stone-800 text-white"
+		return "block rounded-md px-3 py-1.5 bg-navy-800 text-white"
 	}
-	return "block rounded-md px-3 py-1.5 text-stone-400 hover:bg-stone-800 hover:text-white"
+	return "block rounded-md px-3 py-1.5 text-navy-400 hover:bg-navy-800 hover:text-white"
 }
 
 func accountItem(active bool) string {
 	if active {
-		return "bg-stone-800 text-white"
+		return "bg-navy-800 text-white"
 	}
-	return "text-stone-300 hover:bg-stone-800 hover:text-white"
+	return "text-navy-300 hover:bg-navy-800 hover:text-white"
 }
 
 func settingsActive(path string) bool {

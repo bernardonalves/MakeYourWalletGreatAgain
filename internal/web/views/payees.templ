@@ -18,24 +18,24 @@ templ PayeesBody(payees []ledger.Payee, errMsg string) {
 	<div id="payees">
 		@ErrorBanner(errMsg)
 		if len(payees) == 0 {
-			<p class="text-stone-500">Payees are created when you add transactions.</p>
+			<p class="text-navy-500">Payees are created when you add transactions.</p>
 		} else {
 			<datalist id="payee-names">
 				for _, p := range payees {
 					<option value={ p.Name }></option>
 				}
 			</datalist>
-			<ul class={ card + " divide-y divide-stone-200 dark:divide-stone-800" }>
+			<ul class={ card + " divide-y divide-navy-200 dark:divide-navy-800" }>
 				for _, p := range payees {
 					<li class="px-4 py-2">
 						<div class="flex items-center gap-2">
 							<form hx-post={ "/payees/" + p.ID } hx-trigger="change" hx-target="#payees" hx-swap="outerHTML" class="min-w-0 flex-1">
-								<input name="name" value={ p.Name } required aria-label="Payee name" class="w-full rounded-lg border border-transparent bg-transparent px-1 py-1 hover:border-stone-300 focus:border-stone-300 dark:hover:border-stone-700"/>
+								<input name="name" value={ p.Name } required aria-label="Payee name" class="w-full rounded-lg border border-transparent bg-transparent px-1 py-1 hover:border-navy-300 focus:border-navy-300 dark:hover:border-navy-700"/>
 							</form>
-							<span class="text-sm text-stone-500">{ strconv.FormatInt(p.TransactionCount, 10) }</span>
+							<span class="text-sm text-navy-500">{ strconv.FormatInt(p.TransactionCount, 10) }</span>
 						</div>
 						<details class="px-1 text-sm">
-							<summary class="cursor-pointer text-stone-500">More</summary>
+							<summary class="cursor-pointer text-navy-500">More</summary>
 							<form hx-post={ "/payees/" + p.ID + "/merge" } hx-confirm={ "Merge " + p.Name + "? It will be deleted." } hx-target="#payees" hx-swap="outerHTML" class="mt-2 flex gap-2">
 								<input name="target" list="payee-names" placeholder="Merge into..." required autocomplete="off" aria-label="Merge into" class={ input + " py-1.5" }/>
 								<button class={ subtle }>Merge</button>

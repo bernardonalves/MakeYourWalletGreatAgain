@@ -17,11 +17,11 @@ templ Accounts(accounts []ledger.Account) {
 templ accountSection(title string, accounts []ledger.Account, include func(ledger.Account) bool) {
 	if rows := filterAccounts(accounts, include); len(rows) > 0 {
 		<section class="mb-6">
-			<div class="mb-2 flex justify-between px-1 text-sm font-medium text-stone-500">
+			<div class="mb-2 flex justify-between px-1 text-sm font-medium text-navy-500">
 				<h2>{ title }</h2>
 				<span class={ amountClass(totalBalance(rows)) }>{ money(totalBalance(rows)) }</span>
 			</div>
-			<ul class={ card + " divide-y divide-stone-200 dark:divide-stone-800" }>
+			<ul class={ card + " divide-y divide-navy-200 dark:divide-navy-800" }>
 				for _, a := range rows {
 					<li>
 						<a href={ templ.URL("/accounts/" + a.ID) } class="flex justify-between px-4 py-3">

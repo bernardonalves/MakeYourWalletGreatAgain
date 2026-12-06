@@ -124,7 +124,7 @@ func accountSection(title string, accounts []ledger.Account, include func(ledger
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
 		if rows := filterAccounts(accounts, include); len(rows) > 0 {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "<section class=\"mb-6\"><div class=\"mb-2 flex justify-between px-1 text-sm font-medium text-stone-500\"><h2>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "<section class=\"mb-6\"><div class=\"mb-2 flex justify-between px-1 text-sm font-medium text-navy-500\"><h2>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -202,7 +202,7 @@ func accountSection(title string, accounts []ledger.Account, include func(ledger
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				var templ_7745c5c3_Var10 = []any{card + " divide-y divide-stone-200 dark:divide-stone-800"}
+				var templ_7745c5c3_Var10 = []any{card + " divide-y divide-navy-200 dark:divide-navy-800"}
 				templ_7745c5c3_Err = templ.RenderCSSItems(ctx, templ_7745c5c3_ElementWriter, templ_7745c5c3_Var10...)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err

@@ -18,14 +18,14 @@ templ CategoriesBody(groups []ledger.CategoryGroup, errMsg string) {
 			<section class="mb-6">
 				<form hx-post={ "/groups/" + g.ID } hx-trigger="change" hx-target="#categories" hx-swap="outerHTML" class="mb-2">
 					<div class="flex items-center gap-2">
-						<input name="name" value={ g.Name } required aria-label="Group name" class="min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-1 py-1 font-medium hover:border-stone-300 focus:border-stone-300 dark:hover:border-stone-700"/>
+						<input name="name" value={ g.Name } required aria-label="Group name" class="min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-1 py-1 font-medium hover:border-navy-300 focus:border-navy-300 dark:hover:border-navy-700"/>
 						if g.IsIncome {
-							<span class="text-sm text-stone-500">income</span>
+							<span class="text-sm text-navy-500">income</span>
 						}
 						@moveButtons("/groups/" + g.ID + "/move")
 					</div>
 					<details class="px-1 text-sm">
-						<summary class={ "cursor-pointer text-stone-500", templ.KV("font-medium text-amber-700 dark:text-amber-400", g.Hidden) }>
+						<summary class={ "cursor-pointer text-navy-500", templ.KV("font-medium text-amber-700 dark:text-amber-400", g.Hidden) }>
 							if g.Hidden {
 								Hidden group
 							} else {
@@ -41,16 +41,16 @@ templ CategoriesBody(groups []ledger.CategoryGroup, errMsg string) {
 						</div>
 					</details>
 				</form>
-				<ul class={ card + " divide-y divide-stone-200 dark:divide-stone-800" }>
+				<ul class={ card + " divide-y divide-navy-200 dark:divide-navy-800" }>
 					for _, c := range g.Categories {
 						<li class="px-4 py-2">
 							<form hx-post={ "/categories/" + c.ID } hx-trigger="change" hx-target="#categories" hx-swap="outerHTML">
 								<div class="flex items-center gap-2">
-									<input name="name" value={ c.Name } required aria-label="Category name" class={ "min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-1 py-1 hover:border-stone-300 focus:border-stone-300 dark:hover:border-stone-700", templ.KV("text-stone-400", c.Hidden) }/>
+									<input name="name" value={ c.Name } required aria-label="Category name" class={ "min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-1 py-1 hover:border-navy-300 focus:border-navy-300 dark:hover:border-navy-700", templ.KV("text-navy-400", c.Hidden) }/>
 									@moveButtons("/categories/" + c.ID + "/move")
 								</div>
 								<details class="px-1 text-sm">
-									<summary class={ "cursor-pointer text-stone-500", templ.KV("font-medium text-amber-700 dark:text-amber-400", c.Hidden) }>
+									<summary class={ "cursor-pointer text-navy-500", templ.KV("font-medium text-amber-700 dark:text-amber-400", c.Hidden) }>
 										if c.Hidden {
 											Hidden
 										} else {
@@ -70,7 +70,7 @@ templ CategoriesBody(groups []ledger.CategoryGroup, errMsg string) {
 											</label>
 											<button type="button" hx-post={ "/categories/" + c.ID + "/delete" } hx-confirm="Delete this category?" hx-target="#categories" hx-swap="outerHTML" class={ danger }>Delete</button>
 										</div>
-										<p class="text-stone-500">Only unused categories can be deleted. Hide a used one instead.</p>
+										<p class="text-navy-500">Only unused categories can be deleted. Hide a used one instead.</p>
 									</div>
 								</details>
 							</form>
@@ -99,6 +99,6 @@ templ CategoriesBody(groups []ledger.CategoryGroup, errMsg string) {
 }
 
 templ moveButtons(action string) {
-	<button type="button" hx-post={ action } hx-vals={ `{"dir":"up"}` } hx-target="#categories" hx-swap="outerHTML" aria-label="Move up" class="rounded px-2 py-1 text-stone-500">&uarr;</button>
-	<button type="button" hx-post={ action } hx-vals={ `{"dir":"down"}` } hx-target="#categories" hx-swap="outerHTML" aria-label="Move down" class="rounded px-2 py-1 text-stone-500">&darr;</button>
+	<button type="button" hx-post={ action } hx-vals={ `{"dir":"up"}` } hx-target="#categories" hx-swap="outerHTML" aria-label="Move up" class="rounded px-2 py-1 text-navy-500">&uarr;</button>
+	<button type="button" hx-post={ action } hx-vals={ `{"dir":"down"}` } hx-target="#categories" hx-swap="outerHTML" aria-label="Move down" class="rounded px-2 py-1 text-navy-500">&darr;</button>
 }

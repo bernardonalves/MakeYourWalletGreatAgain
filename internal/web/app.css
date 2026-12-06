@@ -1,2 +1,17 @@
 @import "tailwindcss" source(none);
 @source "./views";
+
+/* Base color scheme: a scale around #1F2638 (navy-900). */
+@theme {
+  --color-navy-50: #f6f7fa;
+  --color-navy-100: #ebeef4;
+  --color-navy-200: #d7dbe7;
+  --color-navy-300: #b6bed3;
+  --color-navy-400: #8794b5;
+  --color-navy-500: #5c6d99;
+  --color-navy-600: #47557b;
+  --color-navy-700: #374362;
+  --color-navy-800: #2a334c;
+  --color-navy-900: #1f2638;
+  --color-navy-950: #151926;
+}

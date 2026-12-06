@@ -112,12 +112,12 @@ func CategoriesBody(groups []ledger.CategoryGroup, errMsg string) templ.Componen
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "\" required aria-label=\"Group name\" class=\"min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-1 py-1 font-medium hover:border-stone-300 focus:border-stone-300 dark:hover:border-stone-700\"> ")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "\" required aria-label=\"Group name\" class=\"min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-1 py-1 font-medium hover:border-navy-300 focus:border-navy-300 dark:hover:border-navy-700\"> ")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			if g.IsIncome {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, "<span class=\"text-sm text-stone-500\">income</span>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, "<span class=\"text-sm text-navy-500\">income</span>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -138,7 +138,7 @@ func CategoriesBody(groups []ledger.CategoryGroup, errMsg string) templ.Componen
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				var templ_7745c5c3_Var6 = []any{"cursor-pointer text-stone-500", templ.KV("font-medium text-amber-700 dark:text-amber-400", g.Hidden)}
+				var templ_7745c5c3_Var6 = []any{"cursor-pointer text-navy-500", templ.KV("font-medium text-amber-700 dark:text-amber-400", g.Hidden)}
 				templ_7745c5c3_Err = templ.RenderCSSItems(ctx, templ_7745c5c3_ElementWriter, templ_7745c5c3_Var6...)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
@@ -256,7 +256,7 @@ func CategoriesBody(groups []ledger.CategoryGroup, errMsg string) templ.Componen
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				var templ_7745c5c3_Var11 = []any{card + " divide-y divide-stone-200 dark:divide-stone-800"}
+				var templ_7745c5c3_Var11 = []any{card + " divide-y divide-navy-200 dark:divide-navy-800"}
 				templ_7745c5c3_Err = templ.RenderCSSItems(ctx, templ_7745c5c3_ElementWriter, templ_7745c5c3_Var11...)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
@@ -327,7 +327,7 @@ func CategoriesBody(groups []ledger.CategoryGroup, errMsg string) templ.Componen
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					var templ_7745c5c3_Var15 = []any{"min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-1 py-1 hover:border-stone-300 focus:border-stone-300 dark:hover:border-stone-700", templ.KV("text-stone-400", c.Hidden)}
+					var templ_7745c5c3_Var15 = []any{"min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-1 py-1 hover:border-navy-300 focus:border-navy-300 dark:hover:border-navy-700", templ.KV("text-navy-400", c.Hidden)}
 					templ_7745c5c3_Err = templ.RenderCSSItems(ctx, templ_7745c5c3_ElementWriter, templ_7745c5c3_Var15...)
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
@@ -375,7 +375,7 @@ func CategoriesBody(groups []ledger.CategoryGroup, errMsg string) templ.Componen
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					var templ_7745c5c3_Var17 = []any{"cursor-pointer text-stone-500", templ.KV("font-medium text-amber-700 dark:text-amber-400", c.Hidden)}
+					var templ_7745c5c3_Var17 = []any{"cursor-pointer text-navy-500", templ.KV("font-medium text-amber-700 dark:text-amber-400", c.Hidden)}
 					templ_7745c5c3_Err = templ.RenderCSSItems(ctx, templ_7745c5c3_ElementWriter, templ_7745c5c3_Var17...)
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
@@ -567,7 +567,7 @@ func CategoriesBody(groups []ledger.CategoryGroup, errMsg string) templ.Componen
 					}
 					templ.ReleaseBuffer(templ_7745c5c3_Buffer)
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 50, ">Delete</button></div><p class=\"text-stone-500\">Only unused categories can be deleted. Hide a used one instead.</p></div></details></form></li>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 50, ">Delete</button></div><p class=\"text-navy-500\">Only unused categories can be deleted. Hide a used one instead.</p></div></details></form></li>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -837,7 +837,7 @@ func moveButtons(action string) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 70, "\" hx-target=\"#categories\" hx-swap=\"outerHTML\" aria-label=\"Move up\" class=\"rounded px-2 py-1 text-stone-500\">&uarr;</button> <button type=\"button\" hx-post=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 70, "\" hx-target=\"#categories\" hx-swap=\"outerHTML\" aria-label=\"Move up\" class=\"rounded px-2 py-1 text-navy-500\">&uarr;</button> <button type=\"button\" hx-post=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -863,7 +863,7 @@ func moveButtons(action string) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 72, "\" hx-target=\"#categories\" hx-swap=\"outerHTML\" aria-label=\"Move down\" class=\"rounded px-2 py-1 text-stone-500\">&darr;</button>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 72, "\" hx-target=\"#categories\" hx-swap=\"outerHTML\" aria-label=\"Move down\" class=\"rounded px-2 py-1 text-navy-500\">&darr;</button>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

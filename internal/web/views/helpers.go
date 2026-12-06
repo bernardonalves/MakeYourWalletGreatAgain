@@ -22,12 +22,12 @@ func pageURL(accountID string, page int) string {
 }
 
 const (
-	input  = "block w-full rounded-lg border border-stone-300 bg-white px-3 py-2.5 text-base dark:border-stone-700 dark:bg-stone-900"
-	label  = "block text-sm font-medium text-stone-600 dark:text-stone-400 mb-1"
+	input  = "block w-full rounded-lg border border-navy-300 bg-white px-3 py-2.5 text-base dark:border-navy-700 dark:bg-navy-900"
+	label  = "block text-sm font-medium text-navy-600 dark:text-navy-400 mb-1"
 	button = "rounded-lg bg-teal-700 px-4 py-2.5 font-medium text-white active:bg-teal-800 disabled:opacity-50"
-	subtle = "rounded-lg border border-stone-300 px-3 py-2 text-sm dark:border-stone-700"
+	subtle = "rounded-lg border border-navy-300 px-3 py-2 text-sm dark:border-navy-700"
 	danger = "rounded-lg border border-rose-300 px-3 py-2 text-sm text-rose-700 dark:border-rose-800 dark:text-rose-400"
-	card   = "rounded-xl bg-white shadow-sm ring-1 ring-stone-200 dark:bg-stone-900 dark:ring-stone-800"
+	card   = "rounded-xl bg-white shadow-sm ring-1 ring-navy-200 dark:bg-navy-900 dark:ring-navy-800"
 	link   = "text-teal-700 underline-offset-2 hover:underline dark:text-teal-400"
 )
 
@@ -57,7 +57,7 @@ func progress(c budget.CategoryMonth) int {
 	return int(used * 100 / c.Budgeted)
 }
 
-const barBase = "mt-2 block h-1.5 w-full appearance-none overflow-hidden rounded-full bg-stone-200 dark:bg-stone-800 [&::-webkit-progress-bar]:bg-stone-200 dark:[&::-webkit-progress-bar]:bg-stone-800 "
+const barBase = "mt-2 block h-1.5 w-full appearance-none overflow-hidden rounded-full bg-navy-200 dark:bg-navy-800 [&::-webkit-progress-bar]:bg-navy-200 dark:[&::-webkit-progress-bar]:bg-navy-800 "
 
 func bar(c budget.CategoryMonth) string {
 	switch {

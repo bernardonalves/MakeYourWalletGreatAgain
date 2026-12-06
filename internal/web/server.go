@@ -131,13 +131,13 @@ func (s *Server) requireLogin(next http.Handler) http.Handler {
 }
 
 func (s *Server) loginPage(w http.ResponseWriter, r *http.Request) {
-	s.render(w, r, http.StatusOK, views.Login(""))
+	s.render(w, r, http.StatusOK, views.Login("", views.Tagline()))
 }
 
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	token, expires, err := s.auth.Login(r.Context(), r.FormValue("username"), r.FormValue("password"))
 	if errors.Is(err, auth.ErrInvalidCredentials) {
-		s.render(w, r, http.StatusUnauthorized, views.Login("Wrong username or password."))
+		s.render(w, r, http.StatusUnauthorized, views.Login("Wrong username or password.", views.Tagline()))
 		return
 	}
 	if err != nil {
