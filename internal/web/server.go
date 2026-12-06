@@ -173,9 +173,35 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, c te
 	h.Set("Referrer-Policy", "same-origin")
 	h.Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
-	if err := c.Render(r.Context(), w); err != nil {
+	if err := c.Render(s.withSidebar(r), w); err != nil {
 		slog.Error("render", "path", r.URL.Path, "err", err)
 	}
+}
+
+// withSidebar adds the sidebar's data for full-page renders of logged-in pages.
+// htmx requests swap fragments and never render the layout, so they skip the query.
+func (s *Server) withSidebar(r *http.Request) context.Context {
+	ctx := r.Context()
+	u, ok := ctx.Value(userKey{}).(auth.User)
+	if !ok || r.Header.Get("HX-Request") == "true" {
+		return ctx
+	}
+	accounts, err := s.ledger.Accounts(ctx)
+	if err != nil {
+		slog.Error("sidebar accounts", "err", err)
+		return ctx
+	}
+	return views.WithSidebar(ctx, &views.Sidebar{Username: u.Username, Path: r.URL.Path, Accounts: views.OpenAccounts(accounts)})
+}
+
+// sidebarAccounts is the sidebar's account list as an out-of-band update, sent
+// with responses that may change balances.
+func (s *Server) sidebarAccounts(ctx context.Context, active string) (templ.Component, error) {
+	accounts, err := s.ledger.Accounts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return views.SidebarAccounts(views.OpenAccounts(accounts), active, true), nil
 }
 
 // fail renders a validation error as 422, a missing row as 404, anything else as 500.

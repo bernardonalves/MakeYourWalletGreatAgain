@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/a-h/templ"
 	"github.com/go-chi/chi/v5"
 
 	"mwga/internal/ledger"
@@ -78,7 +79,12 @@ func (s *Server) renderRegisterBody(w http.ResponseWriter, r *http.Request, stat
 		s.fail(w, r, err)
 		return
 	}
-	s.render(w, r, status, views.RegisterBody(p))
+	side, err := s.sidebarAccounts(r.Context(), accountID)
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	s.render(w, r, status, templ.Join(views.RegisterBody(p), side))
 }
 
 // registerPage fills in the account, rows and options; base carries form values,

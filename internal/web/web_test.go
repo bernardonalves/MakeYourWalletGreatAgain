@@ -340,3 +340,32 @@ func TestCategoriesAndPayeesInline(t *testing.T) {
 		t.Fatalf("htmx 404: %d %s", rec.Code, rec.Body.String())
 	}
 }
+
+func TestSidebar(t *testing.T) {
+	ts := newTestServer(t)
+	ctx := context.Background()
+	chk, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", OnBudget: true, StartingBalance: 12345})
+	old, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Old card", OnBudget: true})
+	ts.l.CloseAccount(ctx, old)
+
+	rec := ts.do(t, httptest.NewRequest(http.MethodGet, "/budget/2026-01", nil))
+	body := rec.Body.String()
+	if !strings.Contains(body, `id="sidebar-accounts"`) || !strings.Contains(body, "Checking") || !strings.Contains(body, "123.45") ||
+		strings.Contains(body, "Old card") || !strings.Contains(body, ">me<") || !strings.Contains(body, `action="/logout"`) {
+		t.Fatalf("sidebar on full page: %s", body)
+	}
+
+	// Adding a transaction sends the account balances out of band.
+	form := url.Values{"id": {ledger.NewID()}, "account_id": {chk}, "date": {"2026-12-06"}, "kind": {"expense"}, "amount": {"0.45"}}
+	rec = ts.post(t, "/transactions", form)
+	if !strings.Contains(rec.Body.String(), `id="sidebar-accounts" hx-swap-oob="true"`) || !strings.Contains(rec.Body.String(), "123.00") {
+		t.Fatalf("sidebar update: %s", rec.Body.String())
+	}
+
+	// htmx fragments don't render the layout.
+	req := httptest.NewRequest(http.MethodGet, "/budget/2026-01/categories/x?open=true", nil)
+	req.Header.Set("HX-Request", "true")
+	if rec := ts.do(t, req); strings.Contains(rec.Body.String(), "<aside") {
+		t.Fatal("fragment rendered the sidebar")
+	}
+}

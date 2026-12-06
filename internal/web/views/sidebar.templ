@@ -1,0 +1,147 @@
+package views
+
+import (
+	"context"
+	"strings"
+
+	"mwga/internal/ledger"
+)
+
+// Sidebar is what the navigation needs; the server puts it in the request context
+// for full-page renders.
+type Sidebar struct {
+	Username string
+	Path     string
+	Accounts []ledger.Account // open accounts only
+}
+
+type sidebarKey struct{}
+
+func WithSidebar(ctx context.Context, s *Sidebar) context.Context {
+	return context.WithValue(ctx, sidebarKey{}, s)
+}
+
+func sidebarFrom(ctx context.Context) *Sidebar {
+	s, _ := ctx.Value(sidebarKey{}).(*Sidebar)
+	return s
+}
+
+// Open accounts only, in sidebar order.
+func OpenAccounts(all []ledger.Account) []ledger.Account {
+	var out []ledger.Account
+	for _, a := range all {
+		if !a.Closed {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+templ sidebar(s *Sidebar) {
+	<div class="flex h-full flex-col">
+		<div class="px-5 pt-5 pb-4 text-lg font-semibold tracking-tight text-white">mwga</div>
+		<nav class="space-y-1 px-3 text-sm">
+			<a href="/budget" class={ navItem(strings.HasPrefix(s.Path, "/budget")) }>
+				@iconBudget()
+				Budget
+			</a>
+			<details class="group" open?={ settingsActive(s.Path) }>
+				<summary class={ navItem(false) + " cursor-pointer list-none [&::-webkit-details-marker]:hidden" }>
+					@iconSettings()
+					<span class="flex-1">Settings</span>
+					<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" class="size-4 transition group-open:rotate-90" aria-hidden="true"><path d="m8 5 5 5-5 5" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+				</summary>
+				<div class="mt-1 space-y-1 pl-9">
+					<a href="/categories" class={ subItem(strings.HasPrefix(s.Path, "/categories")) }>Categories</a>
+					<a href="/payees" class={ subItem(strings.HasPrefix(s.Path, "/payees")) }>Payees</a>
+				</div>
+			</details>
+		</nav>
+		<div class="mt-6 min-h-0 flex-1 overflow-y-auto px-3">
+			<div class="mb-1 flex items-center justify-between px-3 text-xs font-medium uppercase tracking-wide text-stone-400">
+				<a href="/accounts" class="hover:text-white">Accounts</a>
+				<a href="/accounts/new" aria-label="New account" class="rounded p-1 hover:bg-stone-800 hover:text-white">
+					<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" class="size-4" aria-hidden="true"><path d="M10 4v12M4 10h12" stroke-linecap="round"></path></svg>
+				</a>
+			</div>
+			@SidebarAccounts(s.Accounts, activeAccount(s.Path), false)
+		</div>
+		<div class="flex items-center gap-3 border-t border-stone-800 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+			<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" class="size-8 shrink-0 text-stone-400" aria-hidden="true">
+				<circle cx="12" cy="12" r="10"></circle>
+				<circle cx="12" cy="10" r="3.25"></circle>
+				<path d="M5.5 19c1.5-2.4 3.8-3.6 6.5-3.6s5 1.2 6.5 3.6" stroke-linecap="round"></path>
+			</svg>
+			<span class="min-w-0 flex-1 truncate text-sm text-white">{ s.Username }</span>
+			<form method="post" action="/logout">
+				<button class="rounded-md px-2 py-1 text-sm text-stone-300 hover:bg-stone-800 hover:text-white">Log out</button>
+			</form>
+		</div>
+	</div>
+}
+
+// SidebarAccounts is also sent out of band after transaction changes, so balances stay current.
+templ SidebarAccounts(accounts []ledger.Account, active string, oob bool) {
+	<ul id="sidebar-accounts" { oobAttr(oob)... } class="space-y-0.5 text-sm">
+		for _, a := range accounts {
+			<li>
+				<a href={ templ.URL("/accounts/" + a.ID) } class={ "flex items-center justify-between gap-3 rounded-md px-3 py-2 " + accountItem(a.ID == active) }>
+					<span class="truncate">{ a.Name }</span>
+					<span class={ "shrink-0 tabular-nums", templ.KV("text-rose-400", a.Balance < 0) }>{ money(a.Balance) }</span>
+				</a>
+			</li>
+		}
+		if len(accounts) == 0 {
+			<li class="px-3 py-2 text-stone-500">No open accounts</li>
+		}
+	</ul>
+}
+
+templ iconBudget() {
+	<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" class="size-5 shrink-0" aria-hidden="true">
+		<circle cx="12" cy="12" r="8.5"></circle>
+		<path d="M12 3.5V12l6 6" stroke-linecap="round" stroke-linejoin="round"></path>
+	</svg>
+}
+
+templ iconSettings() {
+	<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" class="size-5 shrink-0" aria-hidden="true">
+		<path d="M4 7h9M17 7h3M4 17h3M11 17h9" stroke-linecap="round"></path>
+		<circle cx="15" cy="7" r="2"></circle>
+		<circle cx="9" cy="17" r="2"></circle>
+	</svg>
+}
+
+func navItem(active bool) string {
+	base := "flex items-center gap-3 rounded-md px-3 py-2 font-medium "
+	if active {
+		return base + "bg-stone-800 text-white"
+	}
+	return base + "text-stone-300 hover:bg-stone-800 hover:text-white"
+}
+
+func subItem(active bool) string {
+	if active {
+		return "block rounded-md px-3 py-1.5 bg-stone-800 text-white"
+	}
+	return "block rounded-md px-3 py-1.5 text-stone-400 hover:bg-stone-800 hover:text-white"
+}
+
+func accountItem(active bool) string {
+	if active {
+		return "bg-stone-800 text-white"
+	}
+	return "text-stone-300 hover:bg-stone-800 hover:text-white"
+}
+
+func settingsActive(path string) bool {
+	return strings.HasPrefix(path, "/categories") || strings.HasPrefix(path, "/payees")
+}
+
+func activeAccount(path string) string {
+	id, ok := strings.CutPrefix(path, "/accounts/")
+	if !ok || id == "new" || strings.Contains(id, "/") {
+		return ""
+	}
+	return id
+}

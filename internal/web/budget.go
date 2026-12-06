@@ -51,7 +51,12 @@ func (s *Server) renderBudgetBody(w http.ResponseWriter, r *http.Request, status
 		s.fail(w, r, err)
 		return
 	}
-	s.render(w, r, status, views.BudgetBody(p))
+	side, err := s.sidebarAccounts(r.Context(), "")
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	s.render(w, r, status, templ.Join(views.BudgetBody(p), side))
 }
 
 func (s *Server) budgetPage(ctx context.Context, month, open string) (views.BudgetPage, error) {

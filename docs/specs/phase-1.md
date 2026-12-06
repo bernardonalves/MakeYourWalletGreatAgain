@@ -161,6 +161,8 @@ Connection settings: WAL, `foreign_keys = ON`, `busy_timeout = 5000`, `BEGIN IMM
 | `GET /categories` + POSTs | Names save when the field loses focus; hide, move to another group and delete sit under "More"; arrows reorder. Every change re-renders the list. Delete only when unused; otherwise hide |
 | `GET /payees` + POSTs | Rename in place; merge by typing the target payee's name; delete when unused |
 
+Navigation is a sidebar: Budget; Settings (Categories, Payees); the open accounts with their balances (kept current with out-of-band updates after transaction changes); and the user with "Log out" at the bottom. On wide screens it is always visible; on phones it is a drawer opened from a menu button in a top bar (a CSS-only checkbox toggle, no JavaScript).
+
 The payee field offers existing payees plus "Transfer: <account>" for each other open account. The amount field uses `inputmode="decimal"` (number keypad with a decimal key) with an Expense/Income toggle, because that keypad has no minus key, and the date field `type="date"` (native iOS picker). All authenticated routes sit behind the session middleware and Go's `http.CrossOriginProtection` (CSRF).
 
 ## PWA (iPhone)
