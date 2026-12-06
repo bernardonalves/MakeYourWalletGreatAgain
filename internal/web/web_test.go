@@ -413,3 +413,36 @@ func TestPreferences(t *testing.T) {
 		t.Fatal("default html class")
 	}
 }
+
+func TestOffBudgetFormHasNoCategory(t *testing.T) {
+	ts := newTestServer(t)
+	ctx := context.Background()
+	on, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", OnBudget: true})
+	off, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Brokerage", OnBudget: false})
+	g, _ := ts.l.CreateCategoryGroup(ctx, "Food", false)
+	cat, _ := ts.l.CreateCategory(ctx, g, "Groceries")
+
+	if body := ts.do(t, httptest.NewRequest(http.MethodGet, "/accounts/"+on, nil)).Body.String(); !strings.Contains(body, `name="category_id"`) {
+		t.Error("on-budget add form lacks the category field")
+	}
+	body := ts.do(t, httptest.NewRequest(http.MethodGet, "/accounts/"+off, nil)).Body.String()
+	if strings.Contains(body, `name="category_id"`) || !strings.Contains(body, "don't use categories") {
+		t.Error("off-budget add form offers a category")
+	}
+
+	// A category sent anyway (stale form, API) is dropped, never stored.
+	form := url.Values{"id": {ledger.NewID()}, "account_id": {off}, "date": {"2026-12-06"}, "kind": {"income"}, "amount": {"5"}, "category_id": {cat}}
+	if rec := ts.post(t, "/transactions", form); rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), `name="category_id"`) {
+		t.Fatalf("create: %d", rec.Code)
+	}
+	tx, _ := ts.l.Transaction(ctx, form.Get("id"))
+	if tx.CategoryID != "" {
+		t.Fatalf("stored category %q on an off-budget transaction", tx.CategoryID)
+	}
+
+	// The inline editor of an off-budget transaction has no category either.
+	rec := ts.do(t, httptest.NewRequest(http.MethodGet, "/transactions/"+tx.ID+"/edit?from="+url.QueryEscape("register:"+off+":1"), nil))
+	if strings.Contains(rec.Body.String(), `name="category_id"`) {
+		t.Error("off-budget editor offers a category")
+	}
+}

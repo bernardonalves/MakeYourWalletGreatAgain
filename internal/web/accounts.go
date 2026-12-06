@@ -108,7 +108,7 @@ func (s *Server) registerPage(r *http.Request, accountID string, page int, base 
 		return p, err
 	}
 	if p.Form.ID == "" {
-		p.Form = views.TxForm{ID: ledger.NewID(), Date: s.ledger.Today(), Kind: "expense", Cleared: true}
+		p.Form = views.TxForm{ID: ledger.NewID(), AccountID: accountID, Date: s.ledger.Today(), Kind: "expense", Cleared: true}
 	}
 	p.Account, p.Rows, p.Page, p.Options = a, rows, page, opts
 	p.Pages = (total + ledger.PageSize - 1) / ledger.PageSize

@@ -77,3 +77,13 @@ func shortNotes(s string) string {
 	}
 	return strings.TrimSpace(string(r[:40])) + "..."
 }
+
+// onBudget reports whether the account takes categories. Off-budget accounts never do.
+func onBudget(o FormOptions, accountID string) bool {
+	for _, a := range o.Accounts {
+		if a.ID == accountID {
+			return a.OnBudget
+		}
+	}
+	return true
+}

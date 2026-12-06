@@ -142,7 +142,7 @@ Connection settings: WAL, `foreign_keys = ON`, `busy_timeout = 5000`, `BEGIN IMM
 
 1. **Balance:** `SUM(amount)` per account. Cleared balance adds `cleared = 1`. Totals for on-budget, off-budget and all open accounts. Computed on read; nothing stored.
 2. **Transfers:** a transfer is two rows whose `transfer_id` points at each other, `payee_id` NULL, amounts negated. Created, updated and deleted together in one DB transaction. Editing one leg copies date, amount (negated) and notes to the other; `cleared` stays per leg. Shown in the register as "Transfer: <other account>".
-3. **Category rules** (from Actual's `transfer.ts`): category is forced NULL on off-budget accounts, and on both legs of a transfer between two on-budget or two off-budget accounts. An on-budget to off-budget transfer keeps a category on the on-budget leg.
+3. **Category rules** (from Actual's `transfer.ts`): category is forced NULL on off-budget accounts, and on both legs of a transfer between two on-budget or two off-budget accounts. An on-budget to off-budget transfer keeps a category on the on-budget leg. The database enforces the off-budget part with triggers (migration `00003`), and the form hides the Category field for off-budget accounts.
 4. **Order:** `date DESC, is_starting_balance, sort_order DESC, id`, same as Actual. New rows get `sort_order` = unix milliseconds.
 5. **Amount input:** accept `12.50`, `12,50`, `-12.5`, `1.234,56`. The last `.` or `,` followed by 1-2 digits is the decimal separator; other separators are dropped.
 6. **New account:** name, on/off budget, starting balance. A non-zero starting balance creates one transaction with `is_starting_balance = 1`, payee "Starting Balance".

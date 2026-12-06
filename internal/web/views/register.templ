@@ -220,21 +220,25 @@ templ TxFields(f TxForm, o FormOptions, showAccount bool) {
 			}
 		</datalist>
 	</div>
-	<div>
-		<label for={ "category-" + f.ID } class={ label }>Category</label>
-		<select id={ "category-" + f.ID } name="category_id" class={ input }>
-			<option value="">Uncategorized</option>
-			for _, g := range o.Groups {
-				<optgroup label={ g.Name }>
-					for _, c := range g.Categories {
-						if !c.Hidden || c.ID == f.CategoryID {
-							<option value={ c.ID } selected?={ c.ID == f.CategoryID }>{ c.Name }</option>
+	if onBudget(o, f.AccountID) {
+		<div>
+			<label for={ "category-" + f.ID } class={ label }>Category</label>
+			<select id={ "category-" + f.ID } name="category_id" class={ input }>
+				<option value="">Uncategorized</option>
+				for _, g := range o.Groups {
+					<optgroup label={ g.Name }>
+						for _, c := range g.Categories {
+							if !c.Hidden || c.ID == f.CategoryID {
+								<option value={ c.ID } selected?={ c.ID == f.CategoryID }>{ c.Name }</option>
+							}
 						}
-					}
-				</optgroup>
-			}
-		</select>
-	</div>
+					</optgroup>
+				}
+			</select>
+		</div>
+	} else {
+		<p class="text-sm text-navy-500 dark:text-navy-400">Off-budget accounts don't use categories.</p>
+	}
 	<div>
 		<label for={ "notes-" + f.ID } class={ label }>Notes</label>
 		<input id={ "notes-" + f.ID } name="notes" value={ f.Notes } autocomplete="off" class={ input }/>

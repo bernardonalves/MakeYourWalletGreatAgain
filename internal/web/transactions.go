@@ -63,7 +63,7 @@ func (s *Server) createTransaction(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, err)
 		return
 	}
-	next := views.TxForm{ID: ledger.NewID(), Date: form.Date, Kind: form.Kind, Cleared: true, Focus: true}
+	next := views.TxForm{ID: ledger.NewID(), AccountID: form.AccountID, Date: form.Date, Kind: form.Kind, Cleared: true, Focus: true}
 	s.renderRegisterBody(w, r, http.StatusOK, form.AccountID, 1, views.RegisterPage{Form: next, AddOpen: true})
 }
 
