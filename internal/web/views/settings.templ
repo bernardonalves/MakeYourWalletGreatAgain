@@ -1,0 +1,38 @@
+package views
+
+// Settings collects what the sidebar holds on wide screens: categories, payees,
+// display toggles and the user, for the phone's Settings tab.
+templ Settings(username string) {
+	@Layout("Settings", true) {
+		<h1 class="mb-4 text-xl font-semibold">Settings</h1>
+		<ul class={ card + " mb-6 divide-y divide-navy-200 dark:divide-navy-800" }>
+			@settingsLink("/categories", "Categories")
+			@settingsLink("/payees", "Payees")
+		</ul>
+		<h2 class="mb-2 px-1 text-sm font-medium text-navy-500">Display</h2>
+		<div class={ card + " mb-6 grid grid-cols-2 gap-2 p-3" }>
+			@displayToggles(subtle + " flex items-center justify-center gap-2")
+		</div>
+		<h2 class="mb-2 px-1 text-sm font-medium text-navy-500">Account</h2>
+		<div class={ card + " flex items-center gap-3 p-4" }>
+			<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" class="size-8 shrink-0 text-navy-400" aria-hidden="true">
+				<circle cx="12" cy="12" r="10"></circle>
+				<circle cx="12" cy="10" r="3.25"></circle>
+				<path d="M5.5 19c1.5-2.4 3.8-3.6 6.5-3.6s5 1.2 6.5 3.6" stroke-linecap="round"></path>
+			</svg>
+			<span class="min-w-0 flex-1 truncate">{ username }</span>
+			<form method="post" action="/logout">
+				<button class={ subtle }>Log out</button>
+			</form>
+		</div>
+	}
+}
+
+templ settingsLink(href, text string) {
+	<li>
+		<a href={ templ.URL(href) } class="flex items-center justify-between px-4 py-3">
+			{ text }
+			<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" class="size-4 text-navy-400" aria-hidden="true"><path d="m8 5 5 5-5 5" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+		</a>
+	</li>
+}

@@ -478,3 +478,48 @@ func TestOffBudgetRows(t *testing.T) {
 		t.Error("on-budget transfer row")
 	}
 }
+
+func TestMobileNavSettingsAndAdd(t *testing.T) {
+	ts := newTestServer(t)
+	ctx := context.Background()
+	off, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Brokerage", OnBudget: false})
+	chk, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", OnBudget: true})
+	g, _ := ts.l.CreateCategoryGroup(ctx, "Food", false)
+	ts.l.CreateCategory(ctx, g, "Groceries")
+
+	body := ts.do(t, httptest.NewRequest(http.MethodGet, "/settings", nil)).Body.String()
+	for _, want := range []string{`href="/accounts"`, `href="/budget"`, `href="/transactions/new"`, `href="/settings" aria-current="page"`,
+		`href="/categories"`, `href="/payees"`, `data-toggle="theme"`, `data-toggle="privacy"`, ">me<", `action="/logout"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("settings page lacks %s", want)
+		}
+	}
+
+	// The Add tab defaults to the first on-budget account.
+	body = ts.do(t, httptest.NewRequest(http.MethodGet, "/transactions/new", nil)).Body.String()
+	if !strings.Contains(body, `<option value="`+chk+`" selected>`) || !strings.Contains(body, `name="category_id"`) {
+		t.Fatalf("add page: %s", body)
+	}
+
+	// Switching to the off-budget account re-renders the fields without a category, keeping the amount.
+	q := url.Values{"id": {"x"}, "account_id": {off}, "amount": {"12.34"}, "kind": {"income"}, "date": {"2026-12-06"}}
+	body = ts.do(t, httptest.NewRequest(http.MethodGet, "/transactions/fields?"+q.Encode(), nil)).Body.String()
+	if strings.Contains(body, `name="category_id"`) || !strings.Contains(body, `value="12.34"`) || !strings.Contains(body, `id="fields-x"`) {
+		t.Fatalf("fields refresh: %s", body)
+	}
+
+	form := url.Values{"id": {ledger.NewID()}, "account_id": {off}, "date": {"2026-12-06"}, "kind": {"income"}, "amount": {"12.34"}}
+	for range 2 {
+		rec := ts.post(t, "/transactions/new", form)
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "to Brokerage") || !strings.Contains(rec.Body.String(), `<option value="`+off+`" selected>`) {
+			t.Fatalf("add: %d %s", rec.Code, rec.Body.String())
+		}
+	}
+	if a, _ := ts.l.Account(ctx, off); a.Balance != 1234 {
+		t.Fatalf("balance %d after a double submit", a.Balance)
+	}
+	rec := ts.post(t, "/transactions/new", url.Values{"id": {ledger.NewID()}, "account_id": {chk}, "date": {"2026-12-06"}, "amount": {"x"}})
+	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "not a valid amount") {
+		t.Fatalf("add error: %d", rec.Code)
+	}
+}

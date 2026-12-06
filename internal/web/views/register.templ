@@ -85,7 +85,6 @@ templ RegisterBody(p RegisterPage) {
 			<details class={ card + " mb-6 p-4" } open?={ p.AddOpen || len(p.Rows) == 0 }>
 				<summary class="cursor-pointer font-medium">Add transaction</summary>
 				<form hx-post="/transactions" hx-target="#register" hx-swap="outerHTML" hx-disable="find button[type=submit]" class="mt-4 space-y-4">
-					<input type="hidden" name="id" value={ p.Form.ID }/>
 					<input type="hidden" name="account_id" value={ p.Account.ID }/>
 					@TxFields(p.Form, p.Options, false)
 					<button type="submit" class={ button + " w-full" }>Add</button>
@@ -187,72 +186,77 @@ templ TxEditor(f TxForm, o FormOptions, reconciled bool) {
 	</li>
 }
 
+// TxFields are the transaction inputs. When the account can be chosen, changing it
+// re-renders the fields, so the Category field follows the account's budget status.
 templ TxFields(f TxForm, o FormOptions, showAccount bool) {
-	@ErrorBanner(f.Error)
-	if showAccount {
+	<div id={ "fields-" + f.ID } class="space-y-4">
+		<input type="hidden" name="id" value={ f.ID }/>
+		@ErrorBanner(f.Error)
+		if showAccount {
+			<div>
+				<label for={ "account-" + f.ID } class={ label }>Account</label>
+				<select id={ "account-" + f.ID } name="account_id" hx-get="/transactions/fields" hx-include="closest form" hx-target={ "#fields-" + f.ID } hx-swap="outerHTML" class={ input }>
+					for _, a := range o.Accounts {
+						<option value={ a.ID } selected?={ a.ID == f.AccountID }>{ a.Name }</option>
+					}
+				</select>
+			</div>
+		}
+		<div class="grid grid-cols-2 gap-2">
+			<label class="flex items-center justify-center rounded-lg border border-navy-300 py-2.5 has-checked:border-rose-700 has-checked:bg-rose-700 has-checked:text-white dark:border-navy-700">
+				<input type="radio" name="kind" value="expense" checked?={ f.Kind != "income" } class="sr-only"/>
+				Expense
+			</label>
+			<label class="flex items-center justify-center rounded-lg border border-navy-300 py-2.5 has-checked:border-emerald-700 has-checked:bg-emerald-700 has-checked:text-white dark:border-navy-700">
+				<input type="radio" name="kind" value="income" checked?={ f.Kind == "income" } class="sr-only"/>
+				Income
+			</label>
+		</div>
+		<div class="grid grid-cols-2 gap-3">
+			<div>
+				<label for={ "amount-" + f.ID } class={ label }>Amount</label>
+				<input id={ "amount-" + f.ID } name="amount" value={ f.Amount } inputmode="decimal" placeholder="0.00" autocomplete="off" required autofocus?={ f.Focus } class={ input + " money tabular-nums" }/>
+			</div>
+			<div>
+				<label for={ "date-" + f.ID } class={ label }>Date</label>
+				<input id={ "date-" + f.ID } name="date" type="date" value={ f.Date } required class={ input }/>
+			</div>
+		</div>
 		<div>
-			<label for={ "account-" + f.ID } class={ label }>Account</label>
-			<select id={ "account-" + f.ID } name="account_id" class={ input }>
-				for _, a := range o.Accounts {
-					<option value={ a.ID } selected?={ a.ID == f.AccountID }>{ a.Name }</option>
+			<label for={ "payee-" + f.ID } class={ label }>Payee</label>
+			<input id={ "payee-" + f.ID } name="payee" value={ f.Payee } list={ "payees-" + f.ID } autocomplete="off" class={ input }/>
+			<datalist id={ "payees-" + f.ID }>
+				for _, p := range o.Payees {
+					<option value={ p }></option>
 				}
-			</select>
+			</datalist>
 		</div>
-	}
-	<div class="grid grid-cols-2 gap-2">
-		<label class="flex items-center justify-center rounded-lg border border-navy-300 py-2.5 has-checked:border-rose-700 has-checked:bg-rose-700 has-checked:text-white dark:border-navy-700">
-			<input type="radio" name="kind" value="expense" checked?={ f.Kind != "income" } class="sr-only"/>
-			Expense
-		</label>
-		<label class="flex items-center justify-center rounded-lg border border-navy-300 py-2.5 has-checked:border-emerald-700 has-checked:bg-emerald-700 has-checked:text-white dark:border-navy-700">
-			<input type="radio" name="kind" value="income" checked?={ f.Kind == "income" } class="sr-only"/>
-			Income
-		</label>
-	</div>
-	<div class="grid grid-cols-2 gap-3">
-		<div>
-			<label for={ "amount-" + f.ID } class={ label }>Amount</label>
-			<input id={ "amount-" + f.ID } name="amount" value={ f.Amount } inputmode="decimal" placeholder="0.00" autocomplete="off" required autofocus?={ f.Focus } class={ input + " money tabular-nums" }/>
-		</div>
-		<div>
-			<label for={ "date-" + f.ID } class={ label }>Date</label>
-			<input id={ "date-" + f.ID } name="date" type="date" value={ f.Date } required class={ input }/>
-		</div>
-	</div>
-	<div>
-		<label for={ "payee-" + f.ID } class={ label }>Payee</label>
-		<input id={ "payee-" + f.ID } name="payee" value={ f.Payee } list={ "payees-" + f.ID } autocomplete="off" class={ input }/>
-		<datalist id={ "payees-" + f.ID }>
-			for _, p := range o.Payees {
-				<option value={ p }></option>
-			}
-		</datalist>
-	</div>
-	if onBudget(o, f.AccountID) {
-		<div>
-			<label for={ "category-" + f.ID } class={ label }>Category</label>
-			<select id={ "category-" + f.ID } name="category_id" class={ input }>
-				<option value="">Uncategorized</option>
-				for _, g := range o.Groups {
-					<optgroup label={ g.Name }>
-						for _, c := range g.Categories {
-							if !c.Hidden || c.ID == f.CategoryID {
-								<option value={ c.ID } selected?={ c.ID == f.CategoryID }>{ c.Name }</option>
+		if onBudget(o, f.AccountID) {
+			<div>
+				<label for={ "category-" + f.ID } class={ label }>Category</label>
+				<select id={ "category-" + f.ID } name="category_id" class={ input }>
+					<option value="">Uncategorized</option>
+					for _, g := range o.Groups {
+						<optgroup label={ g.Name }>
+							for _, c := range g.Categories {
+								if !c.Hidden || c.ID == f.CategoryID {
+									<option value={ c.ID } selected?={ c.ID == f.CategoryID }>{ c.Name }</option>
+								}
 							}
-						}
-					</optgroup>
-				}
-			</select>
+						</optgroup>
+					}
+				</select>
+			</div>
+		} else {
+			<p class="text-sm text-navy-500 dark:text-navy-400">Off-budget accounts don't use categories.</p>
+		}
+		<div>
+			<label for={ "notes-" + f.ID } class={ label }>Notes</label>
+			<input id={ "notes-" + f.ID } name="notes" value={ f.Notes } autocomplete="off" class={ input }/>
 		</div>
-	} else {
-		<p class="text-sm text-navy-500 dark:text-navy-400">Off-budget accounts don't use categories.</p>
-	}
-	<div>
-		<label for={ "notes-" + f.ID } class={ label }>Notes</label>
-		<input id={ "notes-" + f.ID } name="notes" value={ f.Notes } autocomplete="off" class={ input }/>
+		<label class="flex items-center gap-2">
+			<input type="checkbox" name="cleared" value="1" checked?={ f.Cleared } class="size-5 accent-navy-900 dark:accent-navy-400"/>
+			<span>Cleared</span>
+		</label>
 	</div>
-	<label class="flex items-center gap-2">
-		<input type="checkbox" name="cleared" value="1" checked?={ f.Cleared } class="size-5 accent-navy-900 dark:accent-navy-400"/>
-		<span>Cleared</span>
-	</label>
 }
