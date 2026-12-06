@@ -1,0 +1,276 @@
+package ledger
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+
+	"mwga/internal/db/gen"
+)
+
+type CategoryGroup struct {
+	ID         string
+	Name       string
+	IsIncome   bool
+	Hidden     bool
+	Categories []Category
+}
+
+type Category struct {
+	ID        string
+	GroupID   string
+	GroupName string
+	Name      string
+	Hidden    bool
+}
+
+// CategoryGroups returns expense groups then income groups, each with its categories in order.
+func (l *Ledger) CategoryGroups(ctx context.Context) ([]CategoryGroup, error) {
+	groups, err := l.q().ListCategoryGroups(ctx)
+	if err != nil {
+		return nil, err
+	}
+	cats, err := l.q().ListCategories(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]CategoryGroup, len(groups))
+	index := map[string]int{}
+	for i, g := range groups {
+		out[i] = CategoryGroup{ID: g.ID, Name: g.Name, IsIncome: g.IsIncome == 1, Hidden: g.Hidden == 1}
+		index[g.ID] = i
+	}
+	for _, c := range cats {
+		i := index[c.GroupID]
+		out[i].Categories = append(out[i].Categories, Category{
+			ID: c.ID, GroupID: c.GroupID, GroupName: c.GroupName, Name: c.Name, Hidden: c.Hidden == 1,
+		})
+	}
+	return out, nil
+}
+
+func (l *Ledger) CategoryGroup(ctx context.Context, id string) (CategoryGroup, error) {
+	g, err := l.q().GetCategoryGroup(ctx, id)
+	if err != nil {
+		return CategoryGroup{}, notFound(err)
+	}
+	return CategoryGroup{ID: g.ID, Name: g.Name, IsIncome: g.IsIncome == 1, Hidden: g.Hidden == 1}, nil
+}
+
+func (l *Ledger) Category(ctx context.Context, id string) (Category, error) {
+	c, err := l.q().GetCategory(ctx, id)
+	if err != nil {
+		return Category{}, notFound(err)
+	}
+	return Category{ID: c.ID, GroupID: c.GroupID, Name: c.Name, Hidden: c.Hidden == 1}, nil
+}
+
+// AmbiguousCategoryError lists the categories that share the requested name.
+type AmbiguousCategoryError struct {
+	Name    string
+	Matches []Category
+}
+
+func (e *AmbiguousCategoryError) Error() string {
+	ids := make([]string, len(e.Matches))
+	for i, m := range e.Matches {
+		ids[i] = fmt.Sprintf("%s (%s/%s)", m.ID, m.GroupName, m.Name)
+	}
+	return fmt.Sprintf("category %q matches more than one category, use its id: %s", e.Name, strings.Join(ids, ", "))
+}
+
+// ResolveCategory finds a category by id, then by name (case-insensitive).
+func (l *Ledger) ResolveCategory(ctx context.Context, ref string) (Category, error) {
+	c, err := l.Category(ctx, ref)
+	if !errors.Is(err, ErrNotFound) {
+		return c, err
+	}
+	rows, err := l.q().FindCategoriesByName(ctx, ref)
+	if err != nil {
+		return Category{}, err
+	}
+	switch len(rows) {
+	case 0:
+		return Category{}, ErrNotFound
+	case 1:
+		return Category{ID: rows[0].ID, Name: rows[0].Name, GroupName: rows[0].GroupName}, nil
+	}
+	amb := &AmbiguousCategoryError{Name: ref}
+	for _, r := range rows {
+		amb.Matches = append(amb.Matches, Category{ID: r.ID, Name: r.Name, GroupName: r.GroupName})
+	}
+	return Category{}, amb
+}
+
+func (l *Ledger) CreateCategoryGroup(ctx context.Context, name string, isIncome bool) (string, error) {
+	name, err := cleanName("name", name)
+	if err != nil {
+		return "", err
+	}
+	id := newID()
+	err = l.inTx(ctx, func(q *gen.Queries) error {
+		order, err := q.NextGroupSortOrder(ctx)
+		if err != nil {
+			return err
+		}
+		return q.CreateCategoryGroup(ctx, gen.CreateCategoryGroupParams{
+			ID: id, Name: name, IsIncome: boolInt(isIncome), SortOrder: order,
+		})
+	})
+	if isUniqueViolation(err) {
+		return "", invalid("name", "a group named %q already exists", name)
+	}
+	return id, err
+}
+
+func (l *Ledger) UpdateCategoryGroup(ctx context.Context, id, name string, hidden bool) error {
+	name, err := cleanName("name", name)
+	if err != nil {
+		return err
+	}
+	if _, err := l.CategoryGroup(ctx, id); err != nil {
+		return err
+	}
+	err = l.q().UpdateCategoryGroup(ctx, gen.UpdateCategoryGroupParams{Name: name, Hidden: boolInt(hidden), ID: id})
+	if isUniqueViolation(err) {
+		return invalid("name", "a group named %q already exists", name)
+	}
+	return err
+}
+
+func (l *Ledger) DeleteCategoryGroup(ctx context.Context, id string) error {
+	g, err := l.CategoryGroup(ctx, id)
+	if err != nil {
+		return err
+	}
+	n, err := l.q().CountCategoriesInGroup(ctx, id)
+	if err != nil {
+		return err
+	}
+	if n > 0 {
+		return invalid("group", "group %q still has %d categories", g.Name, n)
+	}
+	return l.q().DeleteCategoryGroup(ctx, id)
+}
+
+func (l *Ledger) CreateCategory(ctx context.Context, groupID, name string) (string, error) {
+	name, err := cleanName("name", name)
+	if err != nil {
+		return "", err
+	}
+	if _, err := l.CategoryGroup(ctx, groupID); err != nil {
+		return "", err
+	}
+	id := newID()
+	err = l.inTx(ctx, func(q *gen.Queries) error {
+		order, err := q.NextCategorySortOrder(ctx, groupID)
+		if err != nil {
+			return err
+		}
+		return q.CreateCategory(ctx, gen.CreateCategoryParams{ID: id, GroupID: groupID, Name: name, SortOrder: order})
+	})
+	if isUniqueViolation(err) {
+		return "", invalid("name", "%q already exists in this group", name)
+	}
+	return id, err
+}
+
+func (l *Ledger) UpdateCategory(ctx context.Context, id, name, groupID string, hidden bool) error {
+	name, err := cleanName("name", name)
+	if err != nil {
+		return err
+	}
+	if _, err := l.Category(ctx, id); err != nil {
+		return err
+	}
+	if _, err := l.CategoryGroup(ctx, groupID); err != nil {
+		return invalid("group", "unknown group")
+	}
+	err = l.q().UpdateCategory(ctx, gen.UpdateCategoryParams{Name: name, GroupID: groupID, Hidden: boolInt(hidden), ID: id})
+	if isUniqueViolation(err) {
+		return invalid("name", "%q already exists in that group", name)
+	}
+	return err
+}
+
+// DeleteCategory only removes unused categories; hide a used one instead.
+func (l *Ledger) DeleteCategory(ctx context.Context, id string) error {
+	c, err := l.Category(ctx, id)
+	if err != nil {
+		return err
+	}
+	n, err := l.q().CountTransactionsForCategory(ctx, nullString(id))
+	if err != nil {
+		return err
+	}
+	if n > 0 {
+		return invalid("category", "%q is used by %d transactions; hide it instead", c.Name, n)
+	}
+	return l.q().DeleteCategory(ctx, id)
+}
+
+// MoveCategoryGroup and MoveCategory swap an item with its neighbor. Siblings are
+// renumbered first, because imported sort orders can tie.
+func (l *Ledger) MoveCategoryGroup(ctx context.Context, id string, up bool) error {
+	return l.inTx(ctx, func(q *gen.Queries) error {
+		groups, err := q.ListCategoryGroups(ctx)
+		if err != nil {
+			return err
+		}
+		var ids []string
+		for _, g := range groups {
+			ids = append(ids, g.ID)
+		}
+		return reorder(ids, id, up, func(id string, order float64) error {
+			return q.SetCategoryGroupSortOrder(ctx, gen.SetCategoryGroupSortOrderParams{SortOrder: order, ID: id})
+		})
+	})
+}
+
+func (l *Ledger) MoveCategory(ctx context.Context, id string, up bool) error {
+	return l.inTx(ctx, func(q *gen.Queries) error {
+		c, err := q.GetCategory(ctx, id)
+		if err != nil {
+			return notFound(err)
+		}
+		cats, err := q.ListCategories(ctx)
+		if err != nil {
+			return err
+		}
+		var ids []string
+		for _, s := range cats {
+			if s.GroupID == c.GroupID {
+				ids = append(ids, s.ID)
+			}
+		}
+		return reorder(ids, id, up, func(id string, order float64) error {
+			return q.SetCategorySortOrder(ctx, gen.SetCategorySortOrderParams{SortOrder: order, ID: id})
+		})
+	})
+}
+
+func reorder(ids []string, id string, up bool, set func(string, float64) error) error {
+	i := -1
+	for k, v := range ids {
+		if v == id {
+			i = k
+		}
+	}
+	if i < 0 {
+		return ErrNotFound
+	}
+	j := i + 1
+	if up {
+		j = i - 1
+	}
+	if j >= 0 && j < len(ids) {
+		ids[i], ids[j] = ids[j], ids[i]
+	}
+	for k, v := range ids {
+		if err := set(v, float64(k+1)); err != nil {
+			return err
+		}
+	}
+	return nil
+}

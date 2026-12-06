@@ -1,0 +1,324 @@
+package ledger
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"strings"
+	"time"
+
+	"mwga/internal/db/gen"
+)
+
+// TxInput is a transaction as entered by the user. Set TransferAccountID for a
+// transfer (PayeeName is then ignored); otherwise PayeeName is looked up
+// case-insensitively and created if missing.
+type TxInput struct {
+	ID                string // optional on create; makes retries idempotent
+	AccountID         string
+	Date              string
+	Amount            int64
+	PayeeName         string
+	TransferAccountID string
+	CategoryID        string
+	Notes             string
+	Cleared           bool
+}
+
+// Transaction is one stored row, with the names needed to show or edit it.
+type Transaction struct {
+	ID                string
+	AccountID         string
+	Date              string
+	Amount            int64
+	PayeeName         string
+	TransferAccountID string
+	CategoryID        string
+	Notes             string
+	Cleared           bool
+	Reconciled        bool
+}
+
+type RegisterRow struct {
+	ID                  string
+	Date                string
+	Amount              int64
+	Payee               string
+	TransferAccountName string
+	Category            string
+	Notes               string
+	Cleared             bool
+	Reconciled          bool
+}
+
+const PageSize = 100
+
+// Register returns one page of an account's transactions, newest first, and the total count.
+func (l *Ledger) Register(ctx context.Context, accountID string, page int) ([]RegisterRow, int, error) {
+	if page < 1 {
+		page = 1
+	}
+	rows, err := l.q().ListRegister(ctx, gen.ListRegisterParams{
+		AccountID: accountID, Limit: PageSize, Offset: int64((page - 1) * PageSize),
+	})
+	if err != nil {
+		return nil, 0, err
+	}
+	total, err := l.q().CountRegister(ctx, accountID)
+	if err != nil {
+		return nil, 0, err
+	}
+	out := make([]RegisterRow, len(rows))
+	for i, r := range rows {
+		out[i] = RegisterRow{
+			ID: r.ID, Date: r.Date, Amount: r.Amount, Notes: r.Notes,
+			Payee: r.PayeeName.String, TransferAccountName: r.TransferAccountName.String,
+			Category: r.CategoryName.String, Cleared: r.Cleared == 1, Reconciled: r.Reconciled == 1,
+		}
+	}
+	return out, int(total), nil
+}
+
+func (l *Ledger) Transaction(ctx context.Context, id string) (Transaction, error) {
+	q := l.q()
+	t, err := q.GetTransaction(ctx, id)
+	if err != nil {
+		return Transaction{}, notFound(err)
+	}
+	out := Transaction{
+		ID: t.ID, AccountID: t.AccountID, Date: t.Date, Amount: t.Amount,
+		CategoryID: t.CategoryID.String, Notes: t.Notes, Cleared: t.Cleared == 1, Reconciled: t.Reconciled == 1,
+	}
+	if t.PayeeID.Valid {
+		p, err := q.GetPayee(ctx, t.PayeeID.String)
+		if err != nil {
+			return Transaction{}, err
+		}
+		out.PayeeName = p.Name
+	}
+	if t.TransferID.Valid {
+		other, err := q.GetTransaction(ctx, t.TransferID.String)
+		if err != nil {
+			return Transaction{}, err
+		}
+		out.TransferAccountID = other.AccountID
+	}
+	return out, nil
+}
+
+// CreateTransaction inserts a transaction (and its counterpart for a transfer).
+// If in.ID already exists, nothing changes and created is false.
+func (l *Ledger) CreateTransaction(ctx context.Context, in TxInput) (id string, created bool, err error) {
+	id = in.ID
+	if id == "" {
+		id = newID()
+	}
+	err = l.inTx(ctx, func(q *gen.Queries) error {
+		if _, err := q.GetTransaction(ctx, id); err == nil {
+			return nil
+		} else if !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		v, err := validate(ctx, q, in)
+		if err != nil {
+			return err
+		}
+		row := gen.InsertTransactionParams{
+			ID: id, AccountID: v.account.ID, Date: in.Date, Amount: in.Amount,
+			PayeeID: nullString(v.payeeID), CategoryID: nullString(v.category), Notes: in.Notes,
+			Cleared: boolInt(in.Cleared), SortOrder: l.sortOrder(),
+		}
+		if v.transfer == nil {
+			created = true
+			return q.InsertTransaction(ctx, row)
+		}
+		otherID := newID()
+		row.TransferID = nullString(otherID)
+		if err := q.InsertTransaction(ctx, row); err != nil {
+			return err
+		}
+		created = true
+		return l.insertCounterpart(ctx, q, otherID, id, in, v)
+	})
+	return id, created, err
+}
+
+// UpdateTransaction rewrites a transaction and keeps its transfer counterpart in step:
+// the counterpart follows date, amount (negated) and notes; cleared stays per leg.
+func (l *Ledger) UpdateTransaction(ctx context.Context, id string, in TxInput) error {
+	return l.inTx(ctx, func(q *gen.Queries) error {
+		old, err := q.GetTransaction(ctx, id)
+		if err != nil {
+			return notFound(err)
+		}
+		v, err := validate(ctx, q, in)
+		if err != nil {
+			return err
+		}
+
+		var keep *gen.Transaction
+		if old.TransferID.Valid {
+			other, err := q.GetTransaction(ctx, old.TransferID.String)
+			if err != nil {
+				return err
+			}
+			if v.transfer != nil && other.AccountID == v.transfer.ID {
+				keep = &other
+			} else {
+				// Unlink first: the counterpart's UNIQUE transfer_id would block re-linking.
+				old.TransferID = sql.NullString{}
+				if err := q.UpdateTransaction(ctx, updateParams(old)); err != nil {
+					return err
+				}
+				if err := q.DeleteTransaction(ctx, other.ID); err != nil {
+					return err
+				}
+			}
+		}
+
+		row := gen.Transaction{
+			ID: id, AccountID: v.account.ID, Date: in.Date, Amount: in.Amount,
+			PayeeID: nullString(v.payeeID), CategoryID: nullString(v.category), Notes: in.Notes,
+			Cleared: boolInt(in.Cleared),
+		}
+		switch {
+		case keep != nil:
+			row.TransferID = nullString(keep.ID)
+			keep.Date, keep.Amount, keep.Notes = in.Date, -in.Amount, in.Notes
+			keep.CategoryID = nullString(v.otherCategory)
+			if err := q.UpdateTransaction(ctx, updateParams(*keep)); err != nil {
+				return err
+			}
+			return q.UpdateTransaction(ctx, updateParams(row))
+		case v.transfer != nil:
+			otherID := newID()
+			row.TransferID = nullString(otherID)
+			if err := q.UpdateTransaction(ctx, updateParams(row)); err != nil {
+				return err
+			}
+			return l.insertCounterpart(ctx, q, otherID, id, in, v)
+		default:
+			return q.UpdateTransaction(ctx, updateParams(row))
+		}
+	})
+}
+
+// DeleteTransaction removes a transaction and, for a transfer, both legs.
+func (l *Ledger) DeleteTransaction(ctx context.Context, id string) error {
+	return l.inTx(ctx, func(q *gen.Queries) error {
+		t, err := q.GetTransaction(ctx, id)
+		if err != nil {
+			return notFound(err)
+		}
+		if t.TransferID.Valid {
+			if err := q.DeleteTransaction(ctx, t.TransferID.String); err != nil {
+				return err
+			}
+		}
+		return q.DeleteTransaction(ctx, id)
+	})
+}
+
+func (l *Ledger) insertCounterpart(ctx context.Context, q *gen.Queries, otherID, id string, in TxInput, v validated) error {
+	return q.InsertTransaction(ctx, gen.InsertTransactionParams{
+		ID: otherID, AccountID: v.transfer.ID, Date: in.Date, Amount: -in.Amount,
+		CategoryID: nullString(v.otherCategory), Notes: in.Notes,
+		TransferID: nullString(id), SortOrder: l.sortOrder(),
+	})
+}
+
+type validated struct {
+	account       *Account
+	transfer      *Account
+	payeeID       string
+	category      string
+	otherCategory string
+}
+
+func validate(ctx context.Context, q *gen.Queries, in TxInput) (validated, error) {
+	var v validated
+	if _, err := time.Parse(DateLayout, in.Date); err != nil {
+		return v, invalid("date", "date must look like 2026-12-31")
+	}
+	a, err := loadAccount(ctx, q, in.AccountID)
+	if errors.Is(err, ErrNotFound) {
+		return v, invalid("account", "unknown account")
+	}
+	if err != nil {
+		return v, err
+	}
+	if a.Closed {
+		return v, invalid("account", "account %q is closed", a.Name)
+	}
+	v.account = &a
+
+	if in.TransferAccountID != "" {
+		t, err := loadAccount(ctx, q, in.TransferAccountID)
+		if errors.Is(err, ErrNotFound) {
+			return v, invalid("payee", "unknown transfer account")
+		}
+		if err != nil {
+			return v, err
+		}
+		if t.ID == a.ID {
+			return v, invalid("payee", "can't transfer to the same account")
+		}
+		if t.Closed {
+			return v, invalid("payee", "account %q is closed", t.Name)
+		}
+		v.transfer = &t
+	} else if name := strings.TrimSpace(in.PayeeName); name != "" {
+		if v.payeeID, err = findOrCreatePayee(ctx, q, name); err != nil {
+			return v, err
+		}
+	}
+
+	if in.CategoryID != "" {
+		if _, err := q.GetCategory(ctx, in.CategoryID); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return v, invalid("category", "unknown category")
+			}
+			return v, err
+		}
+	}
+	v.category, v.otherCategory = legCategories(a, v.transfer, in.CategoryID)
+	return v, nil
+}
+
+// legCategories applies Actual's rules (transfer.ts): no category on
+// off-budget accounts or on transfers between two accounts of the same kind;
+// a transfer between on- and off-budget keeps the category on the on-budget leg.
+func legCategories(a Account, transfer *Account, category string) (own, other string) {
+	if transfer == nil {
+		if !a.OnBudget {
+			return "", ""
+		}
+		return category, ""
+	}
+	if a.OnBudget == transfer.OnBudget {
+		return "", ""
+	}
+	if a.OnBudget {
+		return category, ""
+	}
+	return "", category
+}
+
+func findOrCreatePayee(ctx context.Context, q *gen.Queries, name string) (string, error) {
+	p, err := q.GetPayeeByName(ctx, name)
+	if err == nil {
+		return p.ID, nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return "", err
+	}
+	id := newID()
+	return id, q.CreatePayee(ctx, gen.CreatePayeeParams{ID: id, Name: name})
+}
+
+func updateParams(t gen.Transaction) gen.UpdateTransactionParams {
+	return gen.UpdateTransactionParams{
+		AccountID: t.AccountID, Date: t.Date, Amount: t.Amount, PayeeID: t.PayeeID,
+		CategoryID: t.CategoryID, Notes: t.Notes, Cleared: t.Cleared, TransferID: t.TransferID, ID: t.ID,
+	}
+}
