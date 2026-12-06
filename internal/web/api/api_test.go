@@ -1,0 +1,152 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"mwga/internal/auth"
+	"mwga/internal/db"
+	"mwga/internal/ledger"
+)
+
+type apiTest struct {
+	h     http.Handler
+	l     *ledger.Ledger
+	a     *auth.Service
+	token string
+	acct  string
+}
+
+func setup(t *testing.T) apiTest {
+	t.Helper()
+	ctx := context.Background()
+	conn := db.OpenTest(t)
+	x := apiTest{l: ledger.New(conn), a: auth.New(conn)}
+	x.h = New(x.l, x.a).Handler()
+	var err error
+	if x.token, err = x.a.CreateAPIToken(ctx, "test"); err != nil {
+		t.Fatal(err)
+	}
+	if x.acct, err = x.l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", OnBudget: true}); err != nil {
+		t.Fatal(err)
+	}
+	return x
+}
+
+func (x apiTest) call(t *testing.T, method, path, body, token string) (int, map[string]any) {
+	t.Helper()
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	rec := httptest.NewRecorder()
+	x.h.ServeHTTP(rec, req)
+	var out map[string]any
+	json.Unmarshal(rec.Body.Bytes(), &out)
+	return rec.Code, out
+}
+
+func TestAuth(t *testing.T) {
+	x := setup(t)
+	if code, _ := x.call(t, "GET", "/accounts", "", ""); code != http.StatusUnauthorized {
+		t.Fatalf("no token: %d", code)
+	}
+	if code, _ := x.call(t, "GET", "/accounts", "", "mwga_wrong"); code != http.StatusUnauthorized {
+		t.Fatalf("bad token: %d", code)
+	}
+	// A browser session cookie alone must not work.
+	req := httptest.NewRequest("GET", "/accounts", nil)
+	req.AddCookie(&http.Cookie{Name: "mwga_session", Value: "anything"})
+	rec := httptest.NewRecorder()
+	x.h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("cookie only: %d", rec.Code)
+	}
+
+	x.a.RevokeAPIToken(context.Background(), "test")
+	if code, _ := x.call(t, "GET", "/accounts", "", x.token); code != http.StatusUnauthorized {
+		t.Fatalf("revoked token: %d", code)
+	}
+}
+
+func TestCreateTransaction(t *testing.T) {
+	x := setup(t)
+	id := ledger.NewID()
+	body := `{"id":"` + id + `","account":"checking","amount":-12.500000000000002,"payee":"Coffee Shop","notes":" latte "}`
+	code, out := x.call(t, "POST", "/transactions", body, x.token)
+	if code != http.StatusCreated {
+		t.Fatalf("create: %d %v", code, out)
+	}
+	if out["account"] != "Checking" || out["amount"] != -12.5 || out["payee"] != "Coffee Shop" || out["notes"] != "latte" || out["cleared"] != true {
+		t.Fatalf("response: %v", out)
+	}
+
+	code, _ = x.call(t, "POST", "/transactions", body, x.token)
+	if code != http.StatusOK {
+		t.Fatalf("retry: %d", code)
+	}
+	a, _ := x.l.Account(context.Background(), x.acct)
+	if a.Balance != -1250 {
+		t.Fatalf("balance = %d", a.Balance)
+	}
+
+	code, out = x.call(t, "POST", "/transactions", `{"account":"Checking","amount":"1.234,56","date":"2026-11-30"}`, x.token)
+	if code != http.StatusCreated || out["amount"] != 1234.56 || out["date"] != "2026-11-30" {
+		t.Fatalf("string amount: %d %v", code, out)
+	}
+}
+
+func TestCreateTransactionErrors(t *testing.T) {
+	x := setup(t)
+	ctx := context.Background()
+	g1, _ := x.l.CreateCategoryGroup(ctx, "Food", false)
+	g2, _ := x.l.CreateCategoryGroup(ctx, "Kids", false)
+	x.l.CreateCategory(ctx, g1, "Snacks")
+	x.l.CreateCategory(ctx, g2, "Snacks")
+
+	cases := []struct {
+		body  string
+		code  int
+		field string
+	}{
+		{`{"account":"Nope","amount":1}`, 422, "account"},
+		{`{"account":"Checking"}`, 422, "amount"},
+		{`{"account":"Checking","amount":1,"category":"snacks"}`, 422, "category"},
+		{`{"account":"Checking","amount":1,"category":"Missing"}`, 422, "category"},
+		{`{"account":"Checking","amount":1,"date":"06/12/2026"}`, 422, "date"},
+		{`{"account":"Checking","amount":1,"id":"not-a-uuid"}`, 422, "id"},
+		{`{"account":"Checking","ammount":1}`, 400, ""},
+		{`{`, 400, ""},
+	}
+	for _, c := range cases {
+		code, out := x.call(t, "POST", "/transactions", c.body, x.token)
+		field, _ := out["field"].(string)
+		if code != c.code || field != c.field {
+			t.Errorf("%s: got %d %v", c.body, code, out)
+		}
+	}
+}
+
+func TestLists(t *testing.T) {
+	x := setup(t)
+	req := httptest.NewRequest("GET", "/accounts", nil)
+	req.Header.Set("Authorization", "Bearer "+x.token)
+	rec := httptest.NewRecorder()
+	x.h.ServeHTTP(rec, req)
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"name":"Checking"`) || !strings.Contains(rec.Body.String(), `"balance":0.00`) {
+		t.Fatalf("accounts: %d %s", rec.Code, rec.Body.String())
+	}
+	for _, path := range []string{"/categories", "/payees"} {
+		req := httptest.NewRequest("GET", path, nil)
+		req.Header.Set("Authorization", "Bearer "+x.token)
+		rec := httptest.NewRecorder()
+		x.h.ServeHTTP(rec, req)
+		if rec.Code != 200 || strings.TrimSpace(rec.Body.String()) != "[]" {
+			t.Errorf("%s: %d %s", path, rec.Code, rec.Body.String())
+		}
+	}
+}

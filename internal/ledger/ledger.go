@@ -59,7 +59,8 @@ func (l *Ledger) inTx(ctx context.Context, fn func(q *gen.Queries) error) error 
 	return tx.Commit()
 }
 
-func newID() string { return uuid.Must(uuid.NewV7()).String() }
+// NewID returns a UUIDv7, which sorts by creation time.
+func NewID() string { return uuid.Must(uuid.NewV7()).String() }
 
 func (l *Ledger) sortOrder() float64 { return float64(l.now().UnixMilli()) }
 

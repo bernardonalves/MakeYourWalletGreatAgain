@@ -98,7 +98,7 @@ func TestStartingBalance(t *testing.T) {
 func TestCreateIsIdempotent(t *testing.T) {
 	f := setup(t)
 	ctx := context.Background()
-	in := TxInput{ID: newID(), AccountID: f.checking, Date: "2026-12-01", Amount: -500, PayeeName: "Cafe", CategoryID: f.groceries}
+	in := TxInput{ID: NewID(), AccountID: f.checking, Date: "2026-12-01", Amount: -500, PayeeName: "Cafe", CategoryID: f.groceries}
 	_, created, err := f.l.CreateTransaction(ctx, in)
 	if err != nil || !created {
 		t.Fatalf("first create: %v %v", created, err)

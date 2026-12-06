@@ -76,7 +76,7 @@ func (l *Ledger) CreateAccount(ctx context.Context, in NewAccount) (string, erro
 	if err != nil {
 		return "", err
 	}
-	id := newID()
+	id := NewID()
 	err = l.inTx(ctx, func(q *gen.Queries) error {
 		order, err := q.NextAccountSortOrder(ctx)
 		if err != nil {
@@ -96,7 +96,7 @@ func (l *Ledger) CreateAccount(ctx context.Context, in NewAccount) (string, erro
 			return err
 		}
 		return q.InsertTransaction(ctx, gen.InsertTransactionParams{
-			ID: newID(), AccountID: id, Date: l.Today(), Amount: in.StartingBalance,
+			ID: NewID(), AccountID: id, Date: l.Today(), Amount: in.StartingBalance,
 			PayeeID: nullString(payeeID), Cleared: 1, IsStartingBalance: 1, SortOrder: l.sortOrder(),
 		})
 	})

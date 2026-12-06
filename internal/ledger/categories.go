@@ -108,7 +108,7 @@ func (l *Ledger) CreateCategoryGroup(ctx context.Context, name string, isIncome 
 	if err != nil {
 		return "", err
 	}
-	id := newID()
+	id := NewID()
 	err = l.inTx(ctx, func(q *gen.Queries) error {
 		order, err := q.NextGroupSortOrder(ctx)
 		if err != nil {
@@ -162,7 +162,7 @@ func (l *Ledger) CreateCategory(ctx context.Context, groupID, name string) (stri
 	if _, err := l.CategoryGroup(ctx, groupID); err != nil {
 		return "", err
 	}
-	id := newID()
+	id := NewID()
 	err = l.inTx(ctx, func(q *gen.Queries) error {
 		order, err := q.NextCategorySortOrder(ctx, groupID)
 		if err != nil {

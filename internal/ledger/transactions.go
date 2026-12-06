@@ -111,7 +111,7 @@ func (l *Ledger) Transaction(ctx context.Context, id string) (Transaction, error
 func (l *Ledger) CreateTransaction(ctx context.Context, in TxInput) (id string, created bool, err error) {
 	id = in.ID
 	if id == "" {
-		id = newID()
+		id = NewID()
 	}
 	err = l.inTx(ctx, func(q *gen.Queries) error {
 		if _, err := q.GetTransaction(ctx, id); err == nil {
@@ -132,7 +132,7 @@ func (l *Ledger) CreateTransaction(ctx context.Context, in TxInput) (id string, 
 			created = true
 			return q.InsertTransaction(ctx, row)
 		}
-		otherID := newID()
+		otherID := NewID()
 		row.TransferID = nullString(otherID)
 		if err := q.InsertTransaction(ctx, row); err != nil {
 			return err
@@ -191,7 +191,7 @@ func (l *Ledger) UpdateTransaction(ctx context.Context, id string, in TxInput) e
 			}
 			return q.UpdateTransaction(ctx, updateParams(row))
 		case v.transfer != nil:
-			otherID := newID()
+			otherID := NewID()
 			row.TransferID = nullString(otherID)
 			if err := q.UpdateTransaction(ctx, updateParams(row)); err != nil {
 				return err
@@ -312,7 +312,7 @@ func findOrCreatePayee(ctx context.Context, q *gen.Queries, name string) (string
 	if !errors.Is(err, sql.ErrNoRows) {
 		return "", err
 	}
-	id := newID()
+	id := NewID()
 	return id, q.CreatePayee(ctx, gen.CreatePayeeParams{ID: id, Name: name})
 }
 
