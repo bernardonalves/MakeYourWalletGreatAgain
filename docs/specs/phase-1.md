@@ -19,7 +19,7 @@ Out of scope for Phase 1: budget (Phase 2), rules and reconciliation (Phase 3), 
 |---|---|---|
 | Language | Go 1.27 | Chosen 2026-12-06 |
 | HTTP | `net/http` + chi | Mainstream Go stack; chi adds route groups and middleware |
-| HTML | templ + htmx 4 + Tailwind 4 (standalone CLI) | Server-rendered; no client state to get out of sync |
+| HTML | templ + plain HTML forms (POST, then redirect) + Tailwind 4 (standalone CLI). htmx is deferred until a page needs partial updates | Server-rendered; no client state to get out of sync; works without JavaScript |
 | Database | SQLite via `modernc.org/sqlite` (pure Go) | One file, one binary, no C compiler, runs on a Pi |
 | Queries | sqlc | Typed Go from plain SQL |
 | Migrations | goose, embedded, run on startup | No separate migrate step to forget |
@@ -43,20 +43,22 @@ echo 'eval "$(mise activate zsh)"' >> ~/.zshrc && exec zsh
 mise trust && mise install
 ```
 
-Tasks: `mise run generate`, `mise run css`, `mise run test`, `mise run run`. htmx 4 is vendored as `internal/web/static/htmx.min.js`.
+Tasks: `mise run generate`, `mise run css`, `mise run test`, `mise run run`.
 
 ## Layout
 
 ```
-cmd/mwga/main.go             subcommands: serve, create-user, import-actual
+cmd/mwga/                    subcommands: serve, create-user, create-token, revoke-token, import-actual
 internal/db/migrations/      goose SQL files (embedded)
 internal/db/queries/         sqlc input
 internal/db/gen/             sqlc output (generated, committed)
 internal/ledger/             business rules: transfers, balances, category rules
 internal/importer/actual/    Actual export importer + balance check
-internal/web/                chi router, handlers, templ components
+internal/auth/               users, sessions, API tokens
+internal/web/                chi router, handlers
+internal/web/views/          templ components
 internal/web/api/            JSON API handlers + bearer token middleware
-internal/web/static/         app.css (built), htmx.min.js, manifest.webmanifest, sw.js, offline.html, icons
+internal/web/static/         app.css (built), app.js, manifest.webmanifest, sw.js, offline.html, icons
 internal/web/app.css         Tailwind input
 sqlc.yaml, mise.toml
 ```
@@ -79,7 +81,6 @@ CREATE TABLE sessions (
 
 CREATE TABLE api_tokens (
   id           INTEGER PRIMARY KEY,
-  user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   name         TEXT NOT NULL UNIQUE,      -- e.g. "iphone-shortcuts"
   token_hash   BLOB NOT NULL UNIQUE,      -- sha256 of the token
   created_at   TEXT NOT NULL,
@@ -153,19 +154,19 @@ Connection settings: WAL, `foreign_keys = ON`, `busy_timeout = 5000`, `BEGIN IMM
 | `GET/POST /login`, `POST /logout` | Username + password; 30-day session cookie (`HttpOnly`, `Secure`, `SameSite=Lax`) |
 | `GET /` | Redirect to the first open account |
 | `GET /accounts/{id}` | Register: add form at the top, transactions below, 100 per page, balances in the header |
-| `POST /transactions`, `POST /transactions/{id}`, `POST /transactions/{id}/delete` | Create, update, delete (htmx swaps the row) |
+| `POST /transactions`, `POST /transactions/{id}`, `POST /transactions/{id}/delete` | Create, update, delete; each posts a form, then redirects back to the register |
 | `GET/POST /accounts/new`, `POST /accounts/{id}` | Create; rename, close, reopen |
 | `GET /categories` + POSTs | Create, rename, hide, move groups and categories. Delete only when unused; otherwise hide |
 | `GET /payees` + POSTs | Rename; merge (repoints transactions, then deletes the merged payees) |
 
-The payee field offers existing payees plus "Transfer: <account>" for each other open account. The amount field uses `inputmode="decimal"` (number keypad with a decimal key) and the date field `type="date"` (native iOS picker). All authenticated routes sit behind the session middleware and Go's `http.CrossOriginProtection` (CSRF).
+The payee field offers existing payees plus "Transfer: <account>" for each other open account. The amount field uses `inputmode="decimal"` (number keypad with a decimal key) with an Expense/Income toggle, because that keypad has no minus key, and the date field `type="date"` (native iOS picker). All authenticated routes sit behind the session middleware and Go's `http.CrossOriginProtection` (CSRF).
 
 ## PWA (iPhone)
 
 - `manifest.webmanifest`: `name` "mwga", `short_name`, `start_url: "/"`, `display: "standalone"`, `background_color`, `theme_color`, icons 192 and 512 px.
 - In every page `<head>`: the manifest link, `<link rel="apple-touch-icon" href="/static/icon-180.png">`, `<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">`. The layout pads with `env(safe-area-inset-*)` so nothing sits under the notch or home bar.
 - `sw.js`, kept minimal on purpose:
-  - Precache only `app.css`, `htmx.min.js`, icons and `offline.html`.
+  - Precache only `offline.html` (it has inline styles, so it needs nothing else).
   - Every other request goes to the network. Pages and API responses are never cached, and writes are never queued.
   - If a page load fails, show `offline.html` ("No connection to mwga. Retry.").
   - Cache name includes a version; bump it when static files change.
@@ -180,7 +181,7 @@ Auth: `Authorization: Bearer <token>`. Create a token with `mwga create-token <n
 | Method and path | What |
 |---|---|
 | `POST /api/v1/transactions` | Create one transaction |
-| `GET /api/v1/accounts` | Open accounts: `[{id, name, on_budget, balance}]`, balance in minor units |
+| `GET /api/v1/accounts` | Open accounts: `[{id, name, on_budget, balance}]`; all API amounts are JSON numbers with two decimals, e.g. `-12.50` |
 | `GET /api/v1/categories` | `[{id, name, group, hidden}]`, for pick lists in Shortcuts |
 | `GET /api/v1/payees` | `[{id, name}]` |
 
