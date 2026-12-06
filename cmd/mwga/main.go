@@ -165,8 +165,14 @@ func importActual(ctx context.Context, conn *sql.DB, path string) error {
 	}
 	w.Flush()
 	fmt.Printf("\n%d mismatches\n", r.Mismatches)
-	if r.Mismatches > 0 {
-		return errors.New("balances don't match")
+
+	fmt.Printf("\nImported %d budget amounts and %d rollover changes.\n", r.Budgets, r.Rollovers)
+	list("Rollovers that stop because Actual saved no later months; turn them on again in mwga from that month if they should continue", r.RolloverStops)
+	list("Budget mismatches (first 10)", r.BudgetMismatchSamples)
+	fmt.Printf("\n%d budget mismatches\n", r.BudgetMismatches)
+
+	if r.Mismatches > 0 || r.BudgetMismatches > 0 {
+		return errors.New("imported numbers don't match Actual")
 	}
 	return nil
 }

@@ -26,6 +26,11 @@ type Report struct {
 	OffBudgetCategoriesCleared                         int
 	Balances                                           []BalanceCheck
 	Mismatches                                         int
+
+	Budgets, Rollovers    int
+	RolloverStops         []string // rollovers that end only because Actual saved no later months
+	BudgetMismatches      int
+	BudgetMismatchSamples []string // the first 10
 }
 
 type BalanceCheck struct {
@@ -75,7 +80,10 @@ func Import(ctx context.Context, dst *sql.DB, zipPath string) (Report, error) {
 	if err := write(ctx, dst, data); err != nil {
 		return r, err
 	}
-	return r, check(ctx, src, dst, data, &r)
+	if err := check(ctx, src, dst, data, &r); err != nil {
+		return r, err
+	}
+	return r, checkBudgets(ctx, src, dst, data, &r)
 }
 
 func extractDB(zipPath, dir string) (string, error) {
@@ -142,6 +150,8 @@ type dataset struct {
 	categories []category
 	payees     []payee
 	txns       []txn
+	budgets    []budgetRow
+	rollovers  []rolloverRow
 }
 
 // sourceTxns mirrors Actual's own views (aql/schema/index.ts, v_transactions_internal
@@ -315,6 +325,9 @@ func load(ctx context.Context, src *sql.DB, r *Report) (dataset, error) {
 	}
 	d.txns = raw
 
+	if err := loadBudgets(ctx, src, &d, r); err != nil {
+		return d, err
+	}
 	r.Accounts, r.Groups, r.Categories, r.Payees, r.Transactions =
 		len(d.accounts), len(d.groups), len(d.categories), len(d.payees), len(d.txns)
 	return d, nil
@@ -366,6 +379,9 @@ func write(ctx context.Context, dst *sql.DB, d dataset) error {
 		if err != nil {
 			return fmt.Errorf("transaction %s: %w", t.id, err)
 		}
+	}
+	if err := writeBudgets(ctx, q, d); err != nil {
+		return err
 	}
 	return tx.Commit()
 }

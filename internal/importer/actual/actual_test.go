@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"mwga/internal/budget"
 	"mwga/internal/db"
 	"mwga/internal/ledger"
 )
@@ -24,6 +25,7 @@ CREATE TABLE payee_mapping (id TEXT PRIMARY KEY, targetId TEXT);
 CREATE TABLE transactions (id TEXT PRIMARY KEY, isParent INTEGER DEFAULT 0, isChild INTEGER DEFAULT 0, acct TEXT, category TEXT,
   amount INTEGER, description TEXT, notes TEXT, date INTEGER, starting_balance_flag INTEGER DEFAULT 0, transferred_id TEXT,
   sort_order REAL, tombstone INTEGER DEFAULT 0, cleared INTEGER DEFAULT 1, parent_id TEXT, reconciled INTEGER DEFAULT 0);
+CREATE TABLE reflect_budgets (id TEXT PRIMARY KEY, month INTEGER, category TEXT, amount INTEGER DEFAULT 0, carryover INTEGER DEFAULT 0, goal INTEGER DEFAULT null, long_goal INTEGER DEFAULT null);
 `
 
 const actualData = `
@@ -51,6 +53,11 @@ INSERT INTO transactions (id, acct, category, amount, description, notes, date, 
   ('t8', 'inv', 'groc', 25000, 'tp-chk', NULL, 20260130, 'missing', 8, 0, 1, 0, 0),
   ('t9', 'old', NULL, 1, 'p1', NULL, 20260130, NULL, 9, 0, 1, 0, 0),
   ('t10', 'chk', 'orph', -300, 'p1', NULL, 20260131, NULL, 10, 0, 1, 0, 0);
+-- Groceries rolls over Jan-Mar; Actual saved no row after March, so rollover stops there.
+INSERT INTO reflect_budgets (id, month, category, amount, carryover) VALUES
+  ('202601-groc', 202601, 'groc', 5000, 1), ('202602-groc', 202602, 'groc', 5000, 1), ('202603-groc', 202603, 'groc', 0, 1),
+  ('202601-rest', 202601, 'rest', 1000, 0), ('202601-sal', 202601, 'sal', 300000, 0),
+  ('202601-orph', 202601, 'orph', 99, 0), ('202601-dead', 202601, 'dead', 77, 0);
 `
 
 func makeExport(t *testing.T, sqlText string) string {
@@ -128,9 +135,43 @@ func TestImport(t *testing.T) {
 		t.Fatalf("reconciled flag lost: %+v", t1)
 	}
 
+	if r.Budgets != 4 || r.Rollovers != 2 || r.BudgetMismatches != 0 || len(r.RolloverStops) != 1 {
+		t.Fatalf("budget report: %+v", r)
+	}
+	b := budget.New(dst)
+	for _, c := range []struct {
+		month                      string
+		budgeted, carried, balance int64
+	}{
+		{"2026-01", 5000, 0, 450},
+		{"2026-02", 5000, 450, 5450},
+		{"2026-04", 0, 5450, 5450}, // March's flag still carries into April
+		{"2026-05", 0, 0, 0},       // April has no row in Actual: rollover off
+	} {
+		got, err := b.Category(ctx, c.month, "groc")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Budgeted != c.budgeted || got.CarriedIn != c.carried || got.Balance != c.balance {
+			t.Errorf("groceries %s: %+v", c.month, got)
+		}
+	}
+
 	// A second import must not run.
 	if _, err := Import(ctx, dst, makeExport(t, actualData)); err == nil {
 		t.Fatal("import into non-empty database should fail")
+	}
+}
+
+func TestBudgetCheckCatchesDifferences(t *testing.T) {
+	// Actual counts categorized spending in a deleted on-budget account; mwga doesn't import it.
+	data := actualData + `INSERT INTO transactions (id, acct, category, amount, date, sort_order) VALUES ('x1', 'old', 'groc', -100, 20260215, 11);`
+	r, err := Import(context.Background(), db.OpenTest(t), makeExport(t, data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.BudgetMismatches == 0 || len(r.BudgetMismatchSamples) == 0 {
+		t.Fatalf("expected budget mismatches: %+v", r)
 	}
 }
 
