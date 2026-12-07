@@ -20,8 +20,8 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
 # which fails over IPv6 on the release runner.
 FROM scratch
 COPY --from=build /out/mwga /mwga
-COPY --from=build --chown=65532:65532 /out/data /data
-USER 65532:65532
+COPY --from=build --chown=1000:1000 /out/data /data
+USER 1000:1000
 ENV MWGA_DB=/data/mwga.db \
     MWGA_ADDR=0.0.0.0:8080
 VOLUME /data
