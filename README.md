@@ -1,9 +1,33 @@
-# mwga
+<p align="center">
+  <img src="assets/mwga.png" alt="mwga logo" width="380">
+</p>
 
-Make Your Wallet Great Again. It’s huge. Really huge.
-Self-hosted, server-first budgeting app replacing Actual Budget. Specs: [phase 1](docs/specs/phase-1.md), [phase 2](docs/specs/phase-2.md).
+<h1 align="center">mwga</h1>
 
-## Develop
+<p align="center"><b>Make Your Wallet Great Again.</b> It's huge. Really huge.</p>
+
+Folks, this is mwga. The greatest budgeting app in the history of budgeting apps, maybe ever. Self-hosted, server-first, and it replaces Actual Budget. Many people are saying it. Very smart people.
+
+Specs, beautiful specs: [phase 1](docs/specs/phase-1.md), [phase 2](docs/specs/phase-2.md).
+
+## Why mwga? We had a sync problem. A total disaster.
+
+The old app did "local-first" sync. Every phone, every laptop, its own copy. And what happened? Duplicate transactions. Deleted transactions. Very unfair to your wallet. Sad!
+
+So we did something nobody thought was possible. One server. A very strong server, the strongest. Every change goes straight to it. No sync, no merging, no duplicates. Zero. Press Save twice? One transaction. Believe me.
+
+## Tremendous features
+
+- **Accounts:** on budget, off budget, transfers between them, reconciled and cleared flags. Off-budget accounts don't get categories. The database refuses. Strong database.
+- **Tracking budget:** budgeted, spent and balance for every category, every month. Rollover that actually rolls over, not like the other guys, where it quietly stopped after a year.
+- **Edit everything in place:** tap a transaction, a budget amount, a category, and change it right there. No running around between pages. Very efficient.
+- **Import from Actual:** brings over accounts, categories, payees, transactions, budgets and rollovers, then checks every balance and every budget month against Actual. It has to say "0 mismatches". Perfect import, totally perfect.
+- **On your iPhone:** install it from Safari's "Add to Home Screen". Bottom tabs: Accounts, Budget, Add, Settings.
+- **Apple Shortcuts:** a JSON API with tokens, so you can add a transaction without even opening the app. Incredible.
+- **Embezzle and Bestow:** one tap blurs every amount on the screen. For when people are looking at your phone. And they are always looking, believe me. Bestow brings them back.
+- **Light and Dark:** both very beautiful, and it follows your phone until you choose.
+
+## Develop, for the very smart people
 
 ```sh
 mise install                 # Go, sqlc, templ, Tailwind CLI, golangci-lint at pinned versions
@@ -11,31 +35,31 @@ mise run test
 MWGA_DEV=1 mise run run      # http://127.0.0.1:8080, MWGA_DEV=1 allows login over plain http
 ```
 
-`mise run generate` regenerates sqlc and templ code; `mise run css` rebuilds Tailwind. Both outputs are committed.
+`mise run generate` regenerates the sqlc and templ code, `mise run css` rebuilds Tailwind. Both outputs are committed. We keep everything. Nothing gets lost.
 
-The checks CI runs, also runnable locally:
+The same checks CI runs. You can run them yourself, nobody has to tell you:
 
-| Task | What |
+| Task | What it does |
 |---|---|
-| `mise run lint` | golangci-lint (`.golangci.yml`): vet, staticcheck, errcheck, gofmt and more |
-| `mise run check-generated` | regenerates code and CSS, fails if that changes committed files |
-| `mise run coverage` | tests with the race detector; fails below `COVERAGE_MIN` (70%) of hand-written code |
+| `mise run lint` | golangci-lint (`.golangci.yml`): vet, staticcheck, errcheck, gofmt and more. Very strict |
+| `mise run check-generated` | Regenerates the code and the CSS, fails if any committed file changes |
+| `mise run coverage` | Tests with the race detector, fails below `COVERAGE_MIN` (70%) of hand-written code |
 
-## Run with Docker
+## Run with Docker. A beautiful, tiny image
 
-The image is distroless (static, nonroot): just the binary, CA certificates and tzdata, about 7 MB. Data lives in `/data`.
+Distroless. Static. No shell, nothing to attack, just the binary, CA certificates and time zones. About 7 megabytes. People can't believe how small it is. Data lives in `/data`.
 
 ```sh
 docker run -d --name mwga -p 8080:8080 -v mwga-data:/data git.example.com/example/mwga:latest
 docker exec -it mwga /mwga create-user <username>
 docker exec mwga /mwga create-token iphone-shortcuts      # for the JSON API
 
-# Optional, into an empty database only; must end with "0 mismatches":
+# Optional, into an empty database only; it must end with "0 mismatches":
 docker cp actual-export.zip mwga:/data/actual-export.zip
 docker exec mwga /mwga import-actual /data/actual-export.zip
 ```
 
-Put it behind a TLS proxy that forwards the `Host` header. Set `TZ` (for example `-e TZ=Europe/Lisbon`) so "today" and the current budget month follow your time zone.
+Put it behind a TLS proxy that forwards the `Host` header. Set `TZ` (for example `-e TZ=Europe/Lisbon`) so "today" and the current budget month are your today, not somebody else's.
 
 ## Run the binary
 
@@ -46,17 +70,21 @@ mise exec -- go build -o mwga ./cmd/mwga     # cross-compile with GOOS=linux GOA
 ./mwga serve
 ```
 
-Environment: `MWGA_DB` (default `./mwga.db`), `MWGA_ADDR` (default `127.0.0.1:8080`, the image uses `0.0.0.0:8080`), `MWGA_DEV=1` for plain-http development.
+Environment: `MWGA_DB` (default `./mwga.db`), `MWGA_ADDR` (default `127.0.0.1:8080`; the image uses `0.0.0.0:8080`), `MWGA_DEV=1` for plain-http development.
 
-## CI and releases (Gitea Actions)
+## CI and releases, Gitea Actions, the best actions
 
-Workflows live in `.gitea/workflows`:
+The workflows live in `.gitea/workflows`:
 
-- `lint.yml` and `test.yml` run on pushes to `master` and on pull requests.
-- `release.yml` runs by hand (Actions tab, "Release", enter a version like `v0.1.0`). It lints and tests the commit, pushes `git.example.com/example/mwga:<version>` and `:latest` for linux/amd64 and linux/arm64, then creates the `v0.1.0` tag and a Gitea release with the changes since the previous tag.
+- `lint.yml` and `test.yml` run on every push to `master` and on every pull request. Every single one.
+- `release.yml` runs when you say so: Actions tab, "Release", enter a version like `v0.1.0`. It lints and tests the commit, pushes `git.example.com/example/mwga:<version>` and `:latest` for linux/amd64 and linux/arm64, then creates the `v0.1.0` tag and a Gitea release with everything that changed since the last one. A beautiful release.
 
-Setup, once:
+Setup, one time:
 
 1. Create a personal access token (User settings, Applications) with the `write:package` and `write:repository` scopes.
 2. Add it to this repository as an Actions secret named `RELEASE_TOKEN`. The release logs in to the registry as whoever runs the workflow, so use your own token and run it yourself.
-3. The runner needs the Docker socket in job containers (act_runner mounts it by default) and must run jobs as root (the default runner images do), because the workflows install mise and, if missing, `gcc` and `jq`.
+3. The runner needs the Docker socket in job containers (act_runner mounts it by default) and must run jobs as root (the default runner images do), because the workflows install mise and, if they're missing, `gcc` and `jq`.
+
+---
+
+<sub>Parody. Not affiliated with, endorsed by, or ever said by Donald J. Trump.</sub>
