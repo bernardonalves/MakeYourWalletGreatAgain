@@ -1,0 +1,24 @@
+name: Lint
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: https://gitea.com/actions/checkout@v4
+
+      - name: Install mise and the tools pinned in mise.toml
+        run: |
+          curl -fsSL https://mise.run | MISE_INSTALL_PATH=/usr/local/bin/mise sh
+          mise trust --yes
+          mise install
+
+      - name: golangci-lint (vet, staticcheck, errcheck, gofmt, ...)
+        run: mise run lint
+
+      - name: Generated code and CSS are committed and current
+        run: mise run check-generated

@@ -1,0 +1,84 @@
+name: Release
+
+# Run by hand from the repository's Actions tab: lints and tests the selected
+# commit, pushes a multi-arch image to this Gitea's container registry, then
+# creates the git tag and the Gitea release.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to release, like v0.1.0
+        required: true
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ gitea.event.inputs.version }}
+      SERVER_URL: ${{ gitea.server_url }}
+      REPOSITORY: ${{ gitea.repository }}
+      SHA: ${{ gitea.sha }}
+      ACTOR: ${{ gitea.actor }}
+      # A personal access token of the user who runs this workflow, with
+      # write:package and write:repository scopes (README, "Releases").
+      RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+    steps:
+      - uses: https://gitea.com/actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check the version, tag and token
+        run: |
+          if ! echo "$VERSION" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "Version must look like v1.2.3, got '$VERSION'"; exit 1
+          fi
+          if git rev-parse -q --verify "refs/tags/$VERSION" >/dev/null; then
+            echo "Tag $VERSION already exists"; exit 1
+          fi
+          if [ -z "$RELEASE_TOKEN" ]; then
+            echo "Add a RELEASE_TOKEN secret to the repository (see README)"; exit 1
+          fi
+
+      - name: Install mise and the tools pinned in mise.toml
+        run: |
+          command -v gcc >/dev/null && command -v jq >/dev/null || (apt-get update -q && apt-get install -yq gcc jq)
+          curl -fsSL https://mise.run | MISE_INSTALL_PATH=/usr/local/bin/mise sh
+          mise trust --yes
+          mise install
+
+      - name: Lint and test
+        run: |
+          mise run lint
+          mise run check-generated
+          mise run coverage
+
+      - name: Build and push the image (linux/amd64, linux/arm64)
+        run: |
+          registry="${SERVER_URL#*://}"
+          image=$(echo "$registry/$REPOSITORY" | tr '[:upper:]' '[:lower:]')
+          echo "$RELEASE_TOKEN" | docker login "$registry" --username "$ACTOR" --password-stdin
+          docker buildx create --name mwga-release --driver docker-container --use
+          docker buildx build \
+            --platform linux/amd64,linux/arm64 \
+            --build-arg VERSION="$VERSION" \
+            --label org.opencontainers.image.version="$VERSION" \
+            --label org.opencontainers.image.revision="$SHA" \
+            --label org.opencontainers.image.source="$SERVER_URL/$REPOSITORY" \
+            --tag "$image:${VERSION#v}" \
+            --tag "$image:latest" \
+            --push .
+          docker buildx rm mwga-release
+
+      - name: Create the tag and the release
+        run: |
+          image=$(echo "${SERVER_URL#*://}/$REPOSITORY" | tr '[:upper:]' '[:lower:]')
+          previous=$(git describe --tags --abbrev=0 2>/dev/null || true)
+          changes=$(git log --no-merges --pretty='- %s' ${previous:+"$previous"..}HEAD)
+          body=$(printf '## Image\n\n```\ndocker pull %s:%s\n```\n\n## Changes\n\n%s\n' "$image" "${VERSION#v}" "$changes")
+          jq -n --arg tag "$VERSION" --arg sha "$SHA" --arg body "$body" \
+            '{tag_name: $tag, target_commitish: $sha, name: $tag, body: $body}' |
+          curl -fsS -X POST "$SERVER_URL/api/v1/repos/$REPOSITORY/releases" \
+            -H "Authorization: token $RELEASE_TOKEN" \
+            -H "Content-Type: application/json" \
+            --data @- >/dev/null
+          echo "Released $VERSION: $SERVER_URL/$REPOSITORY/releases/tag/$VERSION"
