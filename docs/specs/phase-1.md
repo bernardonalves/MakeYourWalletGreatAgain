@@ -186,7 +186,7 @@ Auth: `Authorization: Bearer <token>`. Create a token with `mwga create-token <n
 |---|---|
 | `POST /api/v1/transactions` | Create one transaction |
 | `GET /api/v1/accounts` | Open accounts: `[{id, name, on_budget, balance}]`; all API amounts are JSON numbers with two decimals, e.g. `-12.50` |
-| `GET /api/v1/categories` | `[{id, name, group, hidden}]`, for pick lists in Shortcuts |
+| `GET /api/v1/categories` | `[{id, name, group, hidden}]`, for pick lists in Shortcuts; `?visible=true` leaves out hidden categories and those in hidden groups |
 | `GET /api/v1/payees` | `[{id, name}]` |
 
 `POST /api/v1/transactions` request:

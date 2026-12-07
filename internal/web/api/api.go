@@ -251,16 +251,23 @@ type categoryJSON struct {
 	Hidden bool   `json:"hidden"`
 }
 
+// categories lists every category; ?visible=true leaves out hidden ones (and those
+// in hidden groups), which suits pick lists in Shortcuts.
 func (x *API) categories(w http.ResponseWriter, r *http.Request) {
 	groups, err := x.ledger.CategoryGroups(r.Context())
 	if err != nil {
 		serverError(w, r, err)
 		return
 	}
+	visibleOnly := r.URL.Query().Get("visible") == "true"
 	out := []categoryJSON{}
 	for _, g := range groups {
 		for _, c := range g.Categories {
-			out = append(out, categoryJSON{ID: c.ID, Name: c.Name, Group: g.Name, Hidden: c.Hidden || g.Hidden})
+			hidden := c.Hidden || g.Hidden
+			if visibleOnly && hidden {
+				continue
+			}
+			out = append(out, categoryJSON{ID: c.ID, Name: c.Name, Group: g.Name, Hidden: hidden})
 		}
 	}
 	writeJSON(w, http.StatusOK, out)

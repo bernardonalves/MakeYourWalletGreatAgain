@@ -150,3 +150,35 @@ func TestLists(t *testing.T) {
 		}
 	}
 }
+
+func TestVisibleCategories(t *testing.T) {
+	x := setup(t)
+	ctx := context.Background()
+	food, _ := x.l.CreateCategoryGroup(ctx, "Food", false)
+	x.l.CreateCategory(ctx, food, "Groceries")
+	old, _ := x.l.CreateCategory(ctx, food, "Old")
+	x.l.UpdateCategory(ctx, old, "Old", food, true)
+	gone, _ := x.l.CreateCategoryGroup(ctx, "Gone", false)
+	x.l.CreateCategory(ctx, gone, "Misc")
+	x.l.UpdateCategoryGroup(ctx, gone, "Gone", true)
+
+	names := func(path string) []string {
+		req := httptest.NewRequest("GET", path, nil)
+		req.Header.Set("Authorization", "Bearer "+x.token)
+		rec := httptest.NewRecorder()
+		x.h.ServeHTTP(rec, req)
+		var out []struct{ Name string }
+		json.Unmarshal(rec.Body.Bytes(), &out)
+		var n []string
+		for _, c := range out {
+			n = append(n, c.Name)
+		}
+		return n
+	}
+	if got := names("/categories"); len(got) != 3 {
+		t.Fatalf("all categories: %v", got)
+	}
+	if got := names("/categories?visible=true"); len(got) != 1 || got[0] != "Groceries" {
+		t.Fatalf("visible categories: %v", got)
+	}
+}
