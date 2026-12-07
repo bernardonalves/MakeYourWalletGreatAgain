@@ -1,0 +1,48 @@
+# AGENTS.md
+
+mwga is a self-hosted, **server-first** budgeting app that replaces Actual Budget for one household. Every write is a server request with one source of truth. Judge every change by that: a design that adds client-side storage, sync or an offline write queue brings back the bug mwga exists to remove.
+
+## Read before you work
+
+- [docs/architecture.md](docs/architecture.md): **before changing code.** Packages, data-model invariants, domain rules, the htmx edit-in-place flow, the glossary.
+- [docs/decisions.md](docs/decisions.md): **before reversing a choice or adding a dependency.** Record every new choice there as a numbered entry.
+- [docs/operations.md](docs/operations.md): **when CI fails, or for releasing, deploying or backups.**
+- [docs/research/actual-budget-features.md](docs/research/actual-budget-features.md): **before porting a feature from Actual.** How Actual does it, with links to its source.
+- [docs/specs/](docs/specs/): the original phase specs. Where they and `architecture.md` disagree, `architecture.md` and the code win.
+
+Status: phases 1 (ledger, API, importer) and 2 (tracking budget) are built. Next is phase 3: rules and a reconciliation workflow. Today `reconciled` is only a flag, imported from Actual or shown in the editor.
+
+## Workflow
+
+1. Run tools through mise at the versions pinned in `mise.toml`: `mise run <task>` (`mise tasks` lists them) or `mise exec -- <tool>`.
+2. After editing `internal/db/queries/`, `internal/db/migrations/`, a `.templ` file or `internal/web/app.css`, run `mise run generate ::: css` (the `:::` runs both tasks), and commit the generated files with the change.
+3. Done means these three pass, the same checks CI runs:
+   - `mise run lint`
+   - `mise run check-generated`
+   - `mise run coverage` (70% minimum)
+
+   Also run `mise run test-race` when you touch goroutines or shared state; CI can't run it.
+4. Work on a branch and commit at each working step. Commit subjects are imperative sentences ("Add X", "Shortcut: leave card payments uncleared"). `master` is the main branch. Push only when the owner asks.
+
+## Code rules
+
+- **Writes** go through a `ledger` or `budget` method, one database transaction each. Handlers parse the request, call the method and render.
+- **Schema changes** are a new goose migration in `internal/db/migrations`. Treat applied migrations as frozen. Back each invariant in the database too (`CHECK`, triggers, `UNIQUE`), the way migration `00003` enforces "off-budget transactions have no category".
+- **Money** is `int64` cents. Parse user input with `ledger.ParseAmount`. Render with `views` helpers inside `class="money"`, so privacy mode blurs it.
+- **IDs** come from `ledger.NewID` (UUIDv7). Creates accept a client-supplied id and treat an existing id as success. That is how retries stay duplicate-free.
+- **htmx is version 4** (vendored 4.0.2): attribute inheritance is explicit, and 4xx responses swap. Validation errors return 422 with the re-rendered form. Check htmx 4 docs, since htmx 2 examples behave differently.
+- **CSP is `default-src 'self'`**: behaviour goes in `internal/web/static/app.js`, styling in Tailwind classes inside `internal/web/views`, the only folder Tailwind scans.
+- **Budget math** is a port of Actual's tracking budget. After changing it, an `import-actual` of a real export must still print `0 mismatches`.
+- **Tests** live next to their package. `db.OpenTest(t)` gives a fresh migrated database.
+
+## CI
+
+Gitea Actions, not GitHub: workflows live in `.gitea/workflows` and use `gitea.*` contexts. The only action is the short form `actions/checkout@v6`; every other step is shell plus mise tasks. The runner is an arm64 Raspberry Pi with network and kernel limits, listed in `docs/operations.md`.
+
+## Voice and look
+
+- **Name:** "mwga", in full **"Make ur Wallet Great Again"**, always spelled "ur".
+- **Parody voice:** the README, the login taglines and a few labels ("Embezzle", "Bestow") are written in a Trump-parody voice. Keep the README's parody disclaimer.
+- **Plain text:** code, comments, `docs/` and commit messages are plain technical English.
+- **Colours:** primary UI uses the `navy` palette (base `#1F2638`). Red and green mark money out and money in.
+- **Characters:** plain ASCII punctuation in code and docs: hyphens and straight quotes.

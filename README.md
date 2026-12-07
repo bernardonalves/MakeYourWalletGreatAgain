@@ -46,6 +46,8 @@ The same checks CI runs. You can run them yourself, nobody has to tell you:
 | `mise run coverage` | Tests, fails below `COVERAGE_MIN` (70%) of hand-written code |
 | `mise run test-race` | Tests with the race detector. Not in CI: the Raspberry Pi runner's kernel can't run it. Sad! |
 
+Before you touch the code, read [AGENTS.md](AGENTS.md). It has the rules, and it points to the architecture, the decisions and the operations runbook in `docs/`. Tremendous documentation. People say it's the best documentation they've ever seen.
+
 ## Run with Docker. A beautiful, tiny image
 
 Built from scratch. Literally `FROM scratch`. No operating system, no shell, nothing to attack. Just the binary, with the time zones baked right in. About 6 megabytes. People can't believe how small it is. Data lives in `/data`.

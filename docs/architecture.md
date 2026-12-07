@@ -1,0 +1,128 @@
+# Architecture
+
+mwga is one Go binary: an HTTP server rendering HTML with templ and htmx, a small JSON API, and a SQLite database. Every write goes to the server; there is no client-side state and no sync. Why each piece was chosen lives in [decisions.md](decisions.md); this file is how the pieces fit.
+
+```
+iPhone PWA / browser --- HTML forms + htmx ---+
+Apple Shortcut --------- JSON + bearer token --+
+                                               |
+                                               v
+cmd/mwga --> internal/web (chi router, handlers, templ views, static files)
+                 |       +-- internal/web/api (JSON API)
+                 v
+internal/ledger   internal/budget   internal/auth   internal/importer/actual
+                 |
+                 v
+internal/db/gen (sqlc) --> SQLite (modernc, WAL)
+```
+
+## Packages
+
+| Package | Owns |
+|---|---|
+| `cmd/mwga` | Subcommands (`serve`, `create-user`, `create-token`, `revoke-token`, `import-actual`, `version`) and the HTTP server lifecycle. `main.version` is set at build time. |
+| `internal/db` | Opening SQLite (WAL, `foreign_keys`, `busy_timeout`, `BEGIN IMMEDIATE`) and running the embedded goose migrations on every start. `migrations/` is the schema; `queries/` is sqlc input; `gen/` is sqlc output. |
+| `internal/ledger` | Accounts, transactions, transfers, categories, payees, amount parsing and formatting. All transaction rules live here. |
+| `internal/budget` | The tracking budget: per month and category, budgeted, spent, carried in and balance; budget actions (copy, averages, zero, fill) and rollover settings. |
+| `internal/auth` | Users (bcrypt), sessions (server-side, sha256 of the cookie token), API tokens (sha256, `mwga_` prefix). |
+| `internal/importer/actual` | One-time import of an Actual Budget export into an empty database, with balance and budget checks against Actual's own rules. |
+| `internal/web` | Routes, session middleware, CSRF, page and fragment rendering, preference cookies. |
+| `internal/web/api` | The JSON API under `/api/v1`, bearer tokens only. |
+| `internal/web/views` | templ components and their helpers. Tailwind scans only this folder. |
+| `internal/web/static` | Embedded assets: built `app.css`, `app.js`, vendored `htmx.min.js`, service worker, manifest, icons, logos. |
+
+Handlers never write SQL: every write is a `ledger` or `budget` method, and each method runs in one database transaction.
+
+## Data model
+
+The migrations in `internal/db/migrations` are the schema. The invariants worth knowing before touching it:
+
+- **Money** is `INTEGER` minor units (cents) everywhere, `int64` in Go.
+- **Dates** are `TEXT` `YYYY-MM-DD`; months are `YYYY-MM`.
+- **IDs** are `TEXT` UUIDs. Imported rows keep Actual's ids; new rows use UUIDv7 (`ledger.NewID`).
+- **Transfers** are two transaction rows whose `transfer_id` points at each other. `transfer_id` is `UNIQUE` and its foreign key is `DEFERRABLE INITIALLY DEFERRED`, so both legs are inserted, updated or deleted in one transaction. A transfer row has no payee (`CHECK`).
+- **Off-budget transactions never have a category.** The ledger clears it, and triggers (migration `00003`) make the database refuse it.
+- **Balances are computed on read** (`SUM(amount)`); nothing derived is stored.
+- **Budgets**: one row per (month, category); a missing row means 0, so zero amounts are deleted rather than stored.
+- **Rollovers** are change points: "from month M on, rollover is on/off". The state in month M is the latest row at or before M.
+- **Secrets** (session cookies, API tokens) are stored as sha256 hashes only.
+
+## Domain rules
+
+- **Transfers** (ported from Actual's `transfer.ts`): editing one leg copies date, amount (negated) and notes to the other; `cleared` stays per leg. A transfer between two accounts of the same kind (both on-budget or both off-budget) has no category; between on- and off-budget, the category stays on the on-budget leg.
+- **Tracking budget** (ported from Actual's `tracking.ts`): expense balance = budgeted + spent + previous balance if rollover was on last month; income balance = budgeted - received + the same carry. Spent counts on-budget accounts only. Hidden categories and hidden groups are left out of every total.
+- **Amounts** from users go through `ledger.ParseAmount`: the last `.` or `,` followed by 1-2 digits is the decimal separator, other separators and any kind of space are dropped, and the Unicode minus counts.
+- **Ordering** of a register: date descending, starting balances last within a day, then `sort_order` descending (insert time in milliseconds).
+
+## Web layer
+
+**Rendering.** `Server.render` writes either a full page (a component wrapped in `views.Layout`) or an htmx fragment. Full pages get extra request context from `pageContext`: the preference cookies (theme, privacy) and, when logged in, the sidebar data. Fragments skip that work. `Server.fail` and `Server.serverError` render a full message page, or just an error banner for htmx requests.
+
+**Editing in place (htmx 4).**
+- A row swaps itself for its editor (`hx-get .../edit`, `hx-swap="outerHTML"`).
+- The editor carries a `from` value naming the section to re-render after Save, Cancel or Delete: `register:<account>:<page>` or `budget:<month>:<category>`. `renderFrom` re-renders that section and points the swap at it with `HX-Retarget`/`HX-Reswap`.
+- Budget amount inputs save on `change` and answer with **out-of-band** updates only (row stats, group total, summary), so the input the user is typing in is never replaced.
+- Anything that can change a balance also sends `#sidebar-accounts` out of band.
+- htmx 4 differs from 2 in ways this code relies on: inheritance is explicit, and 4xx responses swap (validation errors return 422 with the form).
+
+**Layout.** On wide screens a sidebar: Budget, Settings, open accounts grouped on/off budget with totals, display toggles, the user. On phones a bottom tab bar: Accounts, Budget, Add (`/transactions/new`), Settings. Changing the account in a transaction form re-renders its fields (`GET /transactions/fields`) so the Category field follows the account.
+
+**Security.**
+- The CSP is `default-src 'self'`: all JavaScript lives in `static/app.js`, with no inline scripts or styles.
+- Go's `http.CrossOriginProtection` guards every non-API route.
+- Session cookies are `HttpOnly`, `SameSite=Lax`, and `Secure` unless `MWGA_DEV=1`.
+- The API accepts only bearer tokens, never the session cookie.
+
+**Preferences.** Theme (`light`/`dark`/system) and privacy (blur amounts) are per-browser cookies set by `POST /preferences`. The server renders them as classes on `<html>`. `app.css` defines a `dark` variant that follows the system unless `<html>` says otherwise, and a `privacy` variant. Every displayed amount is wrapped in `class="money"` so privacy mode can blur it.
+
+**Static files** are embedded and served at `/static/<name>?v=<hash>` with immutable caching. The service worker and manifest are at the root. The service worker caches only `offline.html`: the app is online-only and never queues writes.
+
+**Styling.** Tailwind 4 with a `navy` palette built around `#1F2638` (`internal/web/app.css`). Primary buttons, links, progress bars and checkboxes are navy; red and green mean money out and in.
+
+## JSON API
+
+`/api/v1`: `POST /transactions`, `GET /accounts`, `GET /categories` (`?visible=true` drops hidden ones), `GET /payees`.
+- **Account and category:** either can be an id or a case-insensitive name. An ambiguous category name is a 422 listing the matching ids.
+- **Amounts:** decimal (`-12.50`), as a JSON number or a string.
+- **Retries:** an optional `id` (UUID) makes them safe; 201 on create, 200 when the id already exists.
+- **Defaults:** `cleared` defaults to true and `date` to the server's today.
+
+## Importer
+
+`import-actual` copies alive rows from Actual's `db.sqlite`.
+- **Payees and categories** are resolved through Actual's `payee_mapping` and `category_mapping`, the same way Actual's own views do.
+- **Data shape:** it refuses to import split transactions or duplicate names. Transfers are re-linked into pairs, and off-budget categories are cleared.
+- **Budgets:** it imports budget amounts and converts Actual's per-month rollover flags into change points. It reports rollovers that stop only because Actual never saved later months.
+- **Checks:** it ends with a per-account balance comparison and a budget comparison for every category and month, recomputed from Actual's tables with Actual's rules. Both must print `0 mismatches`.
+
+## Build and deployment
+
+- **Assets are generated, then committed:** sqlc and templ output and the built CSS (`mise run generate ::: css`). The Docker build therefore needs only Go.
+- **The image** is `FROM scratch`: the static binary (`CGO_ENABLED=0`, time zones embedded with `-tags timetzdata`), `USER 65532`, data in `/data`, `MWGA_ADDR=0.0.0.0:8080`.
+- **Configuration** is environment only: `MWGA_DB`, `MWGA_ADDR`, `MWGA_DEV`, `TZ`.
+- **Deploying, CI and releases:** see [operations.md](operations.md).
+
+## iPhone shortcut (Cherri)
+
+The "Log to mwga" shortcut is source code in `docs/shortcuts/log-to-mwga.cherri`. `mise run shortcut` compiles it on macOS and signs it with Apple's tooling. The signed file is gitignored; the user guide is [iphone-shortcut.md](iphone-shortcut.md).
+
+Cherri 2.4.0 behaviours this file works around:
+- **Import questions** (`#question`) can only fill an action's field. Each answer goes into a `text()` action first, then into string interpolation.
+- **HTTP headers** must be an inline dictionary literal in each `downloadURL`/`jsonRequest` call.
+- **Dictionary literals are JSON:** variables go in as interpolated strings (`"-{amount}"`), which is why the API also parses amounts from text.
+- **`@list += dict['key']` drops the key.** Extract the value with `getValue(dict, "key")` first.
+- **`ShortcutInput['Amount']`** compiles to a property read, which is what the Wallet "Transaction" trigger provides.
+
+To check a change, compile with `--skip-sign`, convert the output with `plutil -convert json`, and read the actions.
+
+## Glossary
+
+- **On budget / off budget**: whether an account's transactions count toward the budget. Off-budget accounts (investments, loans) are tracked but never categorized.
+- **Cleared**: the bank has the transaction. **Reconciled**: cleared and matched against a statement.
+- **Transfer**: money between two of your accounts; two linked rows.
+- **Starting balance**: the first transaction of an account, flagged `is_starting_balance`.
+- **Rollover**: a category's balance carries into the next month. **Carried in**: the amount that arrived from last month.
+- **Uncategorized**: an on-budget transaction with no category that isn't a transfer between on-budget accounts or a starting balance. It doesn't count in the budget.
+- **Visible**: not hidden, and not in a hidden group.
+- **From**: the section an inline editor re-renders (`register:...` or `budget:...`).
+- **OOB**: an htmx out-of-band swap, used to update parts of the page other than the target.

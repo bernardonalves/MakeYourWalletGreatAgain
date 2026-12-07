@@ -1,0 +1,114 @@
+# Decisions
+
+Each entry records a choice, why it was made, and what it costs. Add one when you make a choice someone could reasonably reverse later, and update or replace an entry instead of contradicting it in code. Newest last.
+
+## 1. Server-first, online-only (2026-12-05)
+
+- **Decision:** every write goes straight to the server. No local database, no sync, no offline edit queue.
+- **Why:** mwga replaces Actual Budget, whose local-first CRDT sync duplicated and deleted transactions across devices. The causes, traced in its code, are in [research/actual-budget-features.md](research/actual-budget-features.md): client-side writers with no server-side uniqueness.
+- **Cost:** no connection, no edits. The service worker shows an offline page and never queues anything.
+
+## 2. Go with the standard library, chi, sqlc, goose and templ (2026-12-06)
+
+- **Decision:** Go 1.27; `net/http` plus chi for routing; sqlc for typed queries; goose migrations embedded and run on start; templ for HTML.
+- **Why:**
+  - a single small binary that runs on a Raspberry Pi;
+  - the mainstream Go stack rather than a framework;
+  - Buffalo was rejected as barely maintained, and PocketBase for breaking changes before 1.0.
+- **Cost:** login, forms and admin-like screens are written by hand.
+
+## 3. SQLite through modernc (2026-12-06)
+
+- **Decision:** one SQLite file in WAL mode, opened with a pure-Go driver.
+- **Why:** one household's data; no C compiler, so cross-compiling and `FROM scratch` images just work.
+- **Cost:** one writer at a time (`BEGIN IMMEDIATE`, `busy_timeout`), which is fine at this scale.
+
+## 4. Money as integer cents, UUID primary keys (2026-12-06)
+
+- **Decision:** `INTEGER` minor units; `TEXT` UUIDs, keeping Actual's ids on import and using UUIDv7 for new rows.
+- **Why:** no float rounding; import is a straight copy; UUIDv7 sorts by creation.
+- **Cost:** one currency's worth of decimals (two). Multi-currency is out of scope.
+
+## 5. Retry-safe creates through client-supplied ids (2026-12-06)
+
+- **Decision:** the new-transaction form and the API carry the transaction id; creating an id that exists is a no-op.
+- **Why:** pressing Save twice or retrying a request can never duplicate, without extra machinery.
+
+## 6. Scope: tracking budget, manual entry (2026-12-06)
+
+- **Decision:** only the tracking budget (budgeted vs spent). No envelope budgeting, schedules, tags, goal templates, bank sync, split transactions or file import.
+- **Why:** that's how the owner uses Actual. Specs: [phase 1](specs/phase-1.md), [phase 2](specs/phase-2.md).
+- **Cost:** the Actual importer refuses split transactions.
+
+## 7. Import Actual with a parity check (2026-12-06)
+
+- **Decision:** `import-actual` reads Actual's export with Actual's own view logic. It must end with `0 mismatches` for every balance and every budget month, recomputed from Actual's tables.
+- **Why:** the user's data proves the import correct before anyone relies on it.
+
+## 8. Rollover as change points (2026-12-06)
+
+- **Decision:** store "from month M, rollover on/off", not a flag per month.
+- **Why:** Actual writes a flag per existing month, so rollover silently stops about a year later. On import, mwga keeps Actual's behaviour exactly, so the numbers match, and reports where it stops.
+
+## 9. Edit in place with htmx 4 (2026-12-06)
+
+- **Decision:** rows open as editors inside the page. Saving re-renders the section named by `from`, or sends out-of-band updates so the focused input survives.
+- **Why:** the owner wanted Actual-like editing without sub-pages.
+- **Cost:** a spreadsheet-style desktop grid was considered and not built.
+
+## 10. Sidebar on desktop, tab bar on phones (2026-12-06)
+
+- **Decision:** desktop sidebar with Budget, Settings, accounts grouped on/off budget, display toggles and the user. On phones, bottom tabs: Accounts, Budget, Add, Settings.
+- **Why:** a sidebar doesn't fit 390 px; Add is the main phone action.
+
+## 11. Look: navy palette, Trump-parody voice (2026-12-06)
+
+- **Decision:**
+  - a `navy` scale around `#1F2638`;
+  - the logo from `assets/mwga.png`;
+  - the name "Make ur Wallet Great Again";
+  - login taglines, the README and some labels ("Embezzle", "Bestow") in a Trump-parody voice, with a parody disclaimer in the README.
+- **Why:** the owner's branding.
+- **Cost:** keep the quotes unattributed so they read as parody, not as things he said.
+
+## 12. Off-budget transactions never have categories (2026-12-06)
+
+- **Decision:** the ledger clears them, triggers make the database refuse them, and the form hides the field.
+- **Why:** off-budget accounts are tracked, not budgeted, as in Actual.
+
+## 13. Preferences in cookies, rendered by the server (2026-12-06)
+
+- **Decision:** theme and privacy mode are per-browser cookies, applied as classes on `<html>` when the page renders.
+- **Why:** no flash of the wrong theme, no inline script (the CSP forbids it), and phone and laptop can differ.
+
+## 14. Gitea Actions, Gitea-native (2026-12-07)
+
+- **Decision:**
+  - workflows in `.gitea/workflows`, using `gitea.*` contexts;
+  - the only action is the short-form `actions/checkout@v6` (the runner can't reach gitea.com);
+  - every other step is shell plus mise tasks, so CI runs exactly what developers run.
+- **Why:** the code lives on Gitea, not GitHub.
+
+## 15. CI coverage minimum, no race detector in CI (2026-12-07)
+
+- **Decision:** `mise run coverage` fails below 70% of hand-written code (generated files excluded, measured with `-coverpkg=./...`). The race detector is a local task (`test-race`).
+- **Why:** the runner is an arm64 Raspberry Pi whose kernel has a 39-bit address space; the race detector needs 48.
+
+## 16. Image `FROM scratch` (2026-12-07)
+
+- **Decision:** the final stage is `scratch`, with time zones embedded via `-tags timetzdata` and a numeric non-root user.
+- **Why:** the runner's BuildKit fails pulling `gcr.io` (distroless) over IPv6 without falling back; `scratch` needs no pull and is smaller. mwga never calls out over TLS, so no CA certificates are needed.
+- **Cost:** if mwga ever makes outbound HTTPS calls, CA certificates have to be added.
+
+## 17. Release image in the Example organization, pushed by release-bot (2026-12-07)
+
+- **Decision:**
+  - the release pushes `git.example.com/example/mwga`, logging in as `release-bot` with `RELEASE_TOKEN`;
+  - the workflow's own token creates the tag and release;
+  - the release doesn't re-run lint and tests (they run on every push).
+- **Why:** Gitea lets only the owner write a *user's* packages (`determineAccessMode` in Gitea's `services/context/package.go`). An organization grants package write per team; the bot's team needs Packages: Write.
+
+## 18. The iPhone shortcut as Cherri code (2026-12-07)
+
+- **Decision:** "Log to mwga" lives in `docs/shortcuts/log-to-mwga.cherri`, built and signed by `mise run shortcut` on macOS. The signed file isn't committed. The server and token come from import questions.
+- **Why:** reviewable, versioned, and no secrets in the repository. Payments come in uncleared until checked against a statement.
