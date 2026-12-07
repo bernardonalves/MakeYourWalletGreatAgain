@@ -4,7 +4,7 @@
 
 <h1 align="center">mwga</h1>
 
-<p align="center"><b>Make Your Wallet Great Again.</b> It's huge. Really huge.</p>
+<p align="center"><b>Make ur Wallet Great Again.</b> It's huge. Really huge.</p>
 
 Folks, this is mwga. The greatest budgeting app in the history of budgeting apps, maybe ever. Self-hosted, server-first, and it replaces Actual Budget. Many people are saying it. Very smart people.
 
@@ -43,7 +43,8 @@ The same checks CI runs. You can run them yourself, nobody has to tell you:
 |---|---|
 | `mise run lint` | golangci-lint (`.golangci.yml`): vet, staticcheck, errcheck, gofmt and more. Very strict |
 | `mise run check-generated` | Regenerates the code and the CSS, fails if any committed file changes |
-| `mise run coverage` | Tests with the race detector, fails below `COVERAGE_MIN` (70%) of hand-written code |
+| `mise run coverage` | Tests, fails below `COVERAGE_MIN` (70%) of hand-written code |
+| `mise run test-race` | Tests with the race detector. Not in CI: the Raspberry Pi runner's kernel can't run it. Sad! |
 
 ## Run with Docker. A beautiful, tiny image
 
@@ -83,7 +84,7 @@ Setup, one time:
 
 1. Create a personal access token (User settings, Applications) with the `write:package` and `write:repository` scopes.
 2. Add it to this repository as an Actions secret named `RELEASE_TOKEN`. The release logs in to the registry as whoever runs the workflow, so use your own token and run it yourself.
-3. The runner needs the Docker socket in job containers (act_runner mounts it by default) and must run jobs as root (the default runner images do), because the workflows install mise and, if they're missing, `gcc` and `jq`.
+3. The runner needs the Docker socket in job containers (act_runner mounts it by default) and must run jobs as root (the default runner images do), because the workflows install mise and, if it's missing, `jq`.
 
 ---
 

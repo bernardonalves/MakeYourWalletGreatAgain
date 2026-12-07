@@ -380,7 +380,7 @@ func TestLoginPageBranding(t *testing.T) {
 	ts.cookie = nil
 	rec := ts.do(t, httptest.NewRequest(http.MethodGet, "/login", nil))
 	body := rec.Body.String()
-	if rec.Code != http.StatusOK || !strings.Contains(body, "/static/logo.png?v=") || !strings.Contains(body, "Make Your Wallet Great Again") || !strings.Contains(body, "<blockquote") {
+	if rec.Code != http.StatusOK || !strings.Contains(body, "/static/logo.png?v=") || !strings.Contains(body, "Make ur Wallet Great Again") || !strings.Contains(body, "<blockquote") {
 		t.Fatalf("login page: %d %s", rec.Code, body)
 	}
 }

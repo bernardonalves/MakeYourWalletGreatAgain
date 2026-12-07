@@ -414,7 +414,7 @@ func Login(errMsg, tagline string) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 26, "\" alt=\"mwga logo\" width=\"240\" height=\"160\" class=\"mx-auto w-60\"><h1 class=\"mt-3 text-center text-3xl font-bold tracking-tight\">mwga</h1><p class=\"text-center text-sm font-medium text-navy-500 dark:text-navy-400\">Make Your Wallet Great Again</p><blockquote class=\"mx-auto mt-5 mb-8 max-w-xs text-center text-navy-600 italic dark:text-navy-300\">\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 26, "\" alt=\"mwga logo\" width=\"240\" height=\"160\" class=\"mx-auto w-60\"><h1 class=\"mt-3 text-center text-3xl font-bold tracking-tight\">mwga</h1><p class=\"text-center text-sm font-medium text-navy-500 dark:text-navy-400\">Make ur Wallet Great Again</p><blockquote class=\"mx-auto mt-5 mb-8 max-w-xs text-center text-navy-600 italic dark:text-navy-300\">\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
