@@ -45,7 +45,7 @@ depends = ["generate", "css"]
 run = """
 changed=$(git status --porcelain -- internal/db/gen 'internal/web/views/*_templ.go' internal/web/static/app.css)
 if [ -n "$changed" ]; then
-  echo "Generated files are out of date; run 'mise run generate css' and commit:"
+  echo "Generated files are out of date; run 'mise run generate ::: css' and commit:"
   echo "$changed"
   exit 1
 fi
