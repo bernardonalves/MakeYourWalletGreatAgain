@@ -18,24 +18,48 @@ How it works:
   docker exec mwga /mwga create-token iphone-shortcuts
   ```
 
-  It looks like `mwga_...`. Keep it handy for step 2 below.
+  It looks like `mwga_...`. Keep it handy: the shortcut asks for it.
 - **Unique category names.** The shortcut sends the category by name. If two groups both have a category with the same name, rename one of them, or mwga answers "matches more than one category".
 
-## Part 1: create the shortcut
+## Part 1: get the shortcut
+
+The shortcut is written as code in [`shortcuts/log-to-mwga.cherri`](shortcuts/log-to-mwga.cherri) and compiled with [Cherri](https://github.com/electrikmilk/cherri). Importing the compiled file is the fast way. Building it by tapping through the Shortcuts app also works, and is below.
+
+### The fast way: import it
+
+1. On a Mac with this repository, build the signed shortcut (Cherri is pinned in `mise.toml`, and signing needs macOS):
+
+   ```sh
+   mise install
+   mise run shortcut
+   ```
+
+   This writes `docs/shortcuts/Log to mwga.shortcut`.
+2. AirDrop that file to the iPhone (or put it in iCloud Drive and open it from Files). Tap **Add Shortcut**.
+3. Shortcuts asks two questions. Answer them:
+   - **Your mwga address**: like `https://mwga.example.com`, without a trailing slash.
+   - **Your mwga API token**: the `mwga_...` token from above.
+
+   They are stored only in your copy of the shortcut, never in the repository.
+4. Go to Part 2.
+
+To update it later, delete **Log to mwga** from Shortcuts first, then import the new build; otherwise you get "Log to mwga 2". Your automation from Part 2 then needs to point at the new one.
+
+### The manual way: build it in the app
 
 Open the **Shortcuts** app, go to the **Shortcuts** tab, tap **+**, and name the shortcut **Log to mwga**. Add the actions below in order. Use the search field at the bottom ("Search for apps and actions") to find each one.
 
-### 1. Server address
+#### 1. Server address
 
 1. Add **Text**. Type your mwga address without a trailing slash, for example `https://mwga.example.com`.
 2. Add **Set Variable**. Name the variable `Server`. Its input is the Text above.
 
-### 2. API token
+#### 2. API token
 
 1. Add **Text**. Paste the `mwga_...` token.
 2. Add **Set Variable**. Name it `Token`.
 
-### 3. Pick the account
+#### 3. Pick the account
 
 1. Add **Get Contents of URL**. Set the URL to `Server` (insert the variable) followed by `/api/v1/accounts`. Tap **Show More**:
    - Method: **GET**
@@ -47,7 +71,7 @@ Open the **Shortcuts** app, go to the **Shortcuts** tab, tap **+**, and name the
 
 This lists only open accounts, so closed ones never show up.
 
-### 4. Pick the category
+#### 4. Pick the category
 
 1. Add **Get Contents of URL**. URL: `Server` followed by `/api/v1/categories?visible=true`. Method **GET**, and the same `Authorization` header as in step 3.
 2. Add **Repeat with Each** over **Contents of URL**.
@@ -57,13 +81,13 @@ This lists only open accounts, so closed ones never show up.
 
 `?visible=true` leaves out hidden categories, the same ones the budget hides.
 
-### 5. Confirm the amount
+#### 5. Confirm the amount
 
 1. Add **Ask for Input**. Input type: **Number**. Prompt: `Amount`.
 2. Tap **Default Answer**, choose **Shortcut Input**, then tap the inserted **Shortcut Input** and pick **Amount**. When the automation runs, this fills in what you paid; you only change it if you want.
 3. Add **Calculate**: **Provided Input**, operation **multiply**, number **-1**. Card payments are money going out, and mwga stores money out as negative amounts.
 
-### 6. Send it to mwga
+#### 6. Send it to mwga
 
 1. Add **Get Contents of URL**. URL: `Server` followed by `/api/v1/transactions`. Tap **Show More**:
    - Method: **POST**
@@ -79,7 +103,7 @@ This lists only open accounts, so closed ones never show up.
 
    The date is today on the server, and the transaction is marked cleared.
 
-### 7. Show what happened
+#### 7. Show what happened
 
 1. Add **Get Dictionary Value**: "Get **Value** for **error** in **Contents of URL**".
 2. Add **If**: "**Dictionary Value** **has any value**".
@@ -88,7 +112,7 @@ This lists only open accounts, so closed ones never show up.
 
 Tap the **x** in a field to remove anything you inserted by mistake. Then tap **Done**.
 
-### Try it by hand
+### Try it
 
 Tap the shortcut once. Pick an account and a category, type an amount, tap **Done**. You should get "Saved ..." and see the transaction (negative, with today's date) in that account in mwga. Run by hand, there is no store name, so the payee is empty; that's fine.
 

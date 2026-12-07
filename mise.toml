@@ -5,6 +5,8 @@ sqlc = "1.31.1"
 "aqua:a-h/templ" = "0.3.1118"
 "aqua:tailwindlabs/tailwindcss" = "4.3.5"
 golangci-lint = "2.15.0"
+# Compiles docs/shortcuts/*.cherri to iPhone Shortcuts; signing needs macOS, so not in CI.
+"github:electrikmilk/cherri" = { version = "2.4.0", os = ["macos"] }
 
 [tasks.generate]
 description = "Generate sqlc and templ code"
@@ -28,6 +30,10 @@ run = "go test -race ./..."
 description = "Generate, build CSS and start the server"
 depends = ["generate", "css"]
 run = "go run ./cmd/mwga serve"
+
+[tasks.shortcut]
+description = "Compile and sign the iPhone shortcut (macOS): docs/shortcuts/Log to mwga.shortcut"
+run = "cherri docs/shortcuts/log-to-mwga.cherri"
 
 [tasks.lint]
 description = "golangci-lint: vet, staticcheck, errcheck, gofmt and more (.golangci.yml)"

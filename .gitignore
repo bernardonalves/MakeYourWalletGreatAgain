@@ -4,3 +4,5 @@
 .DS_Store
 coverage.out
 coverage.filtered.out
+# Built by "mise run shortcut"; signing ties the file to the Mac that built it.
+docs/shortcuts/*.shortcut
