@@ -78,13 +78,14 @@ Environment: `MWGA_DB` (default `./mwga.db`), `MWGA_ADDR` (default `127.0.0.1:80
 The workflows live in `.gitea/workflows`:
 
 - `lint.yml` and `test.yml` run on every push to `master` and on every pull request. Every single one.
-- `release.yml` runs when you say so: Actions tab, "Release", enter a version like `v0.1.0`. It lints and tests the commit, pushes `git.example.com/example/mwga:<version>` and `:latest` for linux/amd64 and linux/arm64, then creates the `v0.1.0` tag and a Gitea release with everything that changed since the last one. A beautiful release.
+- `release.yml` runs when you say so: Actions tab, "Release", enter a version like `v0.1.0`. It pushes `git.example.com/example/mwga:<version>` and `:latest` for linux/amd64 and linux/arm64, then creates the `v0.1.0` tag and a Gitea release with everything that changed since the last one. Lint and Test already ran on the push, so it doesn't waste time doing them twice. A beautiful release.
 
 Setup, one time:
 
-1. Create a personal access token (User settings, Applications) with the `write:package` and `write:repository` scopes.
-2. Add it to this repository as an Actions secret named `RELEASE_TOKEN`. The release logs in to the registry as whoever runs the workflow, so use your own token and run it yourself.
-3. The runner needs the Docker socket in job containers (act_runner mounts it by default) and must run jobs as root (the default runner images do), because the workflows install mise and, if it's missing, `jq`.
+1. The image lives under the `Example` organization, pushed by `release-bot`. Gitea only lets the owner write packages in a user account, so it can't go under a user account. In the organization, the bot's team (`Deployers`) needs **Packages: Write**.
+2. Create a token for `release-bot` (its User settings, Applications) with the `write:package` scope, and add it to this repository as an Actions secret named `RELEASE_TOKEN`.
+3. The tag and the release are created with the workflow's own `GITEA_TOKEN`, so the bot needs no access to this repository.
+4. The runner needs the Docker socket in job containers (act_runner mounts it by default) and must run jobs as root (the default runner images do), because the workflows install mise and, if it's missing, `jq`.
 
 ---
 
