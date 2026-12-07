@@ -23,6 +23,9 @@ func TestParseAmount(t *testing.T) {
 		{"0.05", 5},
 		{",5", 50},
 		{" 7 ", 700},
+		{"-1\u00a0234,50", -123450}, // iOS formatting: non-breaking space groups thousands
+		{"1\u202f234.5", 123450},    // narrow no-break space
+		{"\u221212,5", -1250},       // Unicode minus sign
 	}
 	for _, c := range cases {
 		got, err := ParseAmount(c.in)

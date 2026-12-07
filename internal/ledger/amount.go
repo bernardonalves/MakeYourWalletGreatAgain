@@ -3,13 +3,24 @@ package ledger
 import (
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 // ParseAmount converts user input to minor units (cents). It accepts "12.50",
 // "12,50", "-12.5" and "1.234,56": the last '.' or ',' followed by 1-2 digits
-// is the decimal separator, and every other separator is dropped.
+// is the decimal separator, and every other separator is dropped. Spaces of any
+// kind (iOS uses non-breaking ones to group thousands) are ignored, and the Unicode
+// minus sign counts as '-'.
 func ParseAmount(s string) (int64, error) {
-	s = strings.ReplaceAll(strings.TrimSpace(s), " ", "")
+	s = strings.Map(func(r rune) rune {
+		if unicode.IsSpace(r) {
+			return -1
+		}
+		if r == '\u2212' {
+			return '-'
+		}
+		return r
+	}, s)
 	neg := false
 	if s != "" && (s[0] == '-' || s[0] == '+') {
 		neg = s[0] == '-'
