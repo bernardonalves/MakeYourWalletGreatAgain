@@ -23,7 +23,7 @@ So we did something nobody thought was possible. One server. A very strong serve
 - **Edit everything in place:** tap a transaction, a budget amount, a category, and change it right there. No running around between pages. Very efficient.
 - **Import from Actual:** brings over accounts, categories, payees, transactions, budgets and rollovers, then checks every balance and every budget month against Actual. It has to say "0 mismatches". Perfect import, totally perfect.
 - **On your iPhone:** install it from Safari's "Add to Home Screen". Bottom tabs: Accounts, Budget, Add, Settings.
-- **Apple Shortcuts:** a JSON API with tokens, so you can add a transaction without even opening the app. Incredible.
+- **Apple Shortcuts:** a JSON API with tokens, so you can add a transaction without even opening the app. Tap your card, pick the account and category, done: [here's how](docs/iphone-shortcut.md). Incredible.
 - **Embezzle and Bestow:** one tap blurs every amount on the screen. For when people are looking at your phone. And they are always looking, believe me. Bestow brings them back.
 - **Light and Dark:** both very beautiful, and it follows your phone until you choose.
 

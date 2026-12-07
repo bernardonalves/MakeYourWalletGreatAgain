@@ -1,0 +1,120 @@
+# Log card payments with an iPhone Shortcut
+
+Tap your card, and mwga asks three quick questions: which account, which category, how much. Then the transaction is in. No typing the store name, no opening the app. Tremendous.
+
+How it works:
+
+1. You pay with a card in Apple Wallet.
+2. A Shortcuts automation starts and shows a list of your accounts, then a list of your categories, then the amount (already filled in with what you paid, so you can just tap Done).
+3. The shortcut sends the transaction to mwga's API, with the store name as the payee, and shows a notification.
+
+## Before you start
+
+- **iOS 17 or later**, and the card added to Apple Wallet. The "Transaction" automation trigger only fires for payments made with Wallet cards.
+- **mwga reachable from the iPhone over HTTPS**, for example `https://mwga.example.com`. If it sits behind your WireGuard tunnel, the tunnel must be on when you pay, or the shortcut can't connect.
+- **An API token.** Create one on the server; it is shown only once:
+
+  ```sh
+  docker exec mwga /mwga create-token iphone-shortcuts
+  ```
+
+  It looks like `mwga_...`. Keep it handy for step 2 below.
+- **Unique category names.** The shortcut sends the category by name. If two groups both have a category with the same name, rename one of them, or mwga answers "matches more than one category".
+
+## Part 1: create the shortcut
+
+Open the **Shortcuts** app, go to the **Shortcuts** tab, tap **+**, and name the shortcut **Log to mwga**. Add the actions below in order. Use the search field at the bottom ("Search for apps and actions") to find each one.
+
+### 1. Server address
+
+1. Add **Text**. Type your mwga address without a trailing slash, for example `https://mwga.example.com`.
+2. Add **Set Variable**. Name the variable `Server`. Its input is the Text above.
+
+### 2. API token
+
+1. Add **Text**. Paste the `mwga_...` token.
+2. Add **Set Variable**. Name it `Token`.
+
+### 3. Pick the account
+
+1. Add **Get Contents of URL**. Set the URL to `Server` (insert the variable) followed by `/api/v1/accounts`. Tap **Show More**:
+   - Method: **GET**
+   - Headers: add one header. Key `Authorization`, value `Bearer ` (with a trailing space) followed by the `Token` variable.
+2. Add **Repeat with Each**. Its input is **Contents of URL**.
+3. Inside the repeat, add **Get Dictionary Value**: "Get **Value** for **name** in **Repeat Item**".
+4. After **End Repeat**, add **Choose from List**. Its input is **Repeat Results**. Tap **Show More** and set the prompt to `Account`.
+5. Add **Set Variable**. Name it `Account`.
+
+This lists only open accounts, so closed ones never show up.
+
+### 4. Pick the category
+
+1. Add **Get Contents of URL**. URL: `Server` followed by `/api/v1/categories?visible=true`. Method **GET**, and the same `Authorization` header as in step 3.
+2. Add **Repeat with Each** over **Contents of URL**.
+3. Inside, add **Get Dictionary Value**: "Get **Value** for **name** in **Repeat Item**".
+4. After **End Repeat**, add **Choose from List** with **Repeat Results**, prompt `Category`.
+5. Add **Set Variable**. Name it `Category`.
+
+`?visible=true` leaves out hidden categories, the same ones the budget hides.
+
+### 5. Confirm the amount
+
+1. Add **Ask for Input**. Input type: **Number**. Prompt: `Amount`.
+2. Tap **Default Answer**, choose **Shortcut Input**, then tap the inserted **Shortcut Input** and pick **Amount**. When the automation runs, this fills in what you paid; you only change it if you want.
+3. Add **Calculate**: **Provided Input**, operation **multiply**, number **-1**. Card payments are money going out, and mwga stores money out as negative amounts.
+
+### 6. Send it to mwga
+
+1. Add **Get Contents of URL**. URL: `Server` followed by `/api/v1/transactions`. Tap **Show More**:
+   - Method: **POST**
+   - Headers: the same `Authorization` header.
+   - Request Body: **JSON**, with these fields:
+
+     | Key | Type | Value |
+     |---|---|---|
+     | `account` | Text | the `Account` variable |
+     | `category` | Text | the `Category` variable |
+     | `amount` | Number | **Calculation Result** |
+     | `payee` | Text | **Shortcut Input**, then pick **Merchant** |
+
+   The date is today on the server, and the transaction is marked cleared.
+
+### 7. Show what happened
+
+1. Add **Get Dictionary Value**: "Get **Value** for **error** in **Contents of URL**".
+2. Add **If**: "**Dictionary Value** **has any value**".
+   - Inside **If**, add **Show Alert** with the text `mwga: ` followed by **Dictionary Value**.
+   - Inside **Otherwise**, add **Show Notification** with the text `Saved ` followed by **Provided Input** (the amount) and ` to ` followed by the `Account` variable.
+
+Tap the **x** in a field to remove anything you inserted by mistake. Then tap **Done**.
+
+### Try it by hand
+
+Tap the shortcut once. Pick an account and a category, type an amount, tap **Done**. You should get "Saved ..." and see the transaction (negative, with today's date) in that account in mwga. Run by hand, there is no store name, so the payee is empty; that's fine.
+
+## Part 2: run it when you tap your card
+
+1. In Shortcuts, open the **Automation** tab and tap **+** (or **New Automation**).
+2. Choose **Transaction**.
+3. Under **Card or Pass**, pick the cards that should trigger it. You can also narrow it down by **Categories** or **Merchants**, or leave those on "Any".
+4. Choose **Run Immediately**, so it doesn't ask "Run Log to mwga?" every time. Turn **Notify When Run** off; the shortcut shows its own notification.
+5. Tap **Next** and pick **Log to mwga**.
+
+Pay with one of those cards, and the account, category and amount prompts appear right after the payment. Many people are saying it's the fastest way to track spending. Ever.
+
+## When something goes wrong
+
+| What you see | Why | Fix |
+|---|---|---|
+| "Could not connect to the server" | The iPhone can't reach mwga | Turn on WireGuard, check the address in step 1 (https, no trailing slash) |
+| `mwga: invalid or revoked token` | The token in step 2 is wrong or was revoked | Create a new one with `create-token` and paste it again |
+| `mwga: unknown account ...` | The account was renamed or closed since the list loaded | Run the shortcut again |
+| `mwga: category "X" matches more than one category ...` | Two groups have a category with that name | Rename one of them in mwga |
+| The account or category list is empty | The `Authorization` header is missing in step 3 or 4 | Check `Bearer ` plus the token, with the space |
+| A refund was logged as money out | The shortcut always records money out | Edit the transaction in mwga and switch it to Income |
+
+To stop a token from working, for example if you lose the phone:
+
+```sh
+docker exec mwga /mwga revoke-token iphone-shortcuts
+```
