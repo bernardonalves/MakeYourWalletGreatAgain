@@ -2,3 +2,5 @@
 /mwga.db
 /mwga.db-*
 .DS_Store
+coverage.out
+coverage.filtered.out
