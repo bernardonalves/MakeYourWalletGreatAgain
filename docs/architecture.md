@@ -98,7 +98,7 @@ The migrations in `internal/db/migrations` are the schema. The invariants worth 
 ## Build and deployment
 
 - **Assets are generated, then committed:** sqlc and templ output and the built CSS (`mise run generate ::: css`). The Docker build therefore needs only Go.
-- **The image** is `FROM scratch`: the static binary (`CGO_ENABLED=0`, time zones embedded with `-tags timetzdata`), `USER 65532`, data in `/data`, `MWGA_ADDR=0.0.0.0:8080`.
+- **The image** is `FROM scratch`: the static binary (`CGO_ENABLED=0`, time zones embedded with `-tags timetzdata`), `USER 1000`, data in `/data`, an empty `/tmp` for the importer, `MWGA_ADDR=0.0.0.0:8080`.
 - **Configuration** is environment only: `MWGA_DB`, `MWGA_ADDR`, `MWGA_DEV`, `TZ`.
 - **Deploying, CI and releases:** see [operations.md](operations.md).
 
