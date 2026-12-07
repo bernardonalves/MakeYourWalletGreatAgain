@@ -31,7 +31,7 @@ func serve(ctx context.Context, conn *sql.DB) error {
 
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ListenAndServe() }()
-	slog.Info("listening", "addr", srv.Addr, "dev", s.Dev)
+	slog.Info("listening", "addr", srv.Addr, "version", version, "dev", s.Dev)
 
 	select {
 	case err := <-errc:

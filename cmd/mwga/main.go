@@ -18,10 +18,14 @@ import (
 	"mwga/internal/ledger"
 )
 
+// version is set at build time: -ldflags "-X main.version=v1.2.3".
+var version = "dev"
+
 const usage = `usage: mwga <command>
 
 commands:
   serve                       start the web server
+  version                     print the version
   create-user <username>      add a login (prompts for the password)
   create-token <name>         create an API token and print it once
   revoke-token <name>         delete an API token
@@ -46,6 +50,10 @@ func run(ctx context.Context, args []string) error {
 		return nil
 	}
 	cmd, args := args[0], args[1:]
+	if cmd == "version" {
+		fmt.Println(version)
+		return nil
+	}
 	arg := func() (string, error) {
 		if len(args) != 1 {
 			return "", fmt.Errorf("%s takes exactly one argument\n\n%s", cmd, usage)
