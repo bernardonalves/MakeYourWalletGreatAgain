@@ -48,7 +48,7 @@ The same checks CI runs. You can run them yourself, nobody has to tell you:
 
 ## Run with Docker. A beautiful, tiny image
 
-Distroless. Static. No shell, nothing to attack, just the binary, CA certificates and time zones. About 7 megabytes. People can't believe how small it is. Data lives in `/data`.
+Built from scratch. Literally `FROM scratch`. No operating system, no shell, nothing to attack. Just the binary, with the time zones baked right in. About 6 megabytes. People can't believe how small it is. Data lives in `/data`.
 
 ```sh
 docker run -d --name mwga -p 8080:8080 -v mwga-data:/data git.example.com/example/mwga:latest

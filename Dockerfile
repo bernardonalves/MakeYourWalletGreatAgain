@@ -9,16 +9,19 @@ RUN --mount=type=cache,target=/go/pkg/mod go mod download
 COPY cmd ./cmd
 COPY internal ./internal
 ARG TARGETOS TARGETARCH VERSION=dev
+# timetzdata embeds the time zone database, so TZ works without OS files.
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
-    go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /out/mwga ./cmd/mwga \
+    go build -trimpath -tags timetzdata -ldflags="-s -w -X main.version=${VERSION}" -o /out/mwga ./cmd/mwga \
     && mkdir -p /out/data
 
-# static: no libc and no shell, only CA certificates, tzdata and /etc/passwd.
-# nonroot: runs as uid 65532, which owns /data.
-FROM gcr.io/distroless/static-debian13:nonroot
+# scratch: the smallest distroless image, nothing but the binary. No CA certificates
+# are needed (mwga only serves, it never calls out over TLS), and no gcr.io pull,
+# which fails over IPv6 on the release runner.
+FROM scratch
 COPY --from=build /out/mwga /mwga
 COPY --from=build --chown=65532:65532 /out/data /data
+USER 65532:65532
 ENV MWGA_DB=/data/mwga.db \
     MWGA_ADDR=0.0.0.0:8080
 VOLUME /data
