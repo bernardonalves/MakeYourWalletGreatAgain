@@ -18,7 +18,7 @@ jobs:
       SERVER_URL: ${{ gitea.server_url }}
       REPOSITORY: ${{ gitea.repository }}
       SHA: ${{ gitea.sha }}
-      ACTOR: ${{ gitea.actor }}
+      ACTOR: "release-bot"
       # A personal access token of the user who runs this workflow, with
       # write:package and write:repository scopes (README, "Releases").
       RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
