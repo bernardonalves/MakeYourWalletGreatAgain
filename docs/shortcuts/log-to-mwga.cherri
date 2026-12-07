@@ -40,14 +40,16 @@ for item in categories {
 }
 const category = chooseFromList(@categoryNames, "Category")
 
-// Prefilled with what was paid. Card payments are money out, so it is sent negative.
+// Prefilled with what was paid. Card payments are money out, so it is sent negative,
+// and left uncleared until it shows up on the statement.
 const amount = prompt("Amount", "Number", ShortcutInput['Amount'])
 
 const response = jsonRequest("{serverURL}/api/v1/transactions", "POST", {
     "account": "{account}",
     "category": "{category}",
     "amount": "-{amount}",
-    "payee": "{ShortcutInput['Merchant']}"
+    "payee": "{ShortcutInput['Merchant']}",
+    "cleared": false
 }, {"Authorization": "Bearer {apiToken}"})
 
 const result = getDictionary(response)

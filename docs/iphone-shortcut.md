@@ -6,7 +6,7 @@ How it works:
 
 1. You pay with a card in Apple Wallet.
 2. A Shortcuts automation starts and shows a list of your accounts, then a list of your categories, then the amount (already filled in with what you paid, so you can just tap Done).
-3. The shortcut sends the transaction to mwga's API, with the store name as the payee, and shows a notification.
+3. The shortcut sends the transaction to mwga's API, with the store name as the payee and not yet cleared, and shows a notification.
 
 ## Before you start
 
@@ -100,8 +100,9 @@ This lists only open accounts, so closed ones never show up.
      | `category` | Text | the `Category` variable |
      | `amount` | Number | **Calculation Result** |
      | `payee` | Text | **Shortcut Input**, then pick **Merchant** |
+     | `cleared` | Boolean | off (false) |
 
-   The date is today on the server, and the transaction is marked cleared.
+   The date is today on the server. The transaction stays uncleared until you tick **Cleared** in mwga, for example when you check it against your statement.
 
 #### 7. Show what happened
 
