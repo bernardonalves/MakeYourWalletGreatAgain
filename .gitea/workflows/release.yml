@@ -23,7 +23,7 @@ jobs:
       # write:package and write:repository scopes (README, "Releases").
       RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
     steps:
-      - uses: https://gitea.com/actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           fetch-depth: 0
 
