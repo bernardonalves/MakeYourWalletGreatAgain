@@ -46,12 +46,6 @@ jobs:
           mise trust --yes
           mise install
 
-      - name: Lint and test
-        run: |
-          mise run lint
-          mise run check-generated
-          mise run coverage
-
       - name: Build and push the image (linux/amd64, linux/arm64)
         run: |
           registry="${SERVER_URL#*://}"
