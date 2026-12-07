@@ -41,7 +41,7 @@ jobs:
 
       - name: Install mise and the tools pinned in mise.toml
         run: |
-          command -v gcc >/dev/null && command -v jq >/dev/null || (apt-get update -q && apt-get install -yq gcc jq)
+          command -v jq >/dev/null || (apt-get update -q && apt-get install -yq jq)
           curl -fsSL https://mise.run | MISE_INSTALL_PATH=/usr/local/bin/mise sh
           mise trust --yes
           mise install

@@ -18,6 +18,12 @@ run = "tailwindcss -i internal/web/app.css -o internal/web/static/app.css --mini
 description = "Run all tests"
 run = "go test ./..."
 
+# Not in CI: the race detector needs a 48-bit address space, and the Raspberry Pi
+# runner's arm64 kernel has 39 bits ("ThreadSanitizer: unsupported VMA range").
+[tasks.test-race]
+description = "Run all tests with the race detector (needs cgo)"
+run = "go test -race ./..."
+
 [tasks.run]
 description = "Generate, build CSS and start the server"
 depends = ["generate", "css"]
@@ -40,10 +46,10 @@ fi
 """
 
 [tasks.coverage]
-description = "Tests with the race detector, failing below COVERAGE_MIN percent of hand-written code"
+description = "Tests, failing below COVERAGE_MIN percent of hand-written code"
 env = { COVERAGE_MIN = "70" }
 run = """
-go test -race -coverpkg=./... -coverprofile=coverage.out -covermode=atomic ./...
+go test -coverpkg=./... -coverprofile=coverage.out -covermode=atomic ./...
 grep -v -E '_templ\\.go|/db/gen/' coverage.out > coverage.filtered.out
 total=$(go tool cover -func=coverage.filtered.out | awk '/^total:/ {sub("%", "", $3); print $3}')
 echo "Coverage of hand-written code: ${total}% (minimum ${COVERAGE_MIN}%)"
