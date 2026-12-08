@@ -5,7 +5,7 @@ Tap your card, and mwga asks three quick questions: which account, which categor
 How it works:
 
 1. You pay with a card in Apple Wallet.
-2. A Shortcuts automation starts and shows a list of your accounts, then a list of your categories, then the amount (already filled in with what you paid, so you can just tap Done).
+2. A Shortcuts automation, which you create once on the iPhone in Part 2, starts the shortcut. It shows a list of your accounts, then a list of your categories, then the amount (already filled in with what you paid, so you can just tap Done).
 3. The shortcut sends the transaction to mwga's API, with the store name as the payee and not yet cleared, and shows a notification.
 
 ## Before you start
@@ -41,7 +41,7 @@ The shortcut is written as code in [`shortcuts/log-to-mwga.cherri`](shortcuts/lo
    - **Your mwga API token**: the `mwga_...` token from above.
 
    They are stored only in your copy of the shortcut, never in the repository.
-4. Go to Part 2.
+4. Now do Part 2. The import brings only the shortcut: a shortcut file can't carry the automation that runs it after each payment. Without Part 2, nothing starts it when you pay, and run by hand it has no payment to fill in the amount from.
 
 To update it later, delete **Log to mwga** from Shortcuts first, then import the new build; otherwise you get "Log to mwga 2". Your automation from Part 2 then needs to point at the new one.
 
