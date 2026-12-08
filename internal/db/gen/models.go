@@ -30,6 +30,13 @@ type Budget struct {
 	Amount     int64
 }
 
+type Card struct {
+	ID        string
+	AccountID string
+	Name      string
+	Balance   int64
+}
+
 type Category struct {
 	ID        string
 	GroupID   string
@@ -76,6 +83,7 @@ type Transaction struct {
 	Reconciled        int64
 	IsStartingBalance int64
 	SortOrder         float64
+	CardID            sql.NullString
 }
 
 type User struct {

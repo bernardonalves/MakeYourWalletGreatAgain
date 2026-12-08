@@ -31,7 +31,7 @@ func (q *Queries) DeleteTransaction(ctx context.Context, id string) error {
 }
 
 const getTransaction = `-- name: GetTransaction :one
-SELECT id, account_id, date, amount, payee_id, category_id, notes, transfer_id, cleared, reconciled, is_starting_balance, sort_order FROM transactions WHERE id = ?
+SELECT id, account_id, date, amount, payee_id, category_id, notes, transfer_id, cleared, reconciled, is_starting_balance, sort_order, card_id FROM transactions WHERE id = ?
 `
 
 func (q *Queries) GetTransaction(ctx context.Context, id string) (Transaction, error) {
@@ -50,6 +50,7 @@ func (q *Queries) GetTransaction(ctx context.Context, id string) (Transaction, e
 		&i.Reconciled,
 		&i.IsStartingBalance,
 		&i.SortOrder,
+		&i.CardID,
 	)
 	return i, err
 }
@@ -57,8 +58,8 @@ func (q *Queries) GetTransaction(ctx context.Context, id string) (Transaction, e
 const insertTransaction = `-- name: InsertTransaction :exec
 INSERT INTO transactions (
   id, account_id, date, amount, payee_id, category_id, notes,
-  transfer_id, cleared, reconciled, is_starting_balance, sort_order
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  transfer_id, cleared, reconciled, is_starting_balance, sort_order, card_id
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type InsertTransactionParams struct {
@@ -74,6 +75,7 @@ type InsertTransactionParams struct {
 	Reconciled        int64
 	IsStartingBalance int64
 	SortOrder         float64
+	CardID            sql.NullString
 }
 
 func (q *Queries) InsertTransaction(ctx context.Context, arg InsertTransactionParams) error {
@@ -90,6 +92,7 @@ func (q *Queries) InsertTransaction(ctx context.Context, arg InsertTransactionPa
 		arg.Reconciled,
 		arg.IsStartingBalance,
 		arg.SortOrder,
+		arg.CardID,
 	)
 	return err
 }
@@ -98,10 +101,12 @@ const listRegister = `-- name: ListRegister :many
 SELECT t.id, t.date, t.amount, t.notes, t.cleared, t.reconciled, t.transfer_id,
        t.payee_id, p.name AS payee_name,
        t.category_id, c.name AS category_name,
-       ta.id AS transfer_account_id, ta.name AS transfer_account_name
+       ta.id AS transfer_account_id, ta.name AS transfer_account_name,
+       cd.name AS card_name
 FROM transactions t
 LEFT JOIN payees p ON p.id = t.payee_id
 LEFT JOIN categories c ON c.id = t.category_id
+LEFT JOIN cards cd ON cd.id = t.card_id
 LEFT JOIN transactions t2 ON t2.id = t.transfer_id
 LEFT JOIN accounts ta ON ta.id = t2.account_id
 WHERE t.account_id = ?
@@ -129,6 +134,7 @@ type ListRegisterRow struct {
 	CategoryName        sql.NullString
 	TransferAccountID   sql.NullString
 	TransferAccountName sql.NullString
+	CardName            sql.NullString
 }
 
 func (q *Queries) ListRegister(ctx context.Context, arg ListRegisterParams) ([]ListRegisterRow, error) {
@@ -154,6 +160,7 @@ func (q *Queries) ListRegister(ctx context.Context, arg ListRegisterParams) ([]L
 			&i.CategoryName,
 			&i.TransferAccountID,
 			&i.TransferAccountName,
+			&i.CardName,
 		); err != nil {
 			return nil, err
 		}
@@ -170,7 +177,7 @@ func (q *Queries) ListRegister(ctx context.Context, arg ListRegisterParams) ([]L
 
 const updateTransaction = `-- name: UpdateTransaction :exec
 UPDATE transactions
-SET account_id = ?, date = ?, amount = ?, payee_id = ?, category_id = ?, notes = ?, cleared = ?, transfer_id = ?
+SET account_id = ?, date = ?, amount = ?, payee_id = ?, category_id = ?, notes = ?, cleared = ?, transfer_id = ?, card_id = ?
 WHERE id = ?
 `
 
@@ -183,6 +190,7 @@ type UpdateTransactionParams struct {
 	Notes      string
 	Cleared    int64
 	TransferID sql.NullString
+	CardID     sql.NullString
 	ID         string
 }
 
@@ -196,6 +204,7 @@ func (q *Queries) UpdateTransaction(ctx context.Context, arg UpdateTransactionPa
 		arg.Notes,
 		arg.Cleared,
 		arg.TransferID,
+		arg.CardID,
 		arg.ID,
 	)
 	return err
