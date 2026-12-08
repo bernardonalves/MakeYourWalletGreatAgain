@@ -76,7 +76,8 @@ func (s *Server) editTransaction(w http.ResponseWriter, r *http.Request) {
 	}
 	form := views.TxForm{
 		ID: t.ID, AccountID: t.AccountID, Date: t.Date, Kind: "expense", Amount: ledger.FormatPlain(t.Amount),
-		Payee: t.PayeeName, CategoryID: t.CategoryID, Notes: t.Notes, Cleared: t.Cleared, From: r.URL.Query().Get("from"),
+		Payee: t.PayeeName, CategoryID: t.CategoryID, CardID: t.CardID, Notes: t.Notes, Cleared: t.Cleared,
+		From: r.URL.Query().Get("from"),
 	}
 	if t.Amount > 0 {
 		form.Kind = "income"
@@ -143,6 +144,7 @@ func readTxForm(r *http.Request) views.TxForm {
 		Amount:     r.FormValue("amount"),
 		Payee:      strings.TrimSpace(r.FormValue("payee")),
 		CategoryID: r.FormValue("category_id"),
+		CardID:     r.FormValue("card_id"),
 		Notes:      strings.TrimSpace(r.FormValue("notes")),
 		Cleared:    r.FormValue("cleared") != "",
 		From:       r.FormValue("from"),
@@ -165,7 +167,7 @@ func (s *Server) txInput(r *http.Request, f views.TxForm) (ledger.TxInput, error
 	}
 	in := ledger.TxInput{
 		ID: f.ID, AccountID: f.AccountID, Date: f.Date, Amount: cents,
-		CategoryID: f.CategoryID, Notes: f.Notes, Cleared: f.Cleared, PayeeName: f.Payee,
+		CategoryID: f.CategoryID, CardID: f.CardID, Notes: f.Notes, Cleared: f.Cleared, PayeeName: f.Payee,
 	}
 	if name, ok := strings.CutPrefix(f.Payee, transferPrefix); ok {
 		a, err := s.ledger.ResolveAccount(r.Context(), strings.TrimSpace(name))
@@ -178,7 +180,7 @@ func (s *Server) txInput(r *http.Request, f views.TxForm) (ledger.TxInput, error
 	return in, nil
 }
 
-// formOptions lists payee suggestions (transfer targets first), categories and open accounts.
+// formOptions lists payee suggestions (transfer targets first), categories, open accounts and their cards.
 func (s *Server) formOptions(r *http.Request, accountID string) (views.FormOptions, error) {
 	ctx := r.Context()
 	var o views.FormOptions
@@ -201,6 +203,9 @@ func (s *Server) formOptions(r *http.Request, accountID string) (views.FormOptio
 	}
 	for _, p := range payees {
 		o.Payees = append(o.Payees, p.Name)
+	}
+	if o.Cards, err = s.ledger.OpenCards(ctx); err != nil {
+		return o, err
 	}
 	o.Groups, err = s.ledger.CategoryGroups(ctx)
 	return o, err

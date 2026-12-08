@@ -102,7 +102,7 @@ func offBudgetTitle(r ledger.RegisterRow) string {
 	return r.Date
 }
 
-// offBudgetSubtitle is the second line: the date (unless it is already the title) and the payee.
+// offBudgetSubtitle is the second line: the date (unless it is already the title), the payee and the card.
 func offBudgetSubtitle(r ledger.RegisterRow) string {
 	var parts []string
 	if offBudgetTitle(r) != r.Date {
@@ -111,5 +111,27 @@ func offBudgetSubtitle(r ledger.RegisterRow) string {
 	if r.Payee != "" {
 		parts = append(parts, r.Payee)
 	}
+	if r.CardName != "" {
+		parts = append(parts, r.CardName)
+	}
 	return strings.Join(parts, " - ")
+}
+
+// accountCards are the cards a transaction in the account can be paid with.
+func accountCards(o FormOptions, accountID string) []ledger.Card {
+	var out []ledger.Card
+	for _, c := range o.Cards {
+		if c.AccountID == accountID {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// cardsOff is how much of the account balance the cards don't account for.
+func cardsOff(balance int64, cards []ledger.Card) int64 {
+	for _, c := range cards {
+		balance -= c.Balance
+	}
+	return balance
 }

@@ -30,6 +30,15 @@ func (l *Ledger) Cards(ctx context.Context, accountID string) ([]Card, error) {
 	return toCards(rows), err
 }
 
+// Card returns one card with its balance.
+func (l *Ledger) Card(ctx context.Context, id string) (Card, error) {
+	c, err := l.q().GetCard(ctx, id)
+	if err != nil {
+		return Card{}, notFound(err)
+	}
+	return toCards([]gen.Card{c})[0], nil
+}
+
 // OpenCards lists the cards of every open account, for transaction forms.
 func (l *Ledger) OpenCards(ctx context.Context) ([]Card, error) {
 	rows, err := l.q().ListOpenCards(ctx)

@@ -1,0 +1,71 @@
+package views
+
+import "mwga/internal/ledger"
+
+// CardsSection lists an account's cards and warns when they don't add up to the
+// account balance.
+templ CardsSection(a ledger.Account, cards []ledger.Card) {
+	<section id="cards" class={ card + " mb-4 p-4" }>
+		<div class="mb-2 flex items-center justify-between gap-2">
+			<h2 class="font-medium">Cards</h2>
+			<button type="button" hx-get={ "/accounts/" + a.ID + "/cards/edit" } hx-target="#cards" hx-swap="outerHTML" class={ subtle }>Edit balances</button>
+		</div>
+		<ul class="space-y-1">
+			for _, c := range cards {
+				<li class="flex justify-between gap-4">
+					<span class="truncate">{ c.Name }</span>
+					<span class={ "tabular-nums " + amountClass(c.Balance) }><span class="money">{ money(c.Balance) }</span></span>
+				</li>
+			}
+		</ul>
+		if off := cardsOff(a.Balance, cards); off != 0 {
+			<p class="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-200 dark:bg-amber-950 dark:text-amber-200 dark:ring-amber-900">
+				Cards are off by <span class="money">{ money(off) }</span>
+			</p>
+		}
+	</section>
+}
+
+// CardBalancesForm sets every card's balance at once; Save only works when they add
+// up to the account balance.
+templ CardBalancesForm(a ledger.Account, cards []ledger.Card, values map[string]string, errMsg string) {
+	<form id="cards" hx-post={ "/accounts/" + a.ID + "/cards/balances" } hx-target="#cards" hx-swap="outerHTML" hx-disable="find button" class={ card + " mb-4 space-y-3 p-4" }>
+		<div class="flex items-center justify-between gap-2">
+			<h2 class="font-medium">Card balances</h2>
+			<p class="text-sm text-navy-500">Account <span class="money">{ money(a.Balance) }</span></p>
+		</div>
+		@ErrorBanner(errMsg)
+		for _, c := range cards {
+			<div class="flex items-center gap-3">
+				<label for={ "balance-" + c.ID } class="min-w-0 flex-1 truncate">{ c.Name }</label>
+				<div class="w-36">
+					<input id={ "balance-" + c.ID } name={ "balance_" + c.ID } value={ values[c.ID] } inputmode="decimal" placeholder="0.00" autocomplete="off" required class={ input + " money text-right tabular-nums" }/>
+				</div>
+			</div>
+		}
+		<div class="flex gap-2">
+			<button type="submit" class={ button + " flex-1" }>Save</button>
+			<button type="button" hx-get={ "/accounts/" + a.ID + "/cards" } hx-target="#cards" hx-swap="outerHTML" class={ subtle }>Cancel</button>
+		</div>
+	</form>
+}
+
+// cardSettings adds, renames and deletes an account's cards, inside the account settings.
+templ cardSettings(a ledger.Account, cards []ledger.Card) {
+	<div class="space-y-2 border-t border-navy-200 pt-4 dark:border-navy-800">
+		<h3 class="text-sm font-medium text-navy-500">Cards</h3>
+		for _, c := range cards {
+			<div class="flex gap-2">
+				<form hx-post={ "/cards/" + c.ID } hx-target="#register" hx-swap="outerHTML" hx-disable="find button" class="flex min-w-0 flex-1 gap-2">
+					<input name="name" value={ c.Name } required aria-label="Card name" class={ input }/>
+					<button class={ subtle }>Rename</button>
+				</form>
+				<button hx-post={ "/cards/" + c.ID + "/delete" } hx-confirm={ "Delete the card " + c.Name + "?" } hx-target="#register" hx-swap="outerHTML" class={ danger }>Delete</button>
+			</div>
+		}
+		<form hx-post={ "/accounts/" + a.ID + "/cards" } hx-target="#register" hx-swap="outerHTML" hx-disable="find button" class="flex gap-2">
+			<input name="name" required placeholder="Card name" aria-label="New card name" class={ input }/>
+			<button class={ subtle + " whitespace-nowrap" }>Add card</button>
+		</form>
+	</div>
+}

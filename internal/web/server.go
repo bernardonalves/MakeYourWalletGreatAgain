@@ -76,6 +76,12 @@ func (s *Server) Handler() http.Handler {
 			r.Post("/accounts/{id}", s.renameAccount)
 			r.Post("/accounts/{id}/close", s.closeAccount)
 			r.Post("/accounts/{id}/reopen", s.reopenAccount)
+			r.Get("/accounts/{id}/cards", s.cardsSection)
+			r.Get("/accounts/{id}/cards/edit", s.editCardBalances)
+			r.Post("/accounts/{id}/cards/balances", s.saveCardBalances)
+			r.Post("/accounts/{id}/cards", s.createCard)
+			r.Post("/cards/{id}", s.renameCard)
+			r.Post("/cards/{id}/delete", s.deleteCard)
 
 			r.Post("/transactions", s.createTransaction)
 			r.Get("/transactions/new", s.newTransactionPage)

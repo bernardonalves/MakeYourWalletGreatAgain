@@ -16,6 +16,7 @@ type TxForm struct {
 	Amount     string
 	Payee      string
 	CategoryID string
+	CardID     string
 	Notes      string
 	Cleared    bool
 	Error      string
@@ -27,10 +28,12 @@ type FormOptions struct {
 	Payees   []string // includes "Transfer: <account>" entries
 	Groups   []ledger.CategoryGroup
 	Accounts []ledger.Account // open accounts, for moving a transaction
+	Cards    []ledger.Card    // the cards of open accounts
 }
 
 type RegisterPage struct {
 	Account      ledger.Account
+	Cards        []ledger.Card
 	Rows         []ledger.RegisterRow
 	Page         int
 	Pages        int
@@ -65,6 +68,9 @@ templ RegisterBody(p RegisterPage) {
 			</div>
 			<p class={ "text-xl font-semibold " + amountClass(p.Account.Balance) }><span class="money">{ money(p.Account.Balance) }</span></p>
 		</div>
+		if !p.Account.Closed && len(p.Cards) > 0 {
+			@CardsSection(p.Account, p.Cards)
+		}
 		<details class={ card + " mb-4 p-4" } open?={ p.SettingsOpen }>
 			<summary class="cursor-pointer text-sm font-medium text-navy-500">Account settings</summary>
 			<div class="mt-4 space-y-4">
@@ -78,6 +84,7 @@ templ RegisterBody(p RegisterPage) {
 				} else {
 					<button hx-post={ "/accounts/" + p.Account.ID + "/close" } hx-confirm="Close this account?" hx-target="#register" hx-swap="outerHTML" class={ danger }>Close account</button>
 					<p class="text-sm text-navy-500">Only accounts with a zero balance can be closed.</p>
+					@cardSettings(p.Account, p.Cards)
 				}
 			</div>
 		</details>
@@ -149,6 +156,9 @@ templ TxRow(r ledger.RegisterRow, from string, offBudget bool) {
 						}
 						if r.Category != "" && r.TransferAccountName != "" {
 							- Transfer: { r.TransferAccountName }
+						}
+						if r.CardName != "" {
+							- { r.CardName }
 						}
 					</p>
 				}
@@ -231,6 +241,17 @@ templ TxFields(f TxForm, o FormOptions, showAccount bool) {
 				}
 			</datalist>
 		</div>
+		if cards := accountCards(o, f.AccountID); len(cards) > 0 {
+			<div>
+				<label for={ "card-" + f.ID } class={ label }>Card</label>
+				<select id={ "card-" + f.ID } name="card_id" class={ input }>
+					<option value="">No card</option>
+					for _, c := range cards {
+						<option value={ c.ID } selected?={ c.ID == f.CardID }>{ c.Name }</option>
+					}
+				</select>
+			</div>
+		}
 		if onBudget(o, f.AccountID) {
 			<div>
 				<label for={ "category-" + f.ID } class={ label }>Category</label>
