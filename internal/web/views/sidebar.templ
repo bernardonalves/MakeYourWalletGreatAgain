@@ -40,11 +40,15 @@ func OpenAccounts(all []ledger.Account) []ledger.Account {
 
 templ sidebar(s *Sidebar) {
 	<div class="flex h-full flex-col">
-		<a href="/budget" class="flex items-center gap-3 px-5 pt-5 pb-4 text-lg font-semibold tracking-tight text-white">
+		<a href="/" class="flex items-center gap-3 px-5 pt-5 pb-4 text-lg font-semibold tracking-tight text-white">
 			<img src={ static.URL("logo-mark.png") } alt="" width="36" height="36" class="size-9 rounded-full"/>
 			mwga
 		</a>
 		<nav class="space-y-1 px-3 text-sm">
+			<a href="/" class={ navItem(s.Path == "/") }>
+				@iconHome()
+				Home
+			</a>
 			<a href="/budget" class={ navItem(strings.HasPrefix(s.Path, "/budget")) }>
 				@iconBudget()
 				Budget
@@ -106,12 +110,15 @@ templ displayToggles(buttonClass string) {
 // bottomNav is the phone navigation; the sidebar replaces it on wide screens.
 templ bottomNav(path string) {
 	<nav class="fixed inset-x-0 bottom-0 z-40 border-t border-navy-800 bg-navy-900 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] lg:hidden">
-		<div class="mx-auto grid max-w-md grid-cols-4">
+		<div class="mx-auto grid max-w-md grid-cols-5">
 			@tab("/accounts", "Accounts", path == "/accounts" || strings.HasPrefix(path, "/accounts/")) {
 				@iconAccounts()
 			}
 			@tab("/budget", "Budget", strings.HasPrefix(path, "/budget")) {
 				@iconBudget()
+			}
+			@tab("/", "Home", path == "/") {
+				@iconHome()
 			}
 			@tab("/transactions/new", "Add", path == "/transactions/new") {
 				@iconAdd()
@@ -128,6 +135,13 @@ templ tab(href, text string, active bool) {
 		{ children... }
 		{ text }
 	</a>
+}
+
+templ iconHome() {
+	<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" class="size-5 shrink-0" aria-hidden="true">
+		<path d="M3.5 10.5 12 3.5l8.5 7" stroke-linecap="round" stroke-linejoin="round"></path>
+		<path d="M5.5 9v11h5v-6h3v6h5V9" stroke-linejoin="round"></path>
+	</svg>
 }
 
 templ iconAccounts() {

@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"html"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -12,6 +13,7 @@ import (
 	"mwga/internal/budget"
 	"mwga/internal/db"
 	"mwga/internal/ledger"
+	"mwga/internal/web/views"
 )
 
 type testServer struct {
@@ -521,5 +523,33 @@ func TestMobileNavSettingsAndAdd(t *testing.T) {
 	rec := ts.post(t, "/transactions/new", url.Values{"id": {ledger.NewID()}, "account_id": {chk}, "date": {"2026-12-06"}, "amount": {"x"}})
 	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "not a valid amount") {
 		t.Fatalf("add error: %d", rec.Code)
+	}
+}
+
+func TestHomePage(t *testing.T) {
+	ts := newTestServer(t)
+	rec := ts.do(t, httptest.NewRequest(http.MethodGet, "/", nil))
+	body := rec.Body.String()
+	if rec.Code != http.StatusOK || !strings.Contains(body, `alt="mwga logo"`) {
+		t.Fatalf("home: %d %s", rec.Code, body)
+	}
+	for _, line := range views.Taglines() {
+		if !strings.Contains(body, html.EscapeString(line)) {
+			t.Errorf("home lacks %q", line)
+		}
+	}
+
+	// Home is the first sidebar item and the middle of the five phone tabs.
+	nav := body[strings.Index(body, `<nav class="space-y-1`):]
+	if !strings.HasPrefix(nav[strings.Index(nav, "<a "):], `<a href="/" class=`) {
+		t.Fatal("Home is not the first sidebar item")
+	}
+	tabs := body[strings.Index(body, "grid-cols-5"):]
+	var hrefs []string
+	for _, part := range strings.Split(tabs, `<a href="`)[1:6] {
+		hrefs = append(hrefs, part[:strings.Index(part, `"`)])
+	}
+	if strings.Join(hrefs, " ") != "/accounts /budget / /transactions/new /settings" || !strings.Contains(tabs, `href="/" aria-current="page"`) {
+		t.Fatalf("phone tabs: %v", hrefs)
 	}
 }

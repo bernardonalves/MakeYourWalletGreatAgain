@@ -2,7 +2,7 @@ package views
 
 import "math/rand/v2"
 
-// taglines are shown on the login page, one at random.
+// taglines are shown on the login page, one at random, and all together on Home.
 var taglines = []string{
 	"This is the greatest budgeting app in the history of budgeting apps. Maybe ever.",
 	"Nobody tracks money better than me. Nobody. Ask anyone.",
@@ -17,3 +17,5 @@ var taglines = []string{
 }
 
 func Tagline() string { return taglines[rand.IntN(len(taglines))] }
+
+func Taglines() []string { return taglines }

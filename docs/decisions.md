@@ -58,7 +58,7 @@ Each entry records a choice, why it was made, and what it costs. Add one when yo
 
 ## 10. Sidebar on desktop, tab bar on phones (2026-12-06)
 
-- **Decision:** desktop sidebar with Budget, Settings, accounts grouped on/off budget, display toggles and the user. On phones, bottom tabs: Accounts, Budget, Add, Settings.
+- **Decision:** desktop sidebar with Home, Budget, Settings, accounts grouped on/off budget, display toggles and the user. On phones, bottom tabs: Accounts, Budget, Home, Add, Settings. Home (`/`, added 2026-12-08) shows the logo and the login taglines.
 - **Why:** a sidebar doesn't fit 390 px; Add is the main phone action.
 
 ## 11. Look: navy palette, Trump-parody voice (2026-12-06)

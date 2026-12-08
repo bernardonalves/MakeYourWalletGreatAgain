@@ -12,21 +12,6 @@ import (
 	"mwga/internal/web/views"
 )
 
-func (s *Server) home(w http.ResponseWriter, r *http.Request) {
-	accounts, err := s.ledger.Accounts(r.Context())
-	if err != nil {
-		s.serverError(w, r, err)
-		return
-	}
-	for _, a := range accounts {
-		if !a.Closed {
-			http.Redirect(w, r, "/accounts/"+a.ID, http.StatusSeeOther)
-			return
-		}
-	}
-	http.Redirect(w, r, "/accounts/new", http.StatusSeeOther)
-}
-
 func (s *Server) accounts(w http.ResponseWriter, r *http.Request) {
 	accounts, err := s.ledger.Accounts(r.Context())
 	if err != nil {
