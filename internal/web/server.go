@@ -146,7 +146,7 @@ func (s *Server) requireLogin(next http.Handler) http.Handler {
 }
 
 func (s *Server) home(w http.ResponseWriter, r *http.Request) {
-	s.render(w, r, http.StatusOK, views.Home())
+	s.render(w, r, http.StatusOK, views.Home(views.Tagline()))
 }
 
 func (s *Server) loginPage(w http.ResponseWriter, r *http.Request) {

@@ -2,7 +2,7 @@ package views
 
 import "math/rand/v2"
 
-// taglines are shown on the login page, one at random, and all together on Home.
+// taglines are shown on the login page and on Home, one at random each time.
 var taglines = []string{
 	"This is the greatest budgeting app in the history of budgeting apps. Maybe ever.",
 	"Nobody tracks money better than me. Nobody. Ask anyone.",

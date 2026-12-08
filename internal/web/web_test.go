@@ -533,10 +533,14 @@ func TestHomePage(t *testing.T) {
 	if rec.Code != http.StatusOK || !strings.Contains(body, `alt="mwga logo"`) {
 		t.Fatalf("home: %d %s", rec.Code, body)
 	}
+	shown := 0
 	for _, line := range views.Taglines() {
-		if !strings.Contains(body, html.EscapeString(line)) {
-			t.Errorf("home lacks %q", line)
+		if strings.Contains(body, html.EscapeString(line)) {
+			shown++
 		}
+	}
+	if shown != 1 {
+		t.Fatalf("home shows %d taglines, want 1", shown)
 	}
 
 	// Home is the first sidebar item and the middle of the five phone tabs.
