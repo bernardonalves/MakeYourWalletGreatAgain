@@ -1,5 +1,8 @@
 @import "tailwindcss" source(none);
 @source "./views";
+/* Generated templ code repeats the .templ classes; skipping it means the CSS never
+   depends on whether templ generate ran first. */
+@source not "./views/*_templ.go";
 
 /* Base color scheme: a scale around #1F2638 (navy-900). */
 @theme {
