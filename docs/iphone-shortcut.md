@@ -137,6 +137,7 @@ Pay with one of those cards, and the account, category and amount prompts appear
 | `mwga: category "X" matches more than one category ...` | Two groups have a category with that name | Rename one of them in mwga |
 | The account or category list is empty | The `Authorization` header is missing in step 3 or 4 | Check `Bearer ` plus the token, with the space |
 | A refund was logged as money out | The shortcut always records money out | Edit the transaction in mwga and switch it to Income |
+| The account's cards say they don't add up to the account | The shortcut doesn't record which mwga card paid, so only the account balance moved | Edit the transaction in mwga and pick its card |
 
 To stop a token from working, for example if you lose the phone:
 

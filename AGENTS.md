@@ -28,6 +28,7 @@ Status: phases 1 (ledger, API, importer) and 2 (tracking budget), and cards ([do
 
 - **Writes** go through a `ledger` or `budget` method, one database transaction each. Handlers parse the request, call the method and render.
 - **Schema changes** are a new goose migration in `internal/db/migrations`. Treat applied migrations as frozen. Back each invariant in the database too (`CHECK`, triggers, `UNIQUE`), the way migration `00003` enforces "off-budget transactions have no category".
+- **Card balances** are stored, not derived. Any code that inserts, updates or deletes transactions moves the affected cards with `moveCard` in the same database transaction ([decision 19](docs/decisions.md)).
 - **Money** is `int64` cents. Parse user input with `ledger.ParseAmount`. Render with `views` helpers inside `class="money"`, so privacy mode blurs it.
 - **IDs** come from `ledger.NewID` (UUIDv7). Creates accept a client-supplied id and treat an existing id as success. That is how retries stay duplicate-free.
 - **htmx is version 4** (vendored 4.0.2): attribute inheritance is explicit, and 4xx responses swap. Validation errors return 422 with the re-rendered form. Check htmx 4 docs, since htmx 2 examples behave differently.

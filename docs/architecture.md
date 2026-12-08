@@ -92,6 +92,7 @@ The migrations in `internal/db/migrations` are the schema. The invariants worth 
 - **Amounts:** decimal (`-12.50`), as a JSON number or a string.
 - **Retries:** an optional `id` (UUID) makes them safe; 201 on create, 200 when the id already exists.
 - **Defaults:** `cleared` defaults to true and `date` to the server's today.
+- **Cards:** the API doesn't set a card, so API transactions move only the account balance.
 
 ## Importer
 

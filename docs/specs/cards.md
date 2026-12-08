@@ -21,7 +21,7 @@ Out of scope:
 |---|---|---|
 | Card balance | Stored on the card. Only two things change it: setting it by hand, and a write to a transaction that names the card. It is never recomputed from the card's transactions | The card holds what you say it holds. History doesn't override a balance you typed |
 | Transactions moving a card | Every write applies a difference to the card's current balance. **Create** adds the amount. **Delete** takes it back. **Edit** takes back the old amount from the old card, then adds the new amount to the new card | The cards move exactly as much as the account balance does, so a matching split stays matching |
-| Transactions without a card | Move the account balance only, so the cards drift. The account page shows the gap | The card isn't known; guessing one would hide mistakes |
+| Transactions without a card | Move the account balance only, so the cards drift. The cards section shows the notice | The card isn't known; guessing one would hide mistakes |
 | Saving balances | All of an account's cards are saved together, as typed, whatever their total. When the total differs from the account balance, the cards section asks to check that every transaction is registered | The balances are what the user sees on the cards. A gap usually means a missing transaction, which the user has to find |
 | Card and account | A card belongs to one account, set when it's added, never moved. A transaction's card must belong to the transaction's account | Keeps every card's balance inside one account's balance. To move a card, add it to the other account and delete the old one |
 | Deleting a card | Only when its balance is 0. Its transactions keep their data and lose the card | Same rule as closing an account. The other cards' total doesn't change |
@@ -54,8 +54,8 @@ The triggers guard which card a transaction may name. Balances move in the ledge
 `+goose Down` drops the triggers, the index, the column and the table.
 
 Queries, in a new `internal/db/queries/cards.sql`:
-- `ListAccountCards(account_id)`: id, name and balance, ordered by name.
-- `ListOpenCards`: id, account_id and name of the cards of open accounts, ordered by name, for form selects.
+- `ListAccountCards(account_id)`: the account's cards with their balances, ordered by name.
+- `ListOpenCards`: the cards of open accounts, ordered by name, for form selects.
 - `GetCard`, `CreateCard`, `RenameCard`, `DeleteCard`.
 - `SetCardBalance(balance, id)`: sets the balance (manual edit).
 - `AddToCardBalance(delta, id)`: `UPDATE cards SET balance = balance + ? WHERE id = ?` (transaction writes).
@@ -73,6 +73,7 @@ type Card struct {
 }
 
 func (l *Ledger) Cards(ctx context.Context, accountID string) ([]Card, error) // with balances
+func (l *Ledger) Card(ctx context.Context, id string) (Card, error)           // its account, for the web handlers
 func (l *Ledger) OpenCards(ctx context.Context) ([]Card, error)               // for selects
 func (l *Ledger) CreateCard(ctx context.Context, accountID, name string) (string, error)
 func (l *Ledger) RenameCard(ctx context.Context, id, name string) error
@@ -89,10 +90,10 @@ Validation errors, as `ValidationError`:
 In `transactions.go`:
 - **New field:** `TxInput`, `Transaction` and `RegisterRow` get `CardID` (and `RegisterRow` gets `CardName`).
 - **Validation:** `validate` rejects a card that doesn't belong to `in.AccountID`, with `pick a card of this account`.
-- **Moving balances:** one helper, `moveCard(q, before, after)`. It takes `before.amount` back from `before.card`, then adds `after.amount` to `after.card`; an empty card is skipped. It runs inside the same database transaction as the write, for every leg the write touches:
-  - `CreateTransaction`: `before` is empty. The new transfer counterpart has no card, so only the leg being saved moves.
+- **Moving balances:** one helper, `moveCard(ctx, q, oldCard, oldAmount, newCard, newAmount)`. It takes `oldAmount` back from `oldCard`, then adds `newAmount` to `newCard`; an empty card is skipped. It runs inside the same database transaction as the write, for every leg the write touches:
+  - `CreateTransaction`: no old card. The new transfer counterpart has no card, so only the leg being saved moves.
   - `UpdateTransaction`: the leg being edited, plus the transfer counterpart when its amount changes (its card stays the same).
-  - `DeleteTransaction`: both legs, with `after` empty.
+  - `DeleteTransaction`: both legs, with no new card.
 - **Transfers:** `insertCounterpart` sets no card. Updating a transfer leaves the other leg's card as it was.
 
 ## Pages

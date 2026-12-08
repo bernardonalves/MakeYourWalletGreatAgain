@@ -19,6 +19,7 @@ So we did something nobody thought was possible. One server. A very strong serve
 ## Tremendous features
 
 - **Accounts:** on budget, off budget, transfers between them, reconciled and cleared flags. Off-budget accounts don't get categories. The database refuses. Strong database.
+- **Cards:** every account can have its cards, and every card has its balance. Pay with a card and its balance goes down, all by itself. If the cards don't add up to the account, mwga tells you to look for the missing transaction. Nothing gets past us.
 - **Tracking budget:** budgeted, spent and balance for every category, every month. Rollover that actually rolls over, not like the other guys, where it quietly stopped after a year.
 - **Edit everything in place:** tap a transaction, a budget amount, a category, and change it right there. No running around between pages. Very efficient.
 - **Import from Actual:** brings over accounts, categories, payees, transactions, budgets and rollovers, then checks every balance and every budget month against Actual. It has to say "0 mismatches". Perfect import, totally perfect.
