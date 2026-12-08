@@ -112,3 +112,9 @@ Each entry records a choice, why it was made, and what it costs. Add one when yo
 
 - **Decision:** "Log to mwga" lives in `docs/shortcuts/log-to-mwga.cherri`, built and signed by `mise run shortcut` on macOS. The signed file isn't committed. The server and token come from import questions.
 - **Why:** reviewable, versioned, and no secrets in the repository. Payments come in uncleared until checked against a statement.
+
+## 19. Card balances are stored and moved by card transactions (2026-12-08)
+
+- **Decision:** each card stores its balance. Setting it by hand overrides it; a write to a transaction that names the card moves it by the difference from its current value. Card balances are never recomputed from history, and saving them by hand requires them to add up to the account balance.
+- **Why:** the owner wants the typed balance to stay as typed, with card payments keeping it current. Deriving balances from transactions was considered and rejected.
+- **Cost:** every transaction write path has to call `moveCard`. Transactions without a card (all Shortcut and API payments today) make the cards drift until the balances are set again.

@@ -22,7 +22,7 @@ internal/db/gen (sqlc) --> SQLite (modernc, WAL)
 |---|---|
 | `cmd/mwga` | Subcommands (`serve`, `create-user`, `create-token`, `revoke-token`, `import-actual`, `version`) and the HTTP server lifecycle. `main.version` is set at build time. |
 | `internal/db` | Opening SQLite (WAL, `foreign_keys`, `busy_timeout`, `BEGIN IMMEDIATE`) and running the embedded goose migrations on every start. `migrations/` is the schema; `queries/` is sqlc input; `gen/` is sqlc output. |
-| `internal/ledger` | Accounts, transactions, transfers, categories, payees, amount parsing and formatting. All transaction rules live here. |
+| `internal/ledger` | Accounts, cards, transactions, transfers, categories, payees, amount parsing and formatting. All transaction rules live here. |
 | `internal/budget` | The tracking budget: per month and category, budgeted, spent, carried in and balance; budget actions (copy, averages, zero, fill) and rollover settings. |
 | `internal/auth` | Users (bcrypt), sessions (server-side, sha256 of the cookie token), API tokens (sha256, `mwga_` prefix). |
 | `internal/importer/actual` | One-time import of an Actual Budget export into an empty database, with balance and budget checks against Actual's own rules. |
@@ -42,7 +42,8 @@ The migrations in `internal/db/migrations` are the schema. The invariants worth 
 - **IDs** are `TEXT` UUIDs. Imported rows keep Actual's ids; new rows use UUIDv7 (`ledger.NewID`).
 - **Transfers** are two transaction rows whose `transfer_id` points at each other. `transfer_id` is `UNIQUE` and its foreign key is `DEFERRABLE INITIALLY DEFERRED`, so both legs are inserted, updated or deleted in one transaction. A transfer row has no payee (`CHECK`).
 - **Off-budget transactions never have a category.** The ledger clears it, and triggers (migration `00003`) make the database refuse it.
-- **Balances are computed on read** (`SUM(amount)`); nothing derived is stored.
+- **Account balances are computed on read** (`SUM(amount)`); nothing derived is stored.
+- **Card balances are stored** (`cards.balance`), never recomputed from transactions. A card belongs to one account for good, and a transaction's card must belong to the transaction's account (triggers, migration `00004`). Deleting a card clears it from its transactions (`ON DELETE SET NULL`).
 - **Budgets**: one row per (month, category); a missing row means 0, so zero amounts are deleted rather than stored.
 - **Rollovers** are change points: "from month M on, rollover is on/off". The state in month M is the latest row at or before M.
 - **Secrets** (session cookies, API tokens) are stored as sha256 hashes only.
@@ -52,6 +53,11 @@ The migrations in `internal/db/migrations` are the schema. The invariants worth 
 - **Transfers** (ported from Actual's `transfer.ts`): editing one leg copies date, amount (negated) and notes to the other; `cleared` stays per leg. A transfer between two accounts of the same kind (both on-budget or both off-budget) has no category; between on- and off-budget, the category stays on the on-budget leg.
 - **Tracking budget** (ported from Actual's `tracking.ts`): expense balance = budgeted + spent + previous balance if rollover was on last month; income balance = budgeted - received + the same carry. Spent counts on-budget accounts only. Hidden categories and hidden groups are left out of every total.
 - **Amounts** from users go through `ledger.ParseAmount`: the last `.` or `,` followed by 1-2 digits is the decimal separator, other separators and any kind of space are dropped, and the Unicode minus counts.
+- **Cards** (`docs/specs/cards.md`):
+  - `SetCardBalances` sets every card of an account at once, and only when they add up to the account balance.
+  - Every write to a transaction that names a card moves that card from its current balance (`moveCard`): create adds the amount, delete takes it back, edit takes the old amount off the old card and adds the new amount to the new card. Each transfer leg has its own card.
+  - A transaction with no card moves only the account, so the cards drift; the account page shows "Cards are off by Z" until the balances are set again.
+  - A card is deleted only at a zero balance.
 - **Ordering** of a register: date descending, starting balances last within a day, then `sort_order` descending (insert time in milliseconds).
 
 ## Web layer
@@ -65,7 +71,7 @@ The migrations in `internal/db/migrations` are the schema. The invariants worth 
 - Anything that can change a balance also sends `#sidebar-accounts` out of band.
 - htmx 4 differs from 2 in ways this code relies on: inheritance is explicit, and 4xx responses swap (validation errors return 422 with the form).
 
-**Layout.** On wide screens a sidebar: Budget, Settings, open accounts grouped on/off budget with totals, display toggles, the user. On phones a bottom tab bar: Accounts, Budget, Add (`/transactions/new`), Settings. Changing the account in a transaction form re-renders its fields (`GET /transactions/fields`) so the Category field follows the account.
+**Layout.** On wide screens a sidebar: Budget, Settings, open accounts grouped on/off budget with totals, display toggles, the user. On phones a bottom tab bar: Accounts, Budget, Add (`/transactions/new`), Settings. Changing the account in a transaction form re-renders its fields (`GET /transactions/fields`) so the Category and Card fields follow the account. The account page shows its cards above the account settings; "Edit balances" swaps them for a form in place, and cards are added, renamed and deleted in the account settings.
 
 **Security.**
 - The CSP is `default-src 'self'`: all JavaScript lives in `static/app.js`, with no inline scripts or styles.
@@ -121,6 +127,7 @@ To check a change, compile with `--skip-sign`, convert the output with `plutil -
 - **Cleared**: the bank has the transaction. **Reconciled**: cleared and matched against a statement.
 - **Transfer**: money between two of your accounts; two linked rows.
 - **Starting balance**: the first transaction of an account, flagged `is_starting_balance`.
+- **Card**: a payment card in one account, holding part of that account's balance. **Off by**: the account balance minus the sum of its cards' balances.
 - **Rollover**: a category's balance carries into the next month. **Carried in**: the amount that arrived from last month.
 - **Uncategorized**: an on-budget transaction with no category that isn't a transfer between on-budget accounts or a starting balance. It doesn't count in the budget.
 - **Visible**: not hidden, and not in a hidden group.

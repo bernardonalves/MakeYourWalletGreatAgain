@@ -10,7 +10,7 @@ mwga is a self-hosted, **server-first** budgeting app that replaces Actual Budge
 - [docs/research/actual-budget-features.md](docs/research/actual-budget-features.md): **before porting a feature from Actual.** How Actual does it, with links to its source.
 - [docs/specs/](docs/specs/): the original phase specs. Where they and `architecture.md` disagree, `architecture.md` and the code win.
 
-Status: phases 1 (ledger, API, importer) and 2 (tracking budget) are built. Next is phase 3: rules and a reconciliation workflow. Today `reconciled` is only a flag, imported from Actual or shown in the editor.
+Status: phases 1 (ledger, API, importer) and 2 (tracking budget), and cards ([docs/specs/cards.md](docs/specs/cards.md)), are built. Next is phase 3: rules and a reconciliation workflow. Today `reconciled` is only a flag, imported from Actual or shown in the editor.
 
 ## Workflow
 
