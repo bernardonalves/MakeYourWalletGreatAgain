@@ -21,6 +21,7 @@ type TxInput struct {
 	PayeeName         string
 	TransferAccountID string
 	CategoryID        string
+	CardID            string
 	Notes             string
 	Cleared           bool
 }
@@ -34,6 +35,7 @@ type Transaction struct {
 	PayeeName         string
 	TransferAccountID string
 	CategoryID        string
+	CardID            string
 	Notes             string
 	Cleared           bool
 	Reconciled        bool
@@ -46,6 +48,7 @@ type RegisterRow struct {
 	Payee               string
 	TransferAccountName string
 	Category            string
+	CardName            string
 	Notes               string
 	Cleared             bool
 	Reconciled          bool
@@ -73,7 +76,7 @@ func (l *Ledger) Register(ctx context.Context, accountID string, page int) ([]Re
 		out[i] = RegisterRow{
 			ID: r.ID, Date: r.Date, Amount: r.Amount, Notes: r.Notes,
 			Payee: r.PayeeName.String, TransferAccountName: r.TransferAccountName.String,
-			Category: r.CategoryName.String, Cleared: r.Cleared == 1, Reconciled: r.Reconciled == 1,
+			Category: r.CategoryName.String, CardName: r.CardName.String, Cleared: r.Cleared == 1, Reconciled: r.Reconciled == 1,
 		}
 	}
 	return out, int(total), nil
@@ -87,7 +90,7 @@ func (l *Ledger) Transaction(ctx context.Context, id string) (Transaction, error
 	}
 	out := Transaction{
 		ID: t.ID, AccountID: t.AccountID, Date: t.Date, Amount: t.Amount,
-		CategoryID: t.CategoryID.String, Notes: t.Notes, Cleared: t.Cleared == 1, Reconciled: t.Reconciled == 1,
+		CategoryID: t.CategoryID.String, CardID: t.CardID.String, Notes: t.Notes, Cleared: t.Cleared == 1, Reconciled: t.Reconciled == 1,
 	}
 	if t.PayeeID.Valid {
 		p, err := q.GetPayee(ctx, t.PayeeID.String)
@@ -125,26 +128,30 @@ func (l *Ledger) CreateTransaction(ctx context.Context, in TxInput) (id string, 
 		}
 		row := gen.InsertTransactionParams{
 			ID: id, AccountID: v.account.ID, Date: in.Date, Amount: in.Amount,
-			PayeeID: nullString(v.payeeID), CategoryID: nullString(v.category), Notes: in.Notes,
-			Cleared: boolInt(in.Cleared), SortOrder: l.sortOrder(),
+			PayeeID: nullString(v.payeeID), CategoryID: nullString(v.category), CardID: nullString(in.CardID),
+			Notes: in.Notes, Cleared: boolInt(in.Cleared), SortOrder: l.sortOrder(),
 		}
-		if v.transfer == nil {
-			created = true
-			return q.InsertTransaction(ctx, row)
-		}
-		otherID := NewID()
-		row.TransferID = nullString(otherID)
-		if err := q.InsertTransaction(ctx, row); err != nil {
+		if v.transfer != nil {
+			otherID := NewID()
+			row.TransferID = nullString(otherID)
+			if err := q.InsertTransaction(ctx, row); err != nil {
+				return err
+			}
+			if err := l.insertCounterpart(ctx, q, otherID, id, in, v); err != nil {
+				return err
+			}
+		} else if err := q.InsertTransaction(ctx, row); err != nil {
 			return err
 		}
 		created = true
-		return l.insertCounterpart(ctx, q, otherID, id, in, v)
+		return moveCard(ctx, q, sql.NullString{}, 0, row.CardID, in.Amount)
 	})
 	return id, created, err
 }
 
 // UpdateTransaction rewrites a transaction and keeps its transfer counterpart in step:
-// the counterpart follows date, amount (negated) and notes; cleared stays per leg.
+// the counterpart follows date, amount (negated) and notes; cleared and the card stay
+// per leg. Card balances move by the change on each leg.
 func (l *Ledger) UpdateTransaction(ctx context.Context, id string, in TxInput) error {
 	return l.inTx(ctx, func(q *gen.Queries) error {
 		old, err := q.GetTransaction(ctx, id)
@@ -173,33 +180,47 @@ func (l *Ledger) UpdateTransaction(ctx context.Context, id string, in TxInput) e
 				if err := q.DeleteTransaction(ctx, other.ID); err != nil {
 					return err
 				}
+				if err := moveCard(ctx, q, other.CardID, other.Amount, sql.NullString{}, 0); err != nil {
+					return err
+				}
 			}
 		}
 
 		row := gen.Transaction{
 			ID: id, AccountID: v.account.ID, Date: in.Date, Amount: in.Amount,
-			PayeeID: nullString(v.payeeID), CategoryID: nullString(v.category), Notes: in.Notes,
-			Cleared: boolInt(in.Cleared),
+			PayeeID: nullString(v.payeeID), CategoryID: nullString(v.category), CardID: nullString(in.CardID),
+			Notes: in.Notes, Cleared: boolInt(in.Cleared),
 		}
 		switch {
 		case keep != nil:
 			row.TransferID = nullString(keep.ID)
+			oldAmount := keep.Amount
 			keep.Date, keep.Amount, keep.Notes = in.Date, -in.Amount, in.Notes
 			keep.CategoryID = nullString(v.otherCategory)
 			if err := q.UpdateTransaction(ctx, updateParams(*keep)); err != nil {
 				return err
 			}
-			return q.UpdateTransaction(ctx, updateParams(row))
+			if err := moveCard(ctx, q, keep.CardID, oldAmount, keep.CardID, keep.Amount); err != nil {
+				return err
+			}
+			if err := q.UpdateTransaction(ctx, updateParams(row)); err != nil {
+				return err
+			}
 		case v.transfer != nil:
 			otherID := NewID()
 			row.TransferID = nullString(otherID)
 			if err := q.UpdateTransaction(ctx, updateParams(row)); err != nil {
 				return err
 			}
-			return l.insertCounterpart(ctx, q, otherID, id, in, v)
+			if err := l.insertCounterpart(ctx, q, otherID, id, in, v); err != nil {
+				return err
+			}
 		default:
-			return q.UpdateTransaction(ctx, updateParams(row))
+			if err := q.UpdateTransaction(ctx, updateParams(row)); err != nil {
+				return err
+			}
 		}
+		return moveCard(ctx, q, old.CardID, old.Amount, row.CardID, in.Amount)
 	})
 }
 
@@ -211,11 +232,21 @@ func (l *Ledger) DeleteTransaction(ctx context.Context, id string) error {
 			return notFound(err)
 		}
 		if t.TransferID.Valid {
-			if err := q.DeleteTransaction(ctx, t.TransferID.String); err != nil {
+			other, err := q.GetTransaction(ctx, t.TransferID.String)
+			if err != nil {
+				return err
+			}
+			if err := q.DeleteTransaction(ctx, other.ID); err != nil {
+				return err
+			}
+			if err := moveCard(ctx, q, other.CardID, other.Amount, sql.NullString{}, 0); err != nil {
 				return err
 			}
 		}
-		return q.DeleteTransaction(ctx, id)
+		if err := q.DeleteTransaction(ctx, id); err != nil {
+			return err
+		}
+		return moveCard(ctx, q, t.CardID, t.Amount, sql.NullString{}, 0)
 	})
 }
 
@@ -281,6 +312,15 @@ func validate(ctx context.Context, q *gen.Queries, in TxInput) (validated, error
 			return v, err
 		}
 	}
+	if in.CardID != "" {
+		c, err := q.GetCard(ctx, in.CardID)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return v, err
+		}
+		if err != nil || c.AccountID != a.ID {
+			return v, invalid("card", "pick a card of this account")
+		}
+	}
 	v.category, v.otherCategory = legCategories(a, v.transfer, in.CategoryID)
 	return v, nil
 }
@@ -319,6 +359,6 @@ func findOrCreatePayee(ctx context.Context, q *gen.Queries, name string) (string
 func updateParams(t gen.Transaction) gen.UpdateTransactionParams {
 	return gen.UpdateTransactionParams{
 		AccountID: t.AccountID, Date: t.Date, Amount: t.Amount, PayeeID: t.PayeeID,
-		CategoryID: t.CategoryID, Notes: t.Notes, Cleared: t.Cleared, TransferID: t.TransferID, ID: t.ID,
+		CategoryID: t.CategoryID, Notes: t.Notes, Cleared: t.Cleared, TransferID: t.TransferID, CardID: t.CardID, ID: t.ID,
 	}
 }
