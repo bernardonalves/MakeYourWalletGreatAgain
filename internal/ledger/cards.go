@@ -90,12 +90,12 @@ func (l *Ledger) DeleteCard(ctx context.Context, id string) error {
 	return l.q().DeleteCard(ctx, id)
 }
 
-// SetCardBalances sets the balance of every card of an account at once. They must
-// add up to the account balance.
+// SetCardBalances sets the balance of every card of an account at once, to what the
+// user sees on the cards. They are saved even when they don't add up to the account
+// balance; the account page then asks to check for missing transactions.
 func (l *Ledger) SetCardBalances(ctx context.Context, accountID string, balances map[string]int64) error {
 	return l.inTx(ctx, func(q *gen.Queries) error {
-		a, err := openAccount(ctx, q, accountID)
-		if err != nil {
+		if _, err := openAccount(ctx, q, accountID); err != nil {
 			return err
 		}
 		cards, err := q.ListAccountCards(ctx, accountID)
@@ -105,17 +105,10 @@ func (l *Ledger) SetCardBalances(ctx context.Context, accountID string, balances
 		if len(cards) != len(balances) {
 			return invalid("cards", "set a balance for every card of this account")
 		}
-		var sum int64
 		for _, c := range cards {
-			b, ok := balances[c.ID]
-			if !ok {
+			if _, ok := balances[c.ID]; !ok {
 				return invalid("cards", "set a balance for every card of this account")
 			}
-			sum += b
-		}
-		if sum != a.Balance {
-			return invalid("cards", "the cards add up to %s, but the account balance is %s: %s left to assign",
-				FormatAmount(sum), FormatAmount(a.Balance), FormatAmount(a.Balance-sum))
 		}
 		for _, c := range cards {
 			if err := q.SetCardBalance(ctx, gen.SetCardBalanceParams{Balance: balances[c.ID], ID: c.ID}); err != nil {

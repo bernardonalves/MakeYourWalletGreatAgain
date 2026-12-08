@@ -1,18 +1,18 @@
 # Cards
 
-Goal: an account can have several payment cards, and its balance is split across them. Each card stores its own balance, which you can set by hand. A transaction paid with a card moves that card's current balance. The cards always add up to the account balance, or the page shows by how much they're off.
+Goal: an account can have several payment cards, and its balance is split across them. Each card stores its own balance, which you can set by hand. A transaction paid with a card moves that card's current balance. When the cards don't add up to the account balance, the account page asks you to check that every transaction is registered.
 
 Out of scope:
-- The iPhone Shortcut and the JSON API don't set a card. Shortcut payments arrive with no card, so they put that account's cards off by the payment amount until you pick the card on the transaction or edit the balances.
+- The iPhone Shortcut and the JSON API don't set a card. Shortcut payments arrive with no card, so the cards no longer add up to the account balance until you pick the card on the transaction or edit the balances.
 - The budget, the sidebar and the Actual importer are unchanged.
 
 ## Done when
 
-1. You add two cards to an account and split its balance between them. The account page shows both balances and no warning.
-2. Adding a transaction paid with card A lowers card A's balance and the account balance by the same amount. Still no warning.
+1. You add two cards to an account and split its balance between them. The account page shows both balances and no notice.
+2. Adding a transaction paid with card A lowers card A's balance and the account balance by the same amount. Still no notice.
 3. Changing that transaction's amount or card moves the cards by the difference, starting from their current balances. Deleting it gives the amount back to the card.
-4. Adding a transaction with no card shows the cards as off by that amount, until you edit the balances or set the transaction's card.
-5. Saving card balances that don't add up to the account balance is refused, and the error says how much is left to assign.
+4. Adding a transaction with no card shows the notice, until you edit the balances or set the transaction's card.
+5. Card balances that don't add up to the account balance are saved as typed, and the cards section shows the notice.
 6. `mise run lint`, `mise run check-generated` and `mise run coverage` pass.
 
 ## Decisions
@@ -22,9 +22,9 @@ Out of scope:
 | Card balance | Stored on the card. Only two things change it: setting it by hand, and a write to a transaction that names the card. It is never recomputed from the card's transactions | The card holds what you say it holds. History doesn't override a balance you typed |
 | Transactions moving a card | Every write applies a difference to the card's current balance. **Create** adds the amount. **Delete** takes it back. **Edit** takes back the old amount from the old card, then adds the new amount to the new card | The cards move exactly as much as the account balance does, so a matching split stays matching |
 | Transactions without a card | Move the account balance only, so the cards drift. The account page shows the gap | The card isn't known; guessing one would hide mistakes |
-| Saving balances | All of an account's cards are saved together, and only when they add up to the account balance | This is the moment the user makes them match |
+| Saving balances | All of an account's cards are saved together, as typed, whatever their total. When the total differs from the account balance, the cards section asks to check that every transaction is registered | The balances are what the user sees on the cards. A gap usually means a missing transaction, which the user has to find |
 | Card and account | A card belongs to one account, set when it's added, never moved. A transaction's card must belong to the transaction's account | Keeps every card's balance inside one account's balance. To move a card, add it to the other account and delete the old one |
-| Deleting a card | Only when its balance is 0. Its transactions keep their data and lose the card | Same rule as closing an account. The other cards still add up |
+| Deleting a card | Only when its balance is 0. Its transactions keep their data and lose the card | Same rule as closing an account. The other cards' total doesn't change |
 | Transfers | Each leg has its own card or none, like `cleared`. Editing one leg never changes the other leg's card. When the edit changes the amount, the other leg's card (if any) still moves by its leg's difference | Cards belong to one account; the legs are in two |
 | Names | Required, unique per account regardless of case | Two cards with the same name in one account can't be told apart in a select |
 | Closed accounts | Their cards are hidden and can't be added or edited | Nothing to pay with |
@@ -84,7 +84,7 @@ Validation errors, as `ValidationError`:
 - **`CreateCard`:** the account must exist and be open. Name required and trimmed. A duplicate gives `a card named "X" already exists in this account`. New cards start at 0.
 - **`RenameCard`:** the same name rules.
 - **`DeleteCard`:** refused unless the balance is 0, with `move the remaining X to another card first`.
-- **`SetCardBalances`:** runs in one transaction. `balances` must hold exactly the account's cards. If they don't add up to the account balance, it fails with `the cards add up to X, but the account balance is Y: Z left to assign`.
+- **`SetCardBalances`:** runs in one transaction. `balances` must hold exactly the account's cards. Any total is saved.
 
 In `transactions.go`:
 - **New field:** `TxInput`, `Transaction` and `RegisterRow` get `CardID` (and `RegisterRow` gets `CardName`).
@@ -100,7 +100,7 @@ In `transactions.go`:
 Account page (`views.RegisterBody`), for open accounts only:
 - **Cards section** below the header, shown when the account has at least one card:
   - each card's name and balance (`class="money"`);
-  - when the cards' sum differs from the account balance, a warning: `Cards are off by Z` (Z = account balance - sum);
+  - when the cards' total differs from the account balance, a notice: `The cards add up to X, but this account should hold Y. Check that all of this account's transactions are registered.`;
   - an **Edit balances** button swaps the section in place for a form with one balance input per card, filled with the current balances, and the account balance shown above them;
   - **Save** re-renders the section, or re-renders the form with the error and a 422. **Cancel** re-renders the section.
 - **Account settings**, under Rename and Close:
@@ -136,14 +136,14 @@ Routes (session-authenticated, behind CSRF protection like the rest):
   - moving a transaction to another card takes the amount from one card and gives it to the other;
   - moving a transaction to another account takes it back from the old card;
   - a transfer edit moves the counterpart's card by its leg's difference, and deleting a transfer gives both legs back to their cards;
-  - setting balances requires the sum to equal the account balance, and the error states the amount left;
+  - setting balances saves any total, and needs a balance for every card;
   - a card from another account is refused;
   - deleting a card is refused while it holds money and allowed at 0, after which its transactions have no card;
   - duplicate names are refused regardless of case, while the same name in two accounts is allowed.
 - **`db`:** the triggers refuse a mismatched card on insert and update, and refuse moving a card.
 - **`web`:**
-  - the cards section shows the off-by warning only when the sum differs;
-  - the balances form returns 422 with the error;
+  - the cards section shows the notice only when the total differs;
+  - the balances form returns 422 when an amount doesn't parse;
   - the card select appears only for accounts with cards;
   - a row shows its card name.
 

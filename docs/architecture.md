@@ -54,9 +54,9 @@ The migrations in `internal/db/migrations` are the schema. The invariants worth 
 - **Tracking budget** (ported from Actual's `tracking.ts`): expense balance = budgeted + spent + previous balance if rollover was on last month; income balance = budgeted - received + the same carry. Spent counts on-budget accounts only. Hidden categories and hidden groups are left out of every total.
 - **Amounts** from users go through `ledger.ParseAmount`: the last `.` or `,` followed by 1-2 digits is the decimal separator, other separators and any kind of space are dropped, and the Unicode minus counts.
 - **Cards** (`docs/specs/cards.md`):
-  - `SetCardBalances` sets every card of an account at once, and only when they add up to the account balance.
+  - `SetCardBalances` sets every card of an account at once, as typed, whatever their total.
   - Every write to a transaction that names a card moves that card from its current balance (`moveCard`): create adds the amount, delete takes it back, edit takes the old amount off the old card and adds the new amount to the new card. Each transfer leg has its own card.
-  - A transaction with no card moves only the account, so the cards drift; the account page shows "Cards are off by Z" until the balances are set again.
+  - A transaction with no card moves only the account, so the cards drift. Whenever the cards' total differs from the account balance, the cards section asks to check that every transaction is registered.
   - A card is deleted only at a zero balance.
 - **Ordering** of a register: date descending, starting balances last within a day, then `sort_order` descending (insert time in milliseconds).
 
@@ -127,7 +127,7 @@ To check a change, compile with `--skip-sign`, convert the output with `plutil -
 - **Cleared**: the bank has the transaction. **Reconciled**: cleared and matched against a statement.
 - **Transfer**: money between two of your accounts; two linked rows.
 - **Starting balance**: the first transaction of an account, flagged `is_starting_balance`.
-- **Card**: a payment card in one account, holding part of that account's balance. **Off by**: the account balance minus the sum of its cards' balances.
+- **Card**: a payment card in one account, holding part of that account's balance.
 - **Rollover**: a category's balance carries into the next month. **Carried in**: the amount that arrived from last month.
 - **Uncategorized**: an on-budget transaction with no category that isn't a transfer between on-budget accounts or a starting balance. It doesn't count in the budget.
 - **Visible**: not hidden, and not in a hidden group.

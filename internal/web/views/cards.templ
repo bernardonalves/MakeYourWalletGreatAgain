@@ -2,8 +2,8 @@ package views
 
 import "mwga/internal/ledger"
 
-// CardsSection lists an account's cards and warns when they don't add up to the
-// account balance.
+// CardsSection lists an account's cards. When they don't add up to the account
+// balance, a notice asks to check that every transaction is registered.
 templ CardsSection(a ledger.Account, cards []ledger.Card) {
 	<section id="cards" class={ card + " mb-4 p-4" }>
 		<div class="mb-2 flex items-center justify-between gap-2">
@@ -18,16 +18,16 @@ templ CardsSection(a ledger.Account, cards []ledger.Card) {
 				</li>
 			}
 		</ul>
-		if off := cardsOff(a.Balance, cards); off != 0 {
+		if total := cardsTotal(cards); total != a.Balance {
 			<p class="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-200 dark:bg-amber-950 dark:text-amber-200 dark:ring-amber-900">
-				Cards are off by <span class="money">{ money(off) }</span>
+				The cards add up to <span class="money">{ money(total) }</span>, but this account should hold <span class="money">{ money(a.Balance) }</span>.
+				Check that all of this account's transactions are registered.
 			</p>
 		}
 	</section>
 }
 
-// CardBalancesForm sets every card's balance at once; Save only works when they add
-// up to the account balance.
+// CardBalancesForm sets every card's balance at once, to what the cards show.
 templ CardBalancesForm(a ledger.Account, cards []ledger.Card, values map[string]string, errMsg string) {
 	<form id="cards" hx-post={ "/accounts/" + a.ID + "/cards/balances" } hx-target="#cards" hx-swap="outerHTML" hx-disable="find button" class={ card + " mb-4 space-y-3 p-4" }>
 		<div class="flex items-center justify-between gap-2">

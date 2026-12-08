@@ -128,10 +128,10 @@ func accountCards(o FormOptions, accountID string) []ledger.Card {
 	return out
 }
 
-// cardsOff is how much of the account balance the cards don't account for.
-func cardsOff(balance int64, cards []ledger.Card) int64 {
+func cardsTotal(cards []ledger.Card) int64 {
+	var total int64
 	for _, c := range cards {
-		balance -= c.Balance
+		total += c.Balance
 	}
-	return balance
+	return total
 }

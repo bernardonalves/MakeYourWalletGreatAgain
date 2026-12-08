@@ -181,17 +181,21 @@ func TestTurningATransferIntoAPaymentGivesTheOtherCardBack(t *testing.T) {
 	wantCards(t, f.l, f.savings, map[string]int64{"Piggy": 0})
 }
 
-func TestSetCardBalancesMustMatchTheAccount(t *testing.T) {
+func TestSetCardBalancesSavesWhatTheUserSees(t *testing.T) {
 	f := setup(t)
 	ctx := context.Background()
 	a := must(t)(f.l.CreateCard(ctx, f.checking, "Visa"))
 	b := must(t)(f.l.CreateCard(ctx, f.checking, "Meal"))
 
-	wantError(t, f.l.SetCardBalances(ctx, f.checking, map[string]int64{a: 60000, b: 30000}),
-		"the cards add up to 900.00, but the account balance is 1,000.00: 100.00 left to assign")
 	wantError(t, f.l.SetCardBalances(ctx, f.checking, map[string]int64{a: 100000}), "every card")
 	wantError(t, f.l.SetCardBalances(ctx, f.checking, map[string]int64{a: 50000, "other": 50000}), "every card")
 	wantCards(t, f.l, f.checking, map[string]int64{"Visa": 0, "Meal": 0})
+
+	// 900.00 on cards against a 1,000.00 account balance is saved as typed.
+	if err := f.l.SetCardBalances(ctx, f.checking, map[string]int64{a: 60000, b: 30000}); err != nil {
+		t.Fatal(err)
+	}
+	wantCards(t, f.l, f.checking, map[string]int64{"Visa": 60000, "Meal": 30000})
 }
 
 func TestCardRules(t *testing.T) {
