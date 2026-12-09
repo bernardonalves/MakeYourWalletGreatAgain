@@ -63,7 +63,8 @@ templ RegisterBody(p RegisterPage) {
 					if !p.Account.OnBudget {
 						Off budget -
 					}
-					Cleared <span class="money">{ money(p.Account.ClearedBalance) }</span>
+					Cleared{ " " }
+					@ClearedBalance(p.Account.ClearedBalance, false)
 				</p>
 			</div>
 			<p class={ "text-xl font-semibold " + amountClass(p.Account.Balance) }><span class="money">{ money(p.Account.Balance) }</span></p>
@@ -167,27 +168,31 @@ templ accountSettings(p RegisterPage) {
 }
 
 // registerHeader names the columns of the desktop table; phones show two-line rows
-// without a header.
+// without a header. The last, unnamed column holds the cleared checks.
 templ registerHeader(offBudget bool) {
-	<li class={ "hidden gap-3 px-4 py-2 text-xs font-medium tracking-wide text-navy-500 uppercase lg:grid", registerColumns(offBudget) }>
-		<span>Date</span>
-		<span>Payee</span>
-		if !offBudget {
-			<span>Category</span>
-		}
-		<span>Notes</span>
-		<span class="text-right">Amount</span>
+	<li class="hidden items-center text-xs font-medium tracking-wide text-navy-500 uppercase lg:flex">
+		<div class={ "grid flex-1 gap-3 py-2 pr-1 pl-4", registerColumns(offBudget) }>
+			<span>Date</span>
+			<span>Payee</span>
+			if !offBudget {
+				<span>Category</span>
+			}
+			<span>Notes</span>
+			<span class="text-right">Amount</span>
+		</div>
+		<span class="w-12 shrink-0"></span>
 	</li>
 }
 
 // TxRow is one transaction; tapping it swaps in TxEditor. On phones it is two lines:
 // off-budget accounts have no categories, so their rows lead with the notes (or the
-// date) instead. On desktop it is a table row.
+// date) instead. On desktop it is a table row. The cleared check sits outside the
+// row's button, at the end, in both layouts.
 templ TxRow(r ledger.RegisterRow, from string, offBudget bool) {
-	<li id={ "tx-" + r.ID }>
-		<button type="button" hx-get={ "/transactions/" + r.ID + "/edit?from=" + url.QueryEscape(from) } hx-target={ "#tx-" + r.ID } hx-swap="outerHTML" class="block w-full text-left lg:hover:bg-navy-50 lg:dark:hover:bg-navy-800/40">
+	<li id={ "tx-" + r.ID } class="flex items-center lg:hover:bg-navy-50 lg:dark:hover:bg-navy-800/40">
+		<button type="button" hx-get={ "/transactions/" + r.ID + "/edit?from=" + url.QueryEscape(from) } hx-target={ "#tx-" + r.ID } hx-swap="outerHTML" class="block min-w-0 flex-1 text-left">
 			@txCells(r, offBudget)
-			<div class="flex items-center gap-3 px-4 py-3 lg:hidden">
+			<div class="flex items-center gap-3 py-3 pr-1 pl-4 lg:hidden">
 				<div class="min-w-0 flex-1">
 					if offBudget {
 						<p class="truncate">{ offBudgetTitle(r) }</p>
@@ -221,20 +226,18 @@ templ TxRow(r ledger.RegisterRow, from string, offBudget bool) {
 						</p>
 					}
 				</div>
-				<div class="text-right">
-					<p class={ amountClass(r.Amount) }><span class="money">{ money(r.Amount) }</span></p>
-					<p class="text-xs text-navy-400">
-						@clearedLabel(r)
-					</p>
-				</div>
+				<p class={ "text-right tabular-nums", amountClass(r.Amount) }><span class="money">{ money(r.Amount) }</span></p>
 			</div>
 		</button>
+		<div class="flex w-12 shrink-0 justify-center">
+			@clearedCheck(r, from)
+		</div>
 	</li>
 }
 
 // txCells is the desktop table row: date, payee (with the card), category, notes, amount.
 templ txCells(r ledger.RegisterRow, offBudget bool) {
-	<div class={ "hidden items-center gap-3 px-4 py-2 text-sm lg:grid", registerColumns(offBudget) }>
+	<div class={ "hidden items-center gap-3 py-2.5 pr-1 pl-4 text-sm lg:grid", registerColumns(offBudget) }>
 		<span class="text-navy-500 tabular-nums">{ r.Date }</span>
 		<span class="min-w-0">
 			<span class="block truncate">
@@ -258,21 +261,30 @@ templ txCells(r ledger.RegisterRow, offBudget bool) {
 			</span>
 		}
 		<span class="truncate text-navy-600 dark:text-navy-300" title={ r.Notes }>{ r.Notes }</span>
-		<span class="text-right">
-			<span class={ "block tabular-nums", amountClass(r.Amount) }><span class="money">{ money(r.Amount) }</span></span>
-			<span class="block text-xs text-navy-400">
-				@clearedLabel(r)
-			</span>
-		</span>
+		<span class={ "text-right tabular-nums", amountClass(r.Amount) }><span class="money">{ money(r.Amount) }</span></span>
 	</div>
 }
 
-templ clearedLabel(r ledger.RegisterRow) {
+// clearedCheck toggles a transaction's cleared flag in place. Reconciled transactions
+// show a lock instead; changing them goes through the editor, which warns first.
+templ clearedCheck(r ledger.RegisterRow, from string) {
 	if r.Reconciled {
-		reconciled
-	} else if r.Cleared {
-		cleared
+		<span title="Reconciled" class="flex size-7 items-center justify-center rounded-full bg-navy-200 text-navy-600 dark:bg-navy-700 dark:text-navy-200">
+			<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" class="size-3.5" aria-hidden="true"><rect x="4.5" y="9" width="11" height="7.5" rx="1.5"></rect><path d="M7 9V6.5a3 3 0 0 1 6 0V9"></path></svg>
+			<span class="sr-only">Reconciled</span>
+		</span>
+	} else {
+		<button type="button" hx-post={ "/transactions/" + r.ID + "/cleared?from=" + url.QueryEscape(from) } hx-vals={ clearedVals(!r.Cleared) } hx-target={ "#tx-" + r.ID } hx-swap="outerHTML" aria-pressed={ strconv.FormatBool(r.Cleared) } title={ clearedTitle(r.Cleared) } class={ "flex size-7 items-center justify-center rounded-full ring-1 transition", clearedClass(r.Cleared) }>
+			<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.25" class="size-4" aria-hidden="true"><path d="m5 10.5 3.25 3.25L15 7" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+			<span class="sr-only">Cleared</span>
+		</button>
 	}
+}
+
+// ClearedBalance is the account header's cleared total; toggling a check updates it
+// out of band.
+templ ClearedBalance(balance int64, oob bool) {
+	<span id="cleared-balance" { oobAttr(oob)... } class="money">{ money(balance) }</span>
 }
 
 // TxEditor replaces a TxRow while editing. Save, Cancel and Delete re-render the

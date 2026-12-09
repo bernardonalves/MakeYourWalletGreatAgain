@@ -341,3 +341,33 @@ func TestDeleteCategoryWithBudget(t *testing.T) {
 		t.Fatalf("category with only a rollover setting should delete: %v", err)
 	}
 }
+
+func TestSetClearedChangesOnlyThatLeg(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	visa := must(t)(f.l.CreateCard(ctx, f.checking, "Visa"))
+	id, _, err := f.l.CreateTransaction(ctx, TxInput{AccountID: f.checking, Date: "2026-12-01", Amount: -1000, TransferAccountID: f.savings, CardID: visa, Cleared: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, _, _ := f.l.Register(ctx, f.savings, 1)
+	other := rows[0].ID
+	if err := f.l.SetCleared(ctx, other, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.l.SetCleared(ctx, id, false); err != nil {
+		t.Fatal(err)
+	}
+	tx, _ := f.l.Transaction(ctx, id)
+	leg, _ := f.l.Transaction(ctx, other)
+	a, _ := f.l.Account(ctx, f.checking)
+	if tx.Cleared || !leg.Cleared || tx.Amount != -1000 || a.ClearedBalance != 100000 || cards(t, f.l, f.checking)["Visa"] != -1000 {
+		t.Fatalf("after unclearing: tx %+v, other leg %+v, cleared balance %d", tx, leg, a.ClearedBalance)
+	}
+	if row, err := f.l.RegisterRow(ctx, id); err != nil || row.Cleared || row.TransferAccountName != "Savings" || row.CardName != "Visa" {
+		t.Fatalf("register row: %+v %v", row, err)
+	}
+	if err := f.l.SetCleared(ctx, "missing", true); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("missing transaction: %v", err)
+	}
+}

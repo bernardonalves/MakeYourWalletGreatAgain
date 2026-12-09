@@ -73,13 +73,35 @@ func (l *Ledger) Register(ctx context.Context, accountID string, page int) ([]Re
 	}
 	out := make([]RegisterRow, len(rows))
 	for i, r := range rows {
-		out[i] = RegisterRow{
-			ID: r.ID, Date: r.Date, Amount: r.Amount, Notes: r.Notes,
-			Payee: r.PayeeName.String, TransferAccountName: r.TransferAccountName.String,
-			Category: r.CategoryName.String, CardName: r.CardName.String, Cleared: r.Cleared == 1, Reconciled: r.Reconciled == 1,
-		}
+		out[i] = toRegisterRow(r)
 	}
 	return out, int(total), nil
+}
+
+// RegisterRow returns one transaction as its account's register shows it.
+func (l *Ledger) RegisterRow(ctx context.Context, id string) (RegisterRow, error) {
+	r, err := l.q().GetRegisterRow(ctx, id)
+	if err != nil {
+		return RegisterRow{}, notFound(err)
+	}
+	return toRegisterRow(gen.ListRegisterRow(r)), nil
+}
+
+func toRegisterRow(r gen.ListRegisterRow) RegisterRow {
+	return RegisterRow{
+		ID: r.ID, Date: r.Date, Amount: r.Amount, Notes: r.Notes,
+		Payee: r.PayeeName.String, TransferAccountName: r.TransferAccountName.String,
+		Category: r.CategoryName.String, CardName: r.CardName.String, Cleared: r.Cleared == 1, Reconciled: r.Reconciled == 1,
+	}
+}
+
+// SetCleared marks one transaction (one leg of a transfer) cleared or not. Nothing
+// else changes: not the amount, the other leg, or any card balance.
+func (l *Ledger) SetCleared(ctx context.Context, id string, cleared bool) error {
+	if _, err := l.q().GetTransaction(ctx, id); err != nil {
+		return notFound(err)
+	}
+	return l.q().SetTransactionCleared(ctx, gen.SetTransactionClearedParams{Cleared: boolInt(cleared), ID: id})
 }
 
 func (l *Ledger) Transaction(ctx context.Context, id string) (Transaction, error) {

@@ -130,6 +130,27 @@ func registerColumns(offBudget bool) string {
 	return "lg:grid-cols-[6.5rem_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.5fr)_7.5rem]"
 }
 
+func clearedVals(cleared bool) string {
+	if cleared {
+		return `{"cleared":"1"}`
+	}
+	return `{"cleared":"0"}`
+}
+
+func clearedTitle(cleared bool) string {
+	if cleared {
+		return "Cleared: tap to mark as not cleared"
+	}
+	return "Not cleared: tap to mark as cleared"
+}
+
+func clearedClass(cleared bool) string {
+	if cleared {
+		return "bg-emerald-600 text-white ring-emerald-600 hover:bg-emerald-700 dark:bg-emerald-600"
+	}
+	return "text-transparent ring-navy-300 hover:text-navy-300 dark:ring-navy-600 dark:hover:text-navy-600"
+}
+
 // accountCards are the cards a transaction in the account can be paid with.
 func accountCards(o FormOptions, accountID string) []ledger.Card {
 	var out []ledger.Card

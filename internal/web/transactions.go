@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/a-h/templ"
 	"github.com/go-chi/chi/v5"
 
 	"mwga/internal/ledger"
@@ -133,6 +134,35 @@ func (s *Server) deleteTransaction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.renderFrom(w, r, r.URL.Query().Get("from"))
+}
+
+// setCleared flips one row's cleared check and updates the account's cleared total.
+func (s *Server) setCleared(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	id := chi.URLParam(r, "id")
+	if err := s.ledger.SetCleared(ctx, id, r.FormValue("cleared") == "1"); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	t, err := s.ledger.Transaction(ctx, id)
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	a, err := s.ledger.Account(ctx, t.AccountID)
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	row, err := s.ledger.RegisterRow(ctx, id)
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	s.render(w, r, http.StatusOK, templ.Join(
+		views.TxRow(row, r.URL.Query().Get("from"), !a.OnBudget),
+		views.ClearedBalance(a.ClearedBalance, true),
+	))
 }
 
 func readTxForm(r *http.Request) views.TxForm {

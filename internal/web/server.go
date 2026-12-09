@@ -92,6 +92,7 @@ func (s *Server) Handler() http.Handler {
 			r.Get("/transactions/{id}/edit", s.editTransaction)
 			r.Post("/transactions/{id}", s.updateTransaction)
 			r.Post("/transactions/{id}/delete", s.deleteTransaction)
+			r.Post("/transactions/{id}/cleared", s.setCleared)
 			r.Get("/refresh", s.refresh)
 
 			r.Get("/categories", s.categories)

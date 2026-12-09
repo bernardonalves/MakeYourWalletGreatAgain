@@ -649,3 +649,28 @@ func TestAccountToolbar(t *testing.T) {
 		t.Fatalf("settings error: %d", rec.Code)
 	}
 }
+
+func TestClearedCheck(t *testing.T) {
+	ts := newTestServer(t)
+	ctx := context.Background()
+	chk, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", OnBudget: true})
+	id, _, _ := ts.l.CreateTransaction(ctx, ledger.TxInput{AccountID: chk, Date: "2026-12-09", Amount: -1250, PayeeName: "Market", Cleared: true})
+	from := "register:" + chk + ":1"
+
+	body := ts.do(t, httptest.NewRequest(http.MethodGet, "/accounts/"+chk, nil)).Body.String()
+	if !strings.Contains(body, `hx-post="/transactions/`+id+`/cleared?from=`) || !strings.Contains(body, `aria-pressed="true"`) || !strings.Contains(body, `Cleared <span id="cleared-balance" class="money">-12.50</span>`) {
+		t.Fatalf("cleared check or total missing: %s", body)
+	}
+
+	for _, c := range []struct{ value, pressed, total string }{{"0", "false", "0.00"}, {"1", "true", "-12.50"}} {
+		rec := ts.post(t, "/transactions/"+id+"/cleared?from="+url.QueryEscape(from), url.Values{"cleared": {c.value}})
+		got := rec.Body.String()
+		if rec.Code != http.StatusOK || !strings.HasPrefix(got, `<li id="tx-`+id+`"`) || !strings.Contains(got, `aria-pressed="`+c.pressed+`"`) ||
+			!strings.Contains(got, `<span id="cleared-balance" hx-swap-oob="true" class="money">`+c.total+`</span>`) {
+			t.Fatalf("cleared=%s: %d %s", c.value, rec.Code, got)
+		}
+	}
+	if rec := ts.post(t, "/transactions/nope/cleared", url.Values{"cleared": {"1"}}); rec.Code != http.StatusNotFound {
+		t.Fatalf("missing transaction: %d", rec.Code)
+	}
+}
