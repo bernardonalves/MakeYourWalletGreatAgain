@@ -73,11 +73,11 @@ templ RegisterBody(p RegisterPage) {
 			if !p.Account.Closed {
 				<button type="button" data-show="add-row" class={ tile + " bg-navy-900 text-white hover:bg-navy-800 dark:bg-navy-600 dark:hover:bg-navy-500" }>
 					@iconAdd()
-					Add transaction
+					<span>Add<br/>transaction</span>
 				</button>
 				<button type="button" data-toggle="cards" class={ tile + " " + tileOutline + " cards-open:bg-navy-200 cards-open:ring-navy-300 dark:cards-open:bg-navy-800 dark:cards-open:ring-navy-700" }>
 					@iconCard()
-					Cards
+					<span>Card<br/>Details</span>
 					if len(p.Cards) > 0 && cardsTotal(p.Cards) != p.Account.Balance {
 						<span class="absolute top-2 right-2 size-2 rounded-full bg-amber-500" title="The cards don't add up to the account balance"></span>
 					}
@@ -85,7 +85,7 @@ templ RegisterBody(p RegisterPage) {
 			}
 			<button type="button" data-dialog="account-settings" class={ tile + " " + tileOutline }>
 				@iconSettings()
-				Settings
+				<span>Account<br/>Settings</span>
 			</button>
 		</div>
 		if !p.Account.Closed {
