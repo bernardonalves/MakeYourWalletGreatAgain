@@ -117,6 +117,15 @@ func offBudgetSubtitle(r ledger.RegisterRow) string {
 	return strings.Join(parts, " - ")
 }
 
+// registerColumns are the desktop table columns: date, payee, category (on-budget
+// accounts only), notes and amount.
+func registerColumns(offBudget bool) string {
+	if offBudget {
+		return "lg:grid-cols-[6.5rem_minmax(0,1fr)_minmax(0,1.5fr)_7.5rem]"
+	}
+	return "lg:grid-cols-[6.5rem_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.5fr)_7.5rem]"
+}
+
 // accountCards are the cards a transaction in the account can be paid with.
 func accountCards(o FormOptions, accountID string) []ledger.Card {
 	var out []ledger.Card

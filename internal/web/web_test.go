@@ -557,3 +557,34 @@ func TestHomePage(t *testing.T) {
 		t.Fatalf("phone tabs: %v", hrefs)
 	}
 }
+
+func TestRegisterTableOnDesktop(t *testing.T) {
+	ts := newTestServer(t)
+	ctx := context.Background()
+	chk, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", OnBudget: true})
+	inv, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Brokerage", OnBudget: false})
+	g, _ := ts.l.CreateCategoryGroup(ctx, "Food", false)
+	cat, _ := ts.l.CreateCategory(ctx, g, "Groceries")
+	visa, _ := ts.l.CreateCard(ctx, chk, "Visa")
+	ts.l.CreateTransaction(ctx, ledger.TxInput{AccountID: chk, Date: "2026-12-09", Amount: -1250, PayeeName: "Market", CategoryID: cat, CardID: visa, Notes: "weekly shop"})
+	ts.l.CreateTransaction(ctx, ledger.TxInput{AccountID: inv, Date: "2026-12-09", Amount: 500, Notes: "dividend"})
+
+	body := ts.do(t, httptest.NewRequest(http.MethodGet, "/accounts/"+chk, nil)).Body.String()
+	header := body[strings.Index(body, "<span>Date</span>"):]
+	header = header[:strings.Index(header, "</li>")]
+	if !strings.Contains(header, "<span>Payee</span>") || !strings.Contains(header, "<span>Category</span>") || !strings.Contains(header, "<span>Notes</span>") || !strings.Contains(header, "Amount") {
+		t.Fatalf("on-budget header: %s", header)
+	}
+	cells := body[strings.Index(body, `tabular-nums">2026-12-09</span>`):]
+	cells = cells[:strings.Index(cells, "</li>")]
+	for _, want := range []string{">Market<", ">Visa<", ">Groceries<", `title="weekly shop"`, "-12.50"} {
+		if !strings.Contains(cells, want) {
+			t.Errorf("row cells lack %s: %s", want, cells)
+		}
+	}
+
+	body = ts.do(t, httptest.NewRequest(http.MethodGet, "/accounts/"+inv, nil)).Body.String()
+	if strings.Contains(body, "<span>Category</span>") || !strings.Contains(body, `title="dividend"`) {
+		t.Fatal("off-budget table has a Category column or lacks the notes")
+	}
+}
