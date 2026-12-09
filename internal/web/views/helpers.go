@@ -28,7 +28,11 @@ const (
 	subtle = "rounded-lg border border-navy-300 px-3 py-2 text-sm dark:border-navy-700"
 	danger = "rounded-lg border border-rose-300 px-3 py-2 text-sm text-rose-700 dark:border-rose-800 dark:text-rose-400"
 	card   = "rounded-xl bg-white shadow-sm ring-1 ring-navy-200 dark:bg-navy-900 dark:ring-navy-800"
-	link   = "font-medium text-navy-700 underline underline-offset-2 hover:text-navy-950 dark:text-navy-300 dark:hover:text-white"
+
+	// tile is a square toolbar button: icon on top, label below, all the same size.
+	tile        = "relative flex size-26 flex-col items-center justify-center gap-2 rounded-xl px-1 text-center text-xs leading-tight font-medium [&>svg]:size-6"
+	tileOutline = "bg-white text-navy-700 shadow-sm ring-1 ring-navy-200 hover:bg-navy-50 dark:bg-navy-900 dark:text-navy-200 dark:ring-navy-800 dark:hover:bg-navy-800"
+	link        = "font-medium text-navy-700 underline underline-offset-2 hover:text-navy-950 dark:text-navy-300 dark:hover:text-white"
 )
 
 // budgetInput renders a budget amount for an input: empty for zero, signed otherwise.
