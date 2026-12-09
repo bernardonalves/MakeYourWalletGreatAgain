@@ -588,3 +588,64 @@ func TestRegisterTableOnDesktop(t *testing.T) {
 		t.Fatal("off-budget table has a Category column or lacks the notes")
 	}
 }
+
+func TestAccountToolbar(t *testing.T) {
+	ts := newTestServer(t)
+	ctx := context.Background()
+	chk, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", OnBudget: true, StartingBalance: 1000})
+	empty, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Savings", OnBudget: true})
+	get := func(path string, cookies ...*http.Cookie) string {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		for _, c := range cookies {
+			req.AddCookie(c)
+		}
+		return ts.do(t, req).Body.String()
+	}
+
+	body := get("/accounts/" + chk)
+	for _, want := range []string{`data-show="add-row"`, `data-toggle="cards"`, `data-dialog="account-settings"`, `id="add-row" hidden`, `<dialog id="account-settings" aria-labelledby`, "No cards yet"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("account page lacks %s", want)
+		}
+	}
+	if strings.Index(body, `id="add-row"`) > strings.Index(body, `id="tx-`) {
+		t.Error("the add row is not above the transactions")
+	}
+	if strings.Contains(body, `class="cards-open`) || strings.Contains(body, " cards-open\"") {
+		t.Error("cards panel open without the preference")
+	}
+	if !strings.Contains(get("/accounts/"+empty), `<li id="add-row" class=`) {
+		t.Error("add row hidden on an account without transactions")
+	}
+
+	// After adding, the row stays open for the next transaction.
+	rec := ts.post(t, "/transactions", url.Values{"id": {ledger.NewID()}, "account_id": {chk}, "date": {"2026-12-09"}, "kind": {"expense"}, "amount": {"1"}})
+	if !strings.Contains(rec.Body.String(), `<li id="add-row" class=`) {
+		t.Error("add row closed after adding")
+	}
+
+	// The Cards toggle is a preference, rendered as a class on <html>.
+	rec = ts.post(t, "/preferences", url.Values{"cards": {"1"}})
+	var cards *http.Cookie
+	for _, c := range rec.Result().Cookies() {
+		if c.Name == cardsCookie {
+			cards = c
+		}
+	}
+	if cards == nil || cards.Value != "1" || !strings.Contains(get("/accounts/"+chk, cards), "cards-open") {
+		t.Fatal("cards preference not stored or not rendered")
+	}
+
+	// A mismatch puts a dot on the Cards button.
+	visa, _ := ts.l.CreateCard(ctx, chk, "Visa")
+	ts.l.SetCardBalances(ctx, chk, map[string]int64{visa: 1})
+	if !strings.Contains(get("/accounts/"+chk), `title="The cards don't add up`) {
+		t.Error("no dot on the Cards button when the cards don't add up")
+	}
+
+	// A settings error comes back with the modal set to open itself.
+	rec = ts.post(t, "/accounts/"+chk, url.Values{"name": {"Savings"}})
+	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), `<dialog id="account-settings" data-open`) || !strings.Contains(rec.Body.String(), "already exists") {
+		t.Fatalf("settings error: %d", rec.Code)
+	}
+}

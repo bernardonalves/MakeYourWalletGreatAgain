@@ -68,62 +68,95 @@ templ RegisterBody(p RegisterPage) {
 			</div>
 			<p class={ "text-xl font-semibold " + amountClass(p.Account.Balance) }><span class="money">{ money(p.Account.Balance) }</span></p>
 		</div>
-		if !p.Account.Closed && len(p.Cards) > 0 {
-			@CardsSection(p.Account, p.Cards)
-		}
-		<details class={ card + " mb-4 p-4" } open?={ p.SettingsOpen }>
-			<summary class="cursor-pointer text-sm font-medium text-navy-500">Account settings</summary>
-			<div class="mt-4 space-y-4">
-				@ErrorBanner(p.AccountError)
-				<form hx-post={ "/accounts/" + p.Account.ID } hx-target="#register" hx-swap="outerHTML" hx-disable="find button" class="flex gap-2">
-					<input name="name" value={ p.Account.Name } required aria-label="Account name" class={ input }/>
-					<button class={ subtle }>Rename</button>
-				</form>
-				if p.Account.Closed {
-					<button hx-post={ "/accounts/" + p.Account.ID + "/reopen" } hx-target="#register" hx-swap="outerHTML" class={ subtle }>Reopen account</button>
+		<div class="mb-4 flex flex-wrap gap-2">
+			if !p.Account.Closed {
+				<button type="button" data-show="add-row" class={ button + " text-sm" }>Add transaction</button>
+				<button type="button" data-toggle="cards" class={ subtle + " flex items-center gap-2 cards-open:bg-navy-200 dark:cards-open:bg-navy-800" }>
+					Cards
+					if len(p.Cards) > 0 && cardsTotal(p.Cards) != p.Account.Balance {
+						<span class="size-2 rounded-full bg-amber-500" title="The cards don't add up to the account balance"></span>
+					}
+				</button>
+			}
+			<button type="button" data-dialog="account-settings" class={ subtle }>Settings</button>
+		</div>
+		if !p.Account.Closed {
+			<div class="hidden cards-open:block">
+				if len(p.Cards) > 0 {
+					@CardsSection(p.Account, p.Cards)
 				} else {
-					<button hx-post={ "/accounts/" + p.Account.ID + "/close" } hx-confirm="Close this account?" hx-target="#register" hx-swap="outerHTML" class={ danger }>Close account</button>
-					<p class="text-sm text-navy-500">Only accounts with a zero balance can be closed.</p>
-					@cardSettings(p.Account, p.Cards)
+					<p class={ card + " mb-4 p-4 text-sm text-navy-500" }>No cards yet. Add them in Settings.</p>
 				}
 			</div>
-		</details>
-		if !p.Account.Closed {
-			<details class={ card + " mb-6 p-4" } open?={ p.AddOpen || len(p.Rows) == 0 }>
-				<summary class="cursor-pointer font-medium">Add transaction</summary>
-				<form hx-post="/transactions" hx-target="#register" hx-swap="outerHTML" hx-disable="find button[type=submit]" class="mt-4 space-y-4">
-					<input type="hidden" name="account_id" value={ p.Account.ID }/>
-					@TxFields(p.Form, p.Options, false)
-					<button type="submit" class={ button + " w-full" }>Add</button>
-				</form>
-			</details>
 		}
-		if len(p.Rows) == 0 {
-			<p class="text-center text-navy-500">No transactions yet.</p>
-		} else {
-			<ul class={ card + " divide-y divide-navy-200 dark:divide-navy-800" }>
-				@registerHeader(!p.Account.OnBudget)
-				for _, r := range p.Rows {
-					@TxRow(r, p.From, !p.Account.OnBudget)
-				}
-			</ul>
-			if p.Pages > 1 {
-				<nav class="mt-4 flex items-center justify-between text-sm">
-					if p.Page > 1 {
-						<a href={ templ.URL(pageURL(p.Account.ID, p.Page-1)) } class={ subtle }>Newer</a>
-					} else {
-						<span></span>
-					}
-					<span class="text-navy-500">Page { strconv.Itoa(p.Page) } of { strconv.Itoa(p.Pages) }</span>
-					if p.Page < p.Pages {
-						<a href={ templ.URL(pageURL(p.Account.ID, p.Page+1)) } class={ subtle }>Older</a>
-					} else {
-						<span></span>
-					}
-				</nav>
+		@accountSettings(p)
+		<ul class={ card + " divide-y divide-navy-200 dark:divide-navy-800" }>
+			@registerHeader(!p.Account.OnBudget)
+			if !p.Account.Closed {
+				<li id="add-row" hidden?={ !p.AddOpen && len(p.Rows) > 0 } class="bg-navy-100 px-4 py-4 dark:bg-navy-800/60">
+					<form hx-post="/transactions" hx-target="#register" hx-swap="outerHTML" hx-disable="find button[type=submit]" class="space-y-4">
+						<input type="hidden" name="account_id" value={ p.Account.ID }/>
+						@TxFields(p.Form, p.Options, false)
+						<div class="flex gap-2">
+							<button type="submit" class={ button + " flex-1" }>Add</button>
+							<button type="button" data-show="add-row" class={ subtle }>Cancel</button>
+						</div>
+					</form>
+				</li>
 			}
+			for _, r := range p.Rows {
+				@TxRow(r, p.From, !p.Account.OnBudget)
+			}
+			if len(p.Rows) == 0 {
+				<li class="px-4 py-6 text-center text-navy-500">No transactions yet.</li>
+			}
+		</ul>
+		if p.Pages > 1 {
+			<nav class="mt-4 flex items-center justify-between text-sm">
+				if p.Page > 1 {
+					<a href={ templ.URL(pageURL(p.Account.ID, p.Page-1)) } class={ subtle }>Newer</a>
+				} else {
+					<span></span>
+				}
+				<span class="text-navy-500">Page { strconv.Itoa(p.Page) } of { strconv.Itoa(p.Pages) }</span>
+				if p.Page < p.Pages {
+					<a href={ templ.URL(pageURL(p.Account.ID, p.Page+1)) } class={ subtle }>Older</a>
+				} else {
+					<span></span>
+				}
+			</nav>
 		}
 	</div>
+}
+
+// accountSettings is the Settings modal: rename, close or reopen, and the cards.
+// After a settings error or a card change the page comes back with data-open, and
+// app.js opens it again.
+templ accountSettings(p RegisterPage) {
+	<dialog id="account-settings" data-open?={ p.SettingsOpen } aria-labelledby="account-settings-title" class="m-auto w-[calc(100%-2rem)] max-w-lg rounded-xl bg-white text-navy-900 shadow-xl backdrop:bg-navy-950/60 dark:bg-navy-900 dark:text-navy-100">
+		<div class="space-y-4 p-5">
+			<div class="flex items-center justify-between gap-4">
+				<h2 id="account-settings-title" class="text-lg font-semibold">Account settings</h2>
+				<form method="dialog">
+					<button aria-label="Close" class="rounded-md p-1 text-navy-500 hover:bg-navy-100 dark:hover:bg-navy-800">
+						<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" class="size-5" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15" stroke-linecap="round"></path></svg>
+					</button>
+				</form>
+			</div>
+			@ErrorBanner(p.AccountError)
+			<form hx-post={ "/accounts/" + p.Account.ID } hx-target="#register" hx-swap="outerHTML" hx-disable="find button" class="flex gap-2">
+				<input name="name" value={ p.Account.Name } required aria-label="Account name" class={ input }/>
+				<button class={ subtle }>Rename</button>
+			</form>
+			if p.Account.Closed {
+				<button hx-post={ "/accounts/" + p.Account.ID + "/reopen" } hx-target="#register" hx-swap="outerHTML" class={ subtle }>Reopen account</button>
+			} else {
+				<button hx-post={ "/accounts/" + p.Account.ID + "/close" } hx-confirm="Close this account?" hx-target="#register" hx-swap="outerHTML" class={ danger }>Close account</button>
+				<p class="text-sm text-navy-500">Only accounts with a zero balance can be closed.</p>
+				@cardSettings(p.Account, p.Cards)
+			}
+		</div>
+	</dialog>
 }
 
 // registerHeader names the columns of the desktop table; phones show two-line rows

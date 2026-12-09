@@ -78,7 +78,7 @@ Each entry records a choice, why it was made, and what it costs. Add one when yo
 
 ## 13. Preferences in cookies, rendered by the server (2026-12-06)
 
-- **Decision:** theme and privacy mode are per-browser cookies, applied as classes on `<html>` when the page renders.
+- **Decision:** theme, privacy mode and the account page's cards panel (added 2026-12-09) are per-browser cookies, applied as classes on `<html>` when the page renders.
 - **Why:** no flash of the wrong theme, no inline script (the CSP forbids it), and phone and laptop can differ.
 
 ## 14. Gitea Actions, Gitea-native (2026-12-07)

@@ -24,6 +24,7 @@ const (
 	sessionCookie = "mwga_session"
 	themeCookie   = "mwga_theme"
 	privacyCookie = "mwga_privacy"
+	cardsCookie   = "mwga_cards"
 )
 
 type Server struct {
@@ -185,6 +186,9 @@ func (s *Server) savePreferences(w http.ResponseWriter, r *http.Request) {
 	if p := r.FormValue("privacy"); p == "1" || p == "0" {
 		set(privacyCookie, p)
 	}
+	if c := r.FormValue("cards"); c == "1" || c == "0" {
+		set(cardsCookie, c)
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -229,6 +233,9 @@ func (s *Server) pageContext(r *http.Request) context.Context {
 	}
 	if c, err := r.Cookie(privacyCookie); err == nil {
 		p.Privacy = c.Value == "1"
+	}
+	if c, err := r.Cookie(cardsCookie); err == nil {
+		p.CardsOpen = c.Value == "1"
 	}
 	ctx = views.WithPrefs(ctx, p)
 	u, ok := ctx.Value(userKey{}).(auth.User)

@@ -16,14 +16,16 @@ document.addEventListener("submit", (e) => {
   });
 });
 
-// Sidebar toggles: switch the class on <html> right away, then let the server
-// store the choice in a cookie so the next page renders the same way.
+// Toggles (theme, privacy, the account page's cards panel): switch the class on
+// <html> right away, then let the server store the choice in a cookie so the next
+// page renders the same way.
 document.addEventListener("click", (e) => {
   const button = e.target.closest("[data-toggle]");
   if (!button) return;
   const root = document.documentElement;
   const body = new URLSearchParams();
-  if (button.dataset.toggle === "theme") {
+  const name = button.dataset.toggle;
+  if (name === "theme") {
     const dark = root.classList.contains("dark") ||
       (!root.classList.contains("light") && matchMedia("(prefers-color-scheme: dark)").matches);
     const next = dark ? "light" : "dark";
@@ -31,7 +33,30 @@ document.addEventListener("click", (e) => {
     root.classList.add(next);
     body.set("theme", next);
   } else {
-    body.set("privacy", root.classList.toggle("privacy") ? "1" : "0");
+    const cls = name === "cards" ? "cards-open" : "privacy";
+    body.set(name, root.classList.toggle(cls) ? "1" : "0");
   }
   fetch("/preferences", { method: "POST", body });
 });
+
+// data-show buttons show or hide an element by id; a shown form gets its amount focused.
+document.addEventListener("click", (e) => {
+  const button = e.target.closest("[data-show]");
+  if (!button) return;
+  const target = document.getElementById(button.dataset.show);
+  target.hidden = !target.hidden;
+  if (!target.hidden) target.querySelector("input[name=amount]")?.focus();
+});
+
+// Modals: data-dialog buttons open a <dialog>, a click on its backdrop closes it, and
+// a dialog rendered with data-open (after a settings error) opens by itself.
+document.addEventListener("click", (e) => {
+  const button = e.target.closest("[data-dialog]");
+  if (button) document.getElementById(button.dataset.dialog).showModal();
+  if (e.target.tagName === "DIALOG") e.target.close();
+});
+function openDialogs() {
+  document.querySelectorAll("dialog[data-open]:not([open])").forEach((d) => d.showModal());
+}
+document.addEventListener("DOMContentLoaded", openDialogs);
+document.addEventListener("htmx:after:swap", openDialogs);

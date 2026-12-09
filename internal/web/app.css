@@ -34,6 +34,9 @@
 /* Privacy mode: <html class="privacy"> blurs every amount until hovered or focused. */
 @custom-variant privacy (&:where(.privacy, .privacy *));
 
+/* The account page's cards panel, opened by the Cards button and kept open across pages. */
+@custom-variant cards-open (&:where(.cards-open, .cards-open *));
+
 html { color-scheme: light dark; }
 html.light { color-scheme: light; }
 html.dark { color-scheme: dark; }
