@@ -146,9 +146,9 @@ func clearedTitle(cleared bool) string {
 
 func clearedClass(cleared bool) string {
 	if cleared {
-		return "bg-emerald-600 text-white ring-emerald-600 hover:bg-emerald-700 dark:bg-emerald-600"
+		return "bg-emerald-600 text-white ring-emerald-600 group-hover:bg-emerald-700 dark:bg-emerald-600"
 	}
-	return "text-transparent ring-navy-300 hover:text-navy-300 dark:ring-navy-600 dark:hover:text-navy-600"
+	return "text-transparent ring-navy-300 group-hover:text-navy-300 dark:ring-navy-600 dark:group-hover:text-navy-600"
 }
 
 // accountCards are the cards a transaction in the account can be paid with.

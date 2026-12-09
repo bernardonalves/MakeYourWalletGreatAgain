@@ -180,7 +180,7 @@ templ registerHeader(offBudget bool) {
 			<span>Notes</span>
 			<span class="text-right">Amount</span>
 		</div>
-		<span class="w-12 shrink-0"></span>
+		<span class="w-10 shrink-0"></span>
 	</li>
 }
 
@@ -229,7 +229,7 @@ templ TxRow(r ledger.RegisterRow, from string, offBudget bool) {
 				<p class={ "text-right tabular-nums", amountClass(r.Amount) }><span class="money">{ money(r.Amount) }</span></p>
 			</div>
 		</button>
-		<div class="flex w-12 shrink-0 justify-center">
+		<div class="flex w-10 shrink-0 justify-center">
 			@clearedCheck(r, from)
 		</div>
 	</li>
@@ -266,16 +266,21 @@ templ txCells(r ledger.RegisterRow, offBudget bool) {
 }
 
 // clearedCheck toggles a transaction's cleared flag in place. Reconciled transactions
-// show a lock instead; changing them goes through the editor, which warns first.
+// show a lock instead; changing them goes through the editor, which warns first. The
+// circle is small, but the button around it keeps a 36px tap area.
 templ clearedCheck(r ledger.RegisterRow, from string) {
 	if r.Reconciled {
-		<span title="Reconciled" class="flex size-7 items-center justify-center rounded-full bg-navy-200 text-navy-600 dark:bg-navy-700 dark:text-navy-200">
-			<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" class="size-3.5" aria-hidden="true"><rect x="4.5" y="9" width="11" height="7.5" rx="1.5"></rect><path d="M7 9V6.5a3 3 0 0 1 6 0V9"></path></svg>
+		<span title="Reconciled" class="flex size-9 items-center justify-center">
+			<span class="flex size-5 items-center justify-center rounded-full bg-navy-200 text-navy-600 dark:bg-navy-700 dark:text-navy-200">
+				<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" class="size-3" aria-hidden="true"><rect x="4.5" y="9" width="11" height="7.5" rx="1.5"></rect><path d="M7 9V6.5a3 3 0 0 1 6 0V9"></path></svg>
+			</span>
 			<span class="sr-only">Reconciled</span>
 		</span>
 	} else {
-		<button type="button" hx-post={ "/transactions/" + r.ID + "/cleared?from=" + url.QueryEscape(from) } hx-vals={ clearedVals(!r.Cleared) } hx-target={ "#tx-" + r.ID } hx-swap="outerHTML" aria-pressed={ strconv.FormatBool(r.Cleared) } title={ clearedTitle(r.Cleared) } class={ "flex size-7 items-center justify-center rounded-full ring-1 transition", clearedClass(r.Cleared) }>
-			<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.25" class="size-4" aria-hidden="true"><path d="m5 10.5 3.25 3.25L15 7" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+		<button type="button" hx-post={ "/transactions/" + r.ID + "/cleared?from=" + url.QueryEscape(from) } hx-vals={ clearedVals(!r.Cleared) } hx-target={ "#tx-" + r.ID } hx-swap="outerHTML" aria-pressed={ strconv.FormatBool(r.Cleared) } title={ clearedTitle(r.Cleared) } class="group flex size-9 items-center justify-center">
+			<span class={ "flex size-5 items-center justify-center rounded-full ring-1 transition", clearedClass(r.Cleared) }>
+				<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.5" class="size-3" aria-hidden="true"><path d="m5 10.5 3.25 3.25L15 7" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+			</span>
 			<span class="sr-only">Cleared</span>
 		</button>
 	}
