@@ -33,7 +33,7 @@ Out of scope:
 | New user | The admin types a username. mwga makes a random 16-character password and shows it once | The owner's choice; the user changes it in Settings > Password |
 | Reset password | A new random password, shown once. The user's sessions all end; their API tokens keep working | The owner's choice |
 | Deactivate | The user can't log in, and their sessions end at once: deleted, and `SessionUser` refuses inactive users anyway. Their API tokens stop working too, until they are activated again. The tokens are kept | A deactivated person shouldn't keep adding transactions through the Shortcut |
-| Protecting the admin | The admin can't deactivate or reset their own account here. Their own password goes through Settings > Password | No way to lock the household out |
+| Protecting the admin | The admin's own row on People is read-only, tagged "admin" and "current": no rename, reset or deactivate. The server refuses those actions on the admin too. Their own password goes through Settings > Password | No way to lock the household out; the owner asked for it read-only |
 | Rename | Changes the login name. Unique regardless of case, as now | Users have only a username |
 | Who on transfers | Never; the ledger clears it and a trigger refuses it | The owner's earlier list |
 | Inactive users in Who | Not offered for new picks. A transaction already pointing to one keeps it, and the field still shows it | Old records stay correct |
@@ -69,7 +69,7 @@ UPDATE transactions SET created_by = (SELECT MIN(id) FROM users);
   - The people code from the first draft goes away.
 - **Web:**
   - `requireAdmin` guards `/people` and its actions (403 page otherwise).
-  - The admin can't target themselves for reset or deactivate (422 with a message).
+  - The admin's own account can't be renamed, reset or deactivated from People (422 with a message).
   - **The Who field:** `FormOptions.Users` (from `auth.ListUsers`) feeds the select: active users, and the current one even if inactive.
 
 ## Pages
@@ -78,7 +78,7 @@ UPDATE transactions SET created_by = (SELECT MIN(id) FROM users);
   - One row per user: an editable name, an "admin" badge, the status, **Reset password** (confirm), and **Deactivate** or **Activate**.
   - An **Add user** form at the bottom.
   - A new or reset password appears in a green banner: "Password for <name>: <password>. Copy it now; it won't be shown again."
-  - The admin's own row has no reset or deactivate buttons.
+  - The admin's own row is read-only: the name as plain text, tagged "admin" and "current", with no buttons.
 - **Links:** People is in the sidebar's Settings menu and the phone's Settings tab, for the admin only.
 - **Transaction forms, rows, editor:** as in the first draft: the "Who" select (Shared + users), the user's name after the card on rows, "Added by <username>" in the editor.
 - **Settings > API tokens:** as in the first draft.
@@ -99,7 +99,7 @@ UPDATE transactions SET created_by = (SELECT MIN(id) FROM users);
   - who stored, refused when unknown, cleared on transfers;
   - added by on create, both transfer sides, kept on edit, on imports.
 - **`web`:**
-  - People: admin only (403 otherwise); add shows the password once; reset and deactivate sign the user out (their old cookie stops working); the admin can't deactivate themselves;
+  - People: admin only (403 otherwise); add shows the password once; reset and deactivate sign the user out (their old cookie stops working); the admin's row is read-only with "admin" and "current" tags, and the server refuses renaming, resetting or deactivating it;
   - the Who select lists active users and Shared;
   - rows and the editor;
   - the tokens page shows only your tokens.
