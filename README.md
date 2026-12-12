@@ -19,7 +19,7 @@ So we did something nobody thought was possible. One server. A very strong serve
 ## Tremendous features
 
 - **Accounts:** on budget, off budget, transfers between them, reconciled and cleared flags. Off-budget accounts don't get categories. The database refuses. Strong database.
-- **Who, and who added it:** say who every transaction was for, Eu, Namorada, Ambos, whoever you put in Settings > People. And mwga remembers who typed it in, even when it came from the Shortcut. Total transparency.
+- **Your household, your people:** the main account adds everyone else, with a password that shows up once, and can reset it, rename them or switch them off. Say who every transaction was for, or Shared. And mwga remembers who typed it in, even when it came from the Shortcut. Total transparency.
 - **Cards:** every account can have its cards, and every card has its balance. Pay with a card and its balance goes down, all by itself. If the cards don't add up to the account, mwga tells you to look for the missing transaction. Nothing gets past us.
 - **Tracking budget:** budgeted, spent and balance for every category, every month. Rollover that actually rolls over, not like the other guys, where it quietly stopped after a year. Don't want to budget? Turn it off and just see what you spend in every category. Your choice. Total freedom.
 - **Edit everything in place:** tap a transaction, a budget amount, a category, and change it right there. No running around between pages. Very efficient.

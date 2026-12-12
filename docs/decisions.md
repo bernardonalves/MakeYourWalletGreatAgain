@@ -135,12 +135,12 @@ Each entry records a choice, why it was made, and what it costs. Add one when yo
 - **Why:** the owner wants a mode that tracks spending by category without budgeting each category in advance. It's a household's way of using the app, not a per-device display choice like the theme (decision 13).
 - **Cost:** a settings table for one value, and the budget templates render two ways.
 
-## 22. Who, added by, and API tokens per user (2026-12-12)
+## 22. Users of a household: who, added by, and API tokens per user (2026-12-12)
 
 - **Decision:**
-  - Each transaction can say who it was for, from a People list (optional, never on transfers).
-  - It records which user added it: the browser session, the API token's owner, or the importing user; edits keep it.
+  - The household's people are its user accounts. The first user is the admin, the only one who adds users (random password shown once), resets their passwords (sessions end, tokens stay), renames them, and deactivates or activates them (sessions end, tokens stop until reactivated). The admin's own account is read-only there.
+  - Each transaction can say which user it was for (or Shared, never on transfers) and records which user added it: the browser session, the API token's owner, or the importing user.
   - Every API token belongs to a user. The CLI takes the username (`create-token <username> <name>`), and Settings > API tokens lists yours read-only.
-  - The migration gave everything existing to the first user.
-- **Why:** the owner shares the app and wants spending split by person, and to know who typed what in. A token without an owner couldn't say who added a transaction.
-- **Cost:** the token commands changed shape, a person in use can't be deleted (rename instead), and the API and Shortcut don't set a who yet.
+  - The migration gave everything existing to the first user and made them admin.
+- **Why:** the owner shares the app and wants spending split by person, to know who typed what in, and to manage the household's accounts from the web app. A token without an owner couldn't say who added a transaction.
+- **Cost:** the token commands changed shape. "Ambos" became an empty who labelled Shared. Users can't be deleted, only deactivated. The API and Shortcut don't set a who yet.

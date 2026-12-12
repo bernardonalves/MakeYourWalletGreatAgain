@@ -48,7 +48,10 @@ The migrations in `internal/db/migrations` are the schema. The invariants worth 
 - **Budgets**: one row per (month, category); a missing row means 0, so zero amounts are deleted rather than stored.
 - **Rollovers** are change points: "from month M on, rollover is on/off". The state in month M is the latest row at or before M.
 - **Secrets** (session cookies, API tokens) are stored as sha256 hashes only.
-- **Who and added by** (migration `00006`): `transactions.person_id` points to `people` (who it was for, optional) and `transactions.created_by` to `users` (who added it, set on create and never changed; empty for `import-actual`). A trigger refuses a who on transfers. A person is deleted only while unused.
+- **Users, who and added by** (migration `00006`):
+  - `users.is_admin` marks the household's main account (the first user); `users.active` = 0 blocks login, sessions and API tokens.
+  - `transactions.for_user_id` is who a transaction was for (optional; empty is shared), and `transactions.created_by` who added it (set on create and never changed; empty for `import-actual`). Both point to `users`.
+  - A trigger refuses a who on transfers. Users are deactivated, never deleted, so old transactions keep their names.
 - **Settings** are household-wide `key`/`value` rows (migration `00005`); a missing row means the default. Today there is one: `budgeting` (`on`, the default, or `off`).
 
 ## Domain rules
@@ -87,6 +90,8 @@ The migrations in `internal/db/migrations` are the schema. The invariants worth 
 - Go's `http.CrossOriginProtection` guards every non-API route.
 - Session cookies are `HttpOnly`, `SameSite=Lax`, and `Secure` unless `MWGA_DEV=1`.
 - The API accepts only bearer tokens, never the session cookie.
+
+**People (admin only).** `/people` and its actions sit behind `requireAdmin` (403 for everyone else, and no link). The admin adds users (a random 16-character password, shown once), resets passwords (shown once; the user's sessions end, their API tokens don't), renames them, and deactivates or activates them (deactivating ends their sessions; `SessionUser` and `CheckAPIToken` also refuse inactive users). The admin's own row is read-only, tagged "admin" and "current", and `auth` refuses those actions on the admin. The Who field lists Shared plus the active users, and shows only when the household has more than one user.
 
 **Preferences.** Theme (`light`/`dark`/system), privacy (blur amounts) and the account page's cards panel are per-browser cookies set by `POST /preferences`. The server renders them as classes on `<html>`. `app.css` defines a `dark` variant that follows the system unless `<html>` says otherwise, a `privacy` variant and a `cards-open` variant. Every displayed amount is wrapped in `class="money"` so privacy mode can blur it.
 
@@ -147,7 +152,7 @@ To check a change, compile with `--skip-sign`, convert the output with `plutil -
 - **Starting balance**: the first transaction of an account, flagged `is_starting_balance`.
 - **Card**: a payment card in one account, holding part of that account's balance.
 - **Rollover**: a category's balance carries into the next month. **Carried in**: the amount that arrived from last month.
-- **Who**: the person a transaction was for (Settings > People). **Added by**: the user who created it, in the browser, through their API token or by a CSV import.
+- **Who**: the user a transaction was for; empty is **Shared**. **Added by**: the user who created it, in the browser, through their API token or by a CSV import. **Admin**: the household's main account, the only one that manages users.
 - **Uncategorized**: an on-budget transaction with no category that isn't a transfer between on-budget accounts or a starting balance. It doesn't count in the budget.
 - **Visible**: not hidden, and not in a hidden group.
 - **From**: the section an inline editor re-renders (`register:...` or `budget:...`).
