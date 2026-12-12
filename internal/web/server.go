@@ -144,6 +144,12 @@ func serveFile(name, contentType string) http.HandlerFunc {
 
 type userKey struct{}
 
+// currentUser is the logged-in user; zero on routes without a session.
+func currentUser(r *http.Request) auth.User {
+	u, _ := r.Context().Value(userKey{}).(auth.User)
+	return u
+}
+
 func (s *Server) requireLogin(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		c, err := r.Cookie(sessionCookie)

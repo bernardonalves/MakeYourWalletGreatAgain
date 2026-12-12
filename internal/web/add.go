@@ -29,7 +29,8 @@ func (s *Server) newTransactionPage(w http.ResponseWriter, r *http.Request) {
 	if account == "" && len(open) > 0 {
 		account = open[0].ID
 	}
-	form := views.TxForm{ID: ledger.NewID(), AccountID: account, Date: s.ledger.Today(), Kind: "expense", Cleared: true}
+	form := views.TxForm{ID: ledger.NewID(), AccountID: account, Date: s.ledger.Today(), Kind: "expense", Cleared: true,
+		ForUserID: whoValue(currentUser(r).ID)}
 	opts, err := s.formOptions(r, account)
 	if err != nil {
 		s.serverError(w, r, err)
@@ -60,7 +61,8 @@ func (s *Server) addTransaction(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		page.AddedAmount, page.AddedAccount = in.Amount, a.Name
-		page.Form = views.TxForm{ID: ledger.NewID(), AccountID: form.AccountID, Date: form.Date, Kind: form.Kind, Cleared: true}
+		page.Form = views.TxForm{ID: ledger.NewID(), AccountID: form.AccountID, Date: form.Date, Kind: form.Kind, Cleared: true,
+			ForUserID: whoValue(currentUser(r).ID)}
 	}
 	if page.Options, err = s.formOptions(r, form.AccountID); err != nil {
 		s.serverError(w, r, err)

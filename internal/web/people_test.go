@@ -118,15 +118,32 @@ func TestWhoAndAddedBy(t *testing.T) {
 	ts := newTestServer(t)
 	ctx := context.Background()
 	chk, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", OnBudget: true})
-	if strings.Contains(getAs(ts, ts.cookie, "/accounts/"+chk).Body.String(), `name="for_user_id"`) {
-		t.Fatal("Who field in a one-person household")
+	me, _ := ts.a.UserByName(ctx, "me")
+	meID := strconv.FormatInt(me.ID, 10)
+
+	// One person: no Who select, but new transactions are still theirs, and an
+	// edit keeps whatever the transaction had.
+	page := getAs(ts, ts.cookie, "/accounts/"+chk).Body.String()
+	if strings.Contains(page, `<select id="who-`) || !strings.Contains(page, `<input type="hidden" name="for_user_id" value="`+meID+`">`) {
+		t.Fatal("one-person household: Who should be a hidden field set to me")
 	}
+	mine := ledger.NewID()
+	ts.post(t, "/transactions", url.Values{"id": {mine}, "account_id": {chk}, "date": {"2026-12-12"}, "kind": {"expense"}, "amount": {"1"}, "for_user_id": {meID}})
+	if tx, _ := ts.l.Transaction(ctx, mine); tx.ForUserID != me.ID {
+		t.Fatalf("new transaction for %d, want me", tx.ForUserID)
+	}
+	shared, _, _ := ts.l.CreateTransaction(ctx, ledger.TxInput{AccountID: chk, Date: "2026-12-01", Amount: -2})
+	if editor := getAs(ts, ts.cookie, "/transactions/"+shared+"/edit?from=register:"+chk+":1").Body.String(); !strings.Contains(editor, `<input type="hidden" name="for_user_id" value="">`) {
+		t.Fatal("editing a shared transaction should keep it shared")
+	}
+
 	ts.a.AddUser(ctx, "her")
 	her, _ := ts.a.UserByName(ctx, "her")
 	herID := strconv.FormatInt(her.ID, 10)
-	page := getAs(ts, ts.cookie, "/accounts/"+chk).Body.String()
-	if !strings.Contains(page, `<option value="">Shared</option>`) || !strings.Contains(page, `<option value="`+herID+`">her</option>`) {
-		t.Fatal("Who field lists Shared and the users")
+	page = getAs(ts, ts.cookie, "/accounts/"+chk).Body.String()
+	if !strings.Contains(page, `<option value="">Shared</option>`) || !strings.Contains(page, `<option value="`+herID+`">her</option>`) ||
+		!strings.Contains(page, `<option value="`+meID+`" selected>me</option>`) {
+		t.Fatal("Who field lists Shared and the users, with me picked")
 	}
 
 	id := ledger.NewID()

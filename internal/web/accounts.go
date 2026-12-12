@@ -95,7 +95,8 @@ func (s *Server) registerPage(r *http.Request, accountID string, page int, base 
 		return p, err
 	}
 	if p.Form.ID == "" {
-		p.Form = views.TxForm{ID: ledger.NewID(), AccountID: accountID, Date: s.ledger.Today(), Kind: "expense", Cleared: true}
+		p.Form = views.TxForm{ID: ledger.NewID(), AccountID: accountID, Date: s.ledger.Today(), Kind: "expense", Cleared: true,
+			ForUserID: whoValue(currentUser(r).ID)}
 	}
 	if p.Cards, err = s.ledger.Cards(ctx, accountID); err != nil {
 		return p, err

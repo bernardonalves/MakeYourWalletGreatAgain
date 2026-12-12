@@ -107,7 +107,7 @@ func (x *API) createTransaction(w http.ResponseWriter, r *http.Request) {
 	}
 
 	u, _ := r.Context().Value(userKey{}).(auth.User)
-	in := ledger.TxInput{ID: req.ID, Date: req.Date, PayeeName: req.Payee, Notes: strings.TrimSpace(req.Notes), Cleared: true, CreatedBy: u.ID}
+	in := ledger.TxInput{ID: req.ID, Date: req.Date, PayeeName: req.Payee, Notes: strings.TrimSpace(req.Notes), Cleared: true, CreatedBy: u.ID, ForUserID: u.ID}
 	if req.ID != "" {
 		if _, err := uuid.Parse(req.ID); err != nil {
 			writeError(w, http.StatusUnprocessableEntity, "id", "id must be a UUID")

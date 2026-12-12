@@ -139,7 +139,7 @@ Each entry records a choice, why it was made, and what it costs. Add one when yo
 
 - **Decision:**
   - The household's people are its user accounts. The first user is the admin, the only one who adds users (random password shown once), resets their passwords (sessions end, tokens stay), renames them, and deactivates or activates them (sessions end, tokens stop until reactivated). The admin's own account is read-only there.
-  - Each transaction can say which user it was for (or Shared, never on transfers) and records which user added it: the browser session, the API token's owner, or the importing user.
+  - Each transaction can say which user it was for (or Shared, never on transfers) and records which user added it: the browser session, the API token's owner, or the importing user. Who defaults to that same user in the forms and the API; CSV imports stay Shared, since an old account history isn't one person's.
   - Every API token belongs to a user. The CLI takes the username (`create-token <username> <name>`), and Settings > API tokens lists yours read-only.
   - The migration gave everything existing to the first user and made them admin.
 - **Why:** the owner shares the app and wants spending split by person, to know who typed what in, and to manage the household's accounts from the web app. A token without an owner couldn't say who added a transaction.

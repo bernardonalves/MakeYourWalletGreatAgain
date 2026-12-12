@@ -391,7 +391,10 @@ templ TxFields(f TxForm, o FormOptions, showAccount bool) {
 				</select>
 			</div>
 		}
-		if len(o.Users) > 1 {
+		if len(o.Users) <= 1 {
+			// One person: no choice to show, but a new transaction is still theirs.
+			<input type="hidden" name="for_user_id" value={ f.ForUserID }/>
+		} else {
 			<div>
 				<label for={ "who-" + f.ID } class={ label }>Who</label>
 				<select id={ "who-" + f.ID } name="for_user_id" class={ input }>
