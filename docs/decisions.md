@@ -118,3 +118,13 @@ Each entry records a choice, why it was made, and what it costs. Add one when yo
 - **Decision:** each card stores its balance. Setting it by hand overrides it; a write to a transaction that names the card moves it by the difference from its current value. Card balances are never recomputed from history. Balances typed by hand are saved whatever their total; when it differs from the account balance, the cards section asks to check that every transaction is registered.
 - **Why:** the owner wants the balances to be what the cards show: typed balances stay as typed and are never refused, and card payments keep them current. Deriving balances from transactions was considered and rejected.
 - **Cost:** every transaction write path has to call `moveCard`. Transactions without a card (all Shortcut and API payments today) make the cards drift until the balances are set again.
+
+## 20. Import an account from Actual's CSV export (2026-12-12)
+
+- **Decision:** the CSV from Actual's account menu can create an account or top up an existing one, at any time.
+  - Transfers come in as plain transactions, with the other account's name as the payee.
+  - Only categories that already exist are used; the rest are uncategorized and listed.
+  - A row is skipped when the account already has a transaction with the same date and amount, counted per date and amount.
+  - Split parts become separate transactions.
+- **Why:** `import-actual` needs an empty database, and the owner keeps adding to mwga. Date and amount catch earlier imports, the zip import and hand-entered transactions whatever their payee is called. Linking transfers and creating categories were offered and declined, to keep the import predictable.
+- **Cost:** imported transfers aren't linked, and on-budget ones show as uncategorized. Two different transactions with the same date and amount, one already in mwga and one only in the file, look like the same one, so the second isn't imported.

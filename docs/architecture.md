@@ -26,6 +26,7 @@ internal/db/gen (sqlc) --> SQLite (modernc, WAL)
 | `internal/budget` | The tracking budget: per month and category, budgeted, spent, carried in and balance; budget actions (copy, averages, zero, fill) and rollover settings. |
 | `internal/auth` | Users (bcrypt), sessions (server-side, sha256 of the cookie token), API tokens (sha256, `mwga_` prefix). |
 | `internal/importer/actual` | One-time import of an Actual Budget export into an empty database, with balance and budget checks against Actual's own rules. |
+| `internal/importer/actualcsv` | Parses the CSV that Actual's account screen exports into `ledger.ImportRow`s. |
 | `internal/web` | Routes, session middleware, CSRF, page and fragment rendering, preference cookies. |
 | `internal/web/api` | The JSON API under `/api/v1`, bearer tokens only. |
 | `internal/web/views` | templ components and their helpers. Tailwind scans only this folder. |
@@ -106,6 +107,13 @@ The migrations in `internal/db/migrations` are the schema. The invariants worth 
 - **Data shape:** it refuses to import split transactions or duplicate names. Transfers are re-linked into pairs, and off-budget categories are cleared.
 - **Budgets:** it imports budget amounts and converts Actual's per-month rollover flags into change points. It reports rollovers that stop only because Actual never saved later months.
 - **Checks:** it ends with a per-account balance comparison and a budget comparison for every category and month, recomputed from Actual's tables with Actual's rules. Both must print `0 mismatches`.
+
+**Actual CSV import** ([spec](specs/actual-csv-import.md)) brings in one account at any time, from the CSV that Actual's account menu exports. It runs from the New account page (`POST /accounts/import`, creating the account) or from Account Settings (`POST /accounts/{id}/import`).
+- **Parsing:** `actualcsv.Parse` reads columns by name, drops the byte order mark and Actual's `'` formula guard, skips split parents and keeps their parts, and refuses a file with more than one account.
+- **Writing:** `ledger.ImportAccount` and `ledger.ImportTransactions` write all rows in one database transaction, or none.
+- **Already there:** a row is skipped when the account already has a transaction with the same date and amount that no earlier row of the file has used up.
+- **Categories:** only existing ones, matched by group and name ignoring case. The rest are uncategorized and listed in the summary.
+- **Transfers:** plain transactions, with the other account's name as payee.
 
 ## Build and deployment
 

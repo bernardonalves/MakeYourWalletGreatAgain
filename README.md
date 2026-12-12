@@ -23,6 +23,7 @@ So we did something nobody thought was possible. One server. A very strong serve
 - **Tracking budget:** budgeted, spent and balance for every category, every month. Rollover that actually rolls over, not like the other guys, where it quietly stopped after a year.
 - **Edit everything in place:** tap a transaction, a budget amount, a category, and change it right there. No running around between pages. Very efficient.
 - **Import from Actual:** brings over accounts, categories, payees, transactions, budgets and rollovers, then checks every balance and every budget month against Actual. It has to say "0 mismatches". Perfect import, totally perfect.
+- **One account at a time, from Actual's CSV:** export an account from its menu in Actual, then pick the file on the New account page, or in an account's settings to add what's new. Already there? Skipped. No duplicates. We don't do duplicates.
 - **On your iPhone:** install it from Safari's "Add to Home Screen". Bottom tabs: Accounts, Budget, Home, Add, Settings. Home is the logo and one of the great quotes, a different one every time. Beautiful.
 - **Apple Shortcuts:** a JSON API with tokens, so you can add a transaction without even opening the app. Tap your card, pick the account and category, done: [here's how](docs/iphone-shortcut.md). Incredible.
 - **Embezzle and Bestow:** one tap blurs every amount on the screen. For when people are looking at your phone. And they are always looking, believe me. Bestow brings them back.
