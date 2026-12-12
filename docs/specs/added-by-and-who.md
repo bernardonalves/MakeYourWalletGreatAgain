@@ -1,119 +1,113 @@
-# Added by, who, and API tokens per user
+# Users of a household: who, added by, and API tokens per user
 
-Goal: record which user added each transaction, let each transaction say who it was for (Eu, Namorada, Ambos), tie every API token to a user, and show the logged-in user their tokens. One migration gives everything that already exists to the only user there is today.
+Goal:
+- **Users:** the household's people are its user accounts. The main account (the admin) adds them, resets their passwords, renames them, and deactivates or reactivates them.
+- **Who:** each transaction can say which user it was for.
+- **Added by:** each transaction records which user added it.
+- **Tokens:** every API token belongs to a user, and each user can see their own tokens.
+
+The migration gives everything that already exists to the only user there is today, who becomes the admin.
 
 Out of scope:
 - **Editing history:** who changed a transaction later.
-- **The JSON API and the Shortcut setting "who":** they can be added once the field exists.
-- **Creating or revoking tokens in the web app:** they stay CLI commands.
-- **"(removido)" for deleted people:** a person in use can't be deleted (see Decisions).
+- **The JSON API and the Shortcut setting "who".**
+- **Tokens in the web app:** creating or revoking them stays a CLI command.
+- **Deleting users:** they are deactivated instead, so old transactions keep their names.
 
 ## Done when
 
-1. After the migration, every existing transaction and API token belongs to the existing user.
-2. A transaction added in the browser, by the Shortcut, or by a CSV import records the user who added it. Its editor shows "Added by <username>".
-3. Settings > People adds, renames and deletes people. The transaction forms have a "Who" field, and rows show the person.
-4. Settings > API tokens lists the logged-in user's tokens, with name, created and last used.
-5. `mwga create-token <username> <name>` and `mwga revoke-token <username> <name>` work per user.
-6. `mise run lint`, `mise run check-generated` and `mise run coverage` pass.
+1. After the migration, every existing transaction and API token belongs to the existing user, who is the admin.
+2. The admin's People page lists the users. Adding one shows a random password once. Reset password shows a new one once and signs that user out everywhere; their API tokens keep working. Rename changes the login name. Deactivate signs the user out and blocks logins; activate undoes it.
+3. Users who aren't the admin don't see People, and its routes answer 403 for them.
+4. The "Who" field on every transaction form lists the active users. Rows show the user.
+5. Transactions record "added by" from the browser, the API token's owner, or the importing user. The editor shows it.
+6. Settings > API tokens lists the logged-in user's tokens.
+7. `mise run lint`, `mise run check-generated` and `mise run coverage` pass.
 
 ## Decisions
 
 | Topic | Decision | Why |
 |---|---|---|
-| Added by | `transactions.created_by`, set when a transaction is created and never changed by edits. A transfer's other side gets the same user. | It answers "who typed this in" |
-| Added by for `import-actual` | Left empty: the command-line import has no logged-in user | It runs once, into an empty database |
-| Who | A list of people kept in Settings. Each transaction can point to one, or to nobody. | The owner's Eu / Namorada / Ambos |
-| Who on transfers | Never. The ledger clears it, and a trigger refuses it. | The owner's list: transfers have no category or who |
-| Deleting a person | Only while no transaction uses them. Otherwise rename them. | Same rule as categories and payees; no "(removido)" placeholder needed |
-| Person order | The order they were added | Short lists, typed once |
-| Token owner | Every API token belongs to one user. Its transactions are "added by" that user. Token names are unique per user. | Two people can both name a token "iphone" |
-| Token management | The web app lists your tokens read-only. Creating and revoking stay CLI commands, now taking the username. | A token must be copied when it's created, which the CLI already does safely |
-| Migration | Everything existing goes to the user with the lowest id. There's exactly one user today. | The owner asked for that |
+| People | Only user accounts. The Who field lists active users, plus an empty option, **Shared**, for money that isn't one person's (the old "Ambos"). | The owner's choice. An empty who reads naturally as shared |
+| Admin | One flag on users. The migration and `mwga create-user` make the first user admin. Only the admin sees People and its routes | The owner: only the main account manages the household |
+| New user | The admin types a username. mwga makes a random 16-character password and shows it once | The owner's choice; the user changes it in Settings > Password |
+| Reset password | A new random password, shown once. The user's sessions all end; their API tokens keep working | The owner's choice |
+| Deactivate | The user can't log in, and their sessions end at once: deleted, and `SessionUser` refuses inactive users anyway. Their API tokens stop working too, until they are activated again. The tokens are kept | A deactivated person shouldn't keep adding transactions through the Shortcut |
+| Protecting the admin | The admin can't deactivate or reset their own account here. Their own password goes through Settings > Password | No way to lock the household out |
+| Rename | Changes the login name. Unique regardless of case, as now | Users have only a username |
+| Who on transfers | Never; the ledger clears it and a trigger refuses it | The owner's earlier list |
+| Inactive users in Who | Not offered for new picks. A transaction already pointing to one keeps it, and the field still shows it | Old records stay correct |
+| Login errors | A deactivated user gets the same "invalid username or password" as a wrong password | Doesn't tell strangers which accounts exist |
+| Migration `00006` | Rewritten in place: the People table from the first draft is dropped from it, and nothing replaces it | This branch was never pushed or released, so no database outside test copies has `00006` |
 
 ## Schema (migration `00006_users_and_people.sql`)
 
 ```sql
 -- +goose Up
-CREATE TABLE people (
-  id         TEXT PRIMARY KEY,
-  name       TEXT NOT NULL UNIQUE COLLATE NOCASE,
-  sort_order REAL NOT NULL
-);
-ALTER TABLE transactions ADD COLUMN person_id TEXT REFERENCES people(id);
+ALTER TABLE users ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN active INTEGER NOT NULL DEFAULT 1;
+UPDATE users SET is_admin = 1 WHERE id = (SELECT MIN(id) FROM users);
+ALTER TABLE transactions ADD COLUMN for_user_id INTEGER REFERENCES users(id);
 ALTER TABLE transactions ADD COLUMN created_by INTEGER REFERENCES users(id);
 UPDATE transactions SET created_by = (SELECT MIN(id) FROM users);
-
--- api_tokens gets a required owner, so it is rebuilt with the rows copied over.
-CREATE TABLE api_tokens_new (
-  id           INTEGER PRIMARY KEY,
-  user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  name         TEXT NOT NULL,
-  token_hash   BLOB NOT NULL UNIQUE,
-  created_at   TEXT NOT NULL,
-  last_used_at TEXT,
-  UNIQUE (user_id, name)
-);
-INSERT INTO api_tokens_new (id, user_id, name, token_hash, created_at, last_used_at)
-SELECT id, (SELECT MIN(id) FROM users), name, token_hash, created_at, last_used_at
-FROM api_tokens WHERE (SELECT MIN(id) FROM users) IS NOT NULL;
-DROP TABLE api_tokens;
-ALTER TABLE api_tokens_new RENAME TO api_tokens;
+-- api_tokens is rebuilt with a required user_id and UNIQUE (user_id, name), as in the first draft.
 ```
 
-- **Triggers:** `transactions_transfer_no_person_insert` and `_update` (`BEFORE UPDATE OF person_id, transfer_id`) raise `transfers cannot have a who` when both `person_id` and `transfer_id` are set. Each goes in a goose `StatementBegin`/`StatementEnd` block, as in `00003`.
+- **Triggers:** `transactions_transfer_no_who_insert` and `_update` (`BEFORE UPDATE OF for_user_id, transfer_id`) raise `transfers cannot have a who`.
 - **`+goose Down`:** reverses all of it.
 
 ## Code
 
 - **`auth`:**
-  - `CreateAPIToken(ctx, userID, name)` and `RevokeAPIToken(ctx, userID, name)`.
-  - `CheckAPIToken` returns the token's `User`.
-  - `UserByName` for the CLI, and `ListAPITokens(ctx, userID)` returning name, created and last used.
+  - `User` gets `Admin` and `Active`. `SessionUser` returns them and treats an inactive user as no session. `Login` refuses inactive users. `CheckAPIToken` refuses tokens of inactive users.
+  - **Admin's actions:** `ListUsers`, `AddUser(username) (password)`, `ResetPassword(userID) (password)` (also deletes the user's sessions), `RenameUser`, `SetActive(userID, active)` (deactivating deletes the sessions).
+  - **`CreateUser`** (CLI) makes the first user admin.
+  - **Tokens:** per user, as in the first draft: `CreateAPIToken(userID, name)`, `RevokeAPIToken(userID, name)`, `ListAPITokens`, `UserByName`.
 - **`ledger`:**
-  - **Added by:** `TxInput` gets `CreatedBy int64`. `CreateTransaction` and `insertCounterpart` store it; updates leave it alone.
-  - **Imports:** `ImportTransactions` and `ImportAccount` take the importing user's id.
-  - **Who:** `TxInput`, `Transaction` and `RegisterRow` get `PersonID` (and `PersonName`, `CreatedByName` where shown). `validate` refuses an unknown person and clears it on transfers.
-  - **People:** `People`, `CreatePerson`, `RenamePerson`, `DeletePerson` (refused while in use: `"X" is used by N transactions`).
-- **API:** `requireToken` puts the token's user in the request context, and `createTransaction` records it as "added by".
-- **CLI:** `create-token <username> <name>` and `revoke-token <username> <name>`; an unknown user is an error. `import-actual` leaves "added by" empty.
+  - `TxInput.ForUserID`, `TxInput.CreatedBy`, `Transaction.ForUserID`, `Transaction.CreatedByName`, `RegisterRow.ForName`.
+  - `validate` refuses an unknown user and clears "who" on transfers.
+  - The people code from the first draft goes away.
+- **Web:**
+  - `requireAdmin` guards `/people` and its actions (403 page otherwise).
+  - The admin can't target themselves for reset or deactivate (422 with a message).
+  - **The Who field:** `FormOptions.Users` (from `auth.ListUsers`) feeds the select: active users, and the current one even if inactive.
 
 ## Pages
 
-- **Transaction forms** (`TxFields`: add row, inline editor, `/transactions/new`): a "Who" select ("Nobody" plus the people), below Card, shown when at least one person exists. The form can't tell a transfer apart until saving, so picking someone for a transfer is accepted and dropped.
-- **Editor:** "Added by <username>" in small text above the buttons, when known.
-- **Rows:** the person goes after the card. On phones it's on the second line (`... - Visa - Eu`); on desktop it's under the payee (`Visa - Eu`).
-- **Settings > People** (`/people`): add, rename, delete, built like the Payees page. It's in the sidebar's Settings menu and the phone's Settings tab.
-- **Settings > API tokens** (`/settings/tokens`): a table of the logged-in user's tokens (name, created, last used, or "never"), plus one line on creating and revoking from the CLI. It's in the sidebar's Settings menu and under Account on the phone's Settings tab.
+- **People** (`/people`, admin only):
+  - One row per user: an editable name, an "admin" badge, the status, **Reset password** (confirm), and **Deactivate** or **Activate**.
+  - An **Add user** form at the bottom.
+  - A new or reset password appears in a green banner: "Password for <name>: <password>. Copy it now; it won't be shown again."
+  - The admin's own row has no reset or deactivate buttons.
+- **Links:** People is in the sidebar's Settings menu and the phone's Settings tab, for the admin only.
+- **Transaction forms, rows, editor:** as in the first draft: the "Who" select (Shared + users), the user's name after the card on rows, "Added by <username>" in the editor.
+- **Settings > API tokens:** as in the first draft.
 
 ## Tests
 
 - **`db`:**
-  - the migration on a database with one user, transactions and a token gives them all to that user;
-  - the transfer trigger refuses a person on a transfer.
+  - the migration on a database with one user, transactions and a token: admin, added by and token owner set;
+  - the transfer trigger.
 - **`auth`:**
-  - tokens are per user (the same name works for two users);
-  - `CheckAPIToken` returns the owner;
-  - revoke needs the right user;
-  - `ListAPITokens` shows only that user's tokens.
+  - first user admin;
+  - add user returns a working password;
+  - reset password changes it, ends sessions and keeps tokens;
+  - deactivate blocks login, ends sessions and blocks tokens, and activate restores them;
+  - rename and duplicate names;
+  - per-user tokens.
 - **`ledger`:**
-  - "added by" is stored on create, on both transfer sides, and kept on edit;
-  - a person is stored, refused when unknown, and cleared on transfers;
-  - people are added, renamed, refused as duplicates, and refused on delete while used.
+  - who stored, refused when unknown, cleared on transfers;
+  - added by on create, both transfer sides, kept on edit, on imports.
 - **`web`:**
-  - added by on browser, API and CSV-import transactions;
-  - the Who field and the row label;
-  - the People page;
+  - People: admin only (403 otherwise); add shows the password once; reset and deactivate sign the user out (their old cookie stops working); the admin can't deactivate themselves;
+  - the Who select lists active users and Shared;
+  - rows and the editor;
   - the tokens page shows only your tokens.
 
 ## Implementation order
 
-1. Migration, queries, `db` tests.
-2. `auth` and CLI, with tests.
-3. `ledger`: added by, people, who, with tests.
-4. Web and API: forms, rows, editor, People page, tokens page, with tests and a browser check.
-5. Docs:
-   - `architecture.md`: data model, auth, glossary "Who" and "Added by";
-   - `decisions.md`: entry 22;
-   - README: the CLI commands and a feature line;
-   - `operations.md` if it shows `create-token`.
+1. Rewrite migration `00006` and the queries, and drop the people queries and ledger code. `db` tests.
+2. `auth`: admin, active, user management, with tests.
+3. `ledger`: who as a user id, with tests.
+4. Web: the People page as user management, `requireAdmin`, the Who select, with tests and a browser check.
+5. Docs: update what the first draft added (`architecture.md`, decision 22, README, Shortcut guide).
