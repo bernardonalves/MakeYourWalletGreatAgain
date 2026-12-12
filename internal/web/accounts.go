@@ -22,7 +22,7 @@ func (s *Server) accounts(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) newAccountPage(w http.ResponseWriter, r *http.Request) {
-	s.render(w, r, http.StatusOK, views.NewAccount("", "1", "", ""))
+	s.render(w, r, http.StatusOK, views.NewAccount("", "1", "", "", ""))
 }
 
 func (s *Server) createAccount(w http.ResponseWriter, r *http.Request) {
@@ -37,7 +37,7 @@ func (s *Server) createAccount(w http.ResponseWriter, r *http.Request) {
 		id, err = s.ledger.CreateAccount(r.Context(), in)
 	}
 	if ve := validationMsg(err); ve != "" {
-		s.render(w, r, http.StatusUnprocessableEntity, views.NewAccount(name, onBudget, balance, ve))
+		s.render(w, r, http.StatusUnprocessableEntity, views.NewAccount(name, onBudget, balance, ve, ""))
 		return
 	}
 	if err != nil {

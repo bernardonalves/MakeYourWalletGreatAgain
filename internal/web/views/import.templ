@@ -1,0 +1,23 @@
+package views
+
+import "mwga/internal/ledger"
+
+// ImportDone is the page after creating an account from an Actual CSV export.
+templ ImportDone(accountID, name string, res ledger.ImportResult) {
+	@Layout("Imported", true) {
+		<h1 class="mb-4 text-xl font-semibold">Imported from Actual</h1>
+		<div class={ card + " mb-6 p-4" }>
+			@importSummary(res)
+		</div>
+		<a href={ templ.URL("/accounts/" + accountID) } class={ button + " inline-block" }>Open { name }</a>
+	}
+}
+
+// importSummary says what an import did: imported, skipped, and the categories
+// mwga doesn't have.
+templ importSummary(res ledger.ImportResult) {
+	<p>{ importLine(res) }</p>
+	if len(res.Uncategorized) > 0 {
+		<p class="mt-2">{ uncategorizedLine(res.Uncategorized) }</p>
+	}
+}

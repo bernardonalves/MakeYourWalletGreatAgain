@@ -35,7 +35,9 @@ templ accountSection(title string, accounts []ledger.Account, include func(ledge
 	}
 }
 
-templ NewAccount(name, onBudget, balance, errMsg string) {
+// NewAccount creates an account by hand, or from an Actual CSV export (importErr is
+// that form's error).
+templ NewAccount(name, onBudget, balance, errMsg, importErr string) {
 	@Layout("New account", true) {
 		<h1 class="mb-4 text-xl font-semibold">New account</h1>
 		@ErrorBanner(errMsg)
@@ -54,6 +56,28 @@ templ NewAccount(name, onBudget, balance, errMsg string) {
 			</div>
 			<button class={ button }>Create account</button>
 		</form>
+		<section class={ card + " mt-8 space-y-4 p-4" }>
+			<div>
+				<h2 class="font-semibold">Import from Actual</h2>
+				<p class="text-sm text-navy-500">In Actual, open the account's menu and choose Export. The new account gets that file's name and every transaction in it.</p>
+			</div>
+			@ErrorBanner(importErr)
+			<form method="post" action="/accounts/import" enctype="multipart/form-data" class="space-y-4">
+				<div>
+					<label for="import-file" class={ label }>CSV file</label>
+					<input id="import-file" name="file" type="file" accept=".csv,text/csv" required class={ fileInput }/>
+				</div>
+				<div>
+					<label for="import-name" class={ label }>Name</label>
+					<input id="import-name" name="name" placeholder="From the file" autocomplete="off" class={ input }/>
+				</div>
+				<label class="flex items-center gap-2">
+					<input type="checkbox" name="on_budget" value="1" checked class="size-5 accent-navy-900 dark:accent-navy-400"/>
+					<span>On budget</span>
+				</label>
+				<button class={ button }>Import</button>
+			</form>
+		</section>
 	}
 }
 

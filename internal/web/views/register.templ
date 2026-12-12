@@ -42,6 +42,7 @@ type RegisterPage struct {
 	AddOpen      bool
 	SettingsOpen bool
 	AccountError string
+	Imported     *ledger.ImportResult // shown in Account Settings after an import
 	From         string
 }
 
@@ -152,6 +153,11 @@ templ accountSettings(p RegisterPage) {
 				</form>
 			</div>
 			@ErrorBanner(p.AccountError)
+			if p.Imported != nil {
+				<div role="status" class="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-900 ring-1 ring-emerald-200 dark:bg-emerald-950 dark:text-emerald-200 dark:ring-emerald-900">
+					@importSummary(*p.Imported)
+				</div>
+			}
 			<form hx-post={ "/accounts/" + p.Account.ID } hx-target="#register" hx-swap="outerHTML" hx-disable="find button" class="flex gap-2">
 				<input name="name" value={ p.Account.Name } required aria-label="Account name" class={ input }/>
 				<button class={ subtle }>Rename</button>
@@ -162,6 +168,14 @@ templ accountSettings(p RegisterPage) {
 				<button hx-post={ "/accounts/" + p.Account.ID + "/close" } hx-confirm="Close this account?" hx-target="#register" hx-swap="outerHTML" class={ danger }>Close account</button>
 				<p class="text-sm text-navy-500">Only accounts with a zero balance can be closed.</p>
 				@cardSettings(p.Account, p.Cards)
+				<div class="space-y-2 border-t border-navy-200 pt-4 dark:border-navy-800">
+					<h3 class="text-sm font-medium text-navy-500">Import from Actual</h3>
+					<p class="text-sm text-navy-500">Export the account from its menu in Actual. Transactions already here (same date and amount) are skipped.</p>
+					<form hx-post={ "/accounts/" + p.Account.ID + "/import" } hx-encoding="multipart/form-data" hx-target="#register" hx-swap="outerHTML" hx-disable="find button" class="flex items-center gap-2">
+						<input name="file" type="file" accept=".csv,text/csv" required aria-label="Actual CSV file" class={ "min-w-0 flex-1 " + fileInput }/>
+						<button class={ subtle }>Import</button>
+					</form>
+				</div>
 			}
 		</div>
 	</dialog>

@@ -29,6 +29,9 @@ const (
 	danger = "rounded-lg border border-rose-300 px-3 py-2 text-sm text-rose-700 dark:border-rose-800 dark:text-rose-400"
 	card   = "rounded-xl bg-white shadow-sm ring-1 ring-navy-200 dark:bg-navy-900 dark:ring-navy-800"
 
+	// fileInput styles the file picker's button like the other subtle buttons.
+	fileInput = "block w-full text-sm text-navy-600 file:mr-3 file:rounded-lg file:border file:border-navy-300 file:bg-white file:px-3 file:py-2 file:text-sm file:font-medium file:text-navy-900 hover:file:bg-navy-50 dark:text-navy-300 dark:file:border-navy-700 dark:file:bg-navy-900 dark:file:text-navy-100"
+
 	// tile is a square toolbar button: icon on top, label below, all the same size.
 	tile        = "relative flex size-26 flex-col items-center justify-center gap-2 rounded-xl px-1 text-center text-xs leading-tight font-medium [&>svg]:size-6"
 	tileOutline = "bg-white text-navy-700 shadow-sm ring-1 ring-navy-200 hover:bg-navy-50 dark:bg-navy-900 dark:text-navy-200 dark:ring-navy-800 dark:hover:bg-navy-800"
@@ -149,6 +152,32 @@ func clearedClass(cleared bool) string {
 		return "bg-emerald-600 text-white ring-emerald-600 group-hover:bg-emerald-700 dark:bg-emerald-600"
 	}
 	return "text-transparent ring-navy-300 group-hover:text-navy-300 dark:ring-navy-600 dark:group-hover:text-navy-600"
+}
+
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return one
+	}
+	return many
+}
+
+func importLine(res ledger.ImportResult) string {
+	s := fmt.Sprintf("Imported %d %s", res.Imported, plural(res.Imported, "transaction", "transactions"))
+	if res.Skipped > 0 {
+		s += fmt.Sprintf(", skipped %d already in this account", res.Skipped)
+	}
+	return s + "."
+}
+
+// uncategorizedLine names the first 10 categories an import couldn't match.
+func uncategorizedLine(names []string) string {
+	n := len(names)
+	s := fmt.Sprintf("%d %s in mwga, so those transactions are uncategorized: %s",
+		n, plural(n, "category isn't", "categories aren't"), strings.Join(names[:min(n, 10)], ", "))
+	if n > 10 {
+		s += fmt.Sprintf(" and %d more", n-10)
+	}
+	return s + "."
 }
 
 // accountCards are the cards a transaction in the account can be paid with.
