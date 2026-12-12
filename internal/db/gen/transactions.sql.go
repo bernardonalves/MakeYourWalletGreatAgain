@@ -69,11 +69,12 @@ SELECT t.id, t.date, t.amount, t.notes, t.cleared, t.reconciled, t.transfer_id,
        t.payee_id, p.name AS payee_name,
        t.category_id, c.name AS category_name,
        ta.id AS transfer_account_id, ta.name AS transfer_account_name,
-       cd.name AS card_name
+       cd.name AS card_name, pe.name AS person_name
 FROM transactions t
 LEFT JOIN payees p ON p.id = t.payee_id
 LEFT JOIN categories c ON c.id = t.category_id
 LEFT JOIN cards cd ON cd.id = t.card_id
+LEFT JOIN people pe ON pe.id = t.person_id
 LEFT JOIN transactions t2 ON t2.id = t.transfer_id
 LEFT JOIN accounts ta ON ta.id = t2.account_id
 WHERE t.id = ?
@@ -94,6 +95,7 @@ type GetRegisterRowRow struct {
 	TransferAccountID   sql.NullString
 	TransferAccountName sql.NullString
 	CardName            sql.NullString
+	PersonName          sql.NullString
 }
 
 func (q *Queries) GetRegisterRow(ctx context.Context, id string) (GetRegisterRowRow, error) {
@@ -114,12 +116,13 @@ func (q *Queries) GetRegisterRow(ctx context.Context, id string) (GetRegisterRow
 		&i.TransferAccountID,
 		&i.TransferAccountName,
 		&i.CardName,
+		&i.PersonName,
 	)
 	return i, err
 }
 
 const getTransaction = `-- name: GetTransaction :one
-SELECT id, account_id, date, amount, payee_id, category_id, notes, transfer_id, cleared, reconciled, is_starting_balance, sort_order, card_id FROM transactions WHERE id = ?
+SELECT id, account_id, date, amount, payee_id, category_id, notes, transfer_id, cleared, reconciled, is_starting_balance, sort_order, card_id, person_id, created_by FROM transactions WHERE id = ?
 `
 
 func (q *Queries) GetTransaction(ctx context.Context, id string) (Transaction, error) {
@@ -139,6 +142,8 @@ func (q *Queries) GetTransaction(ctx context.Context, id string) (Transaction, e
 		&i.IsStartingBalance,
 		&i.SortOrder,
 		&i.CardID,
+		&i.PersonID,
+		&i.CreatedBy,
 	)
 	return i, err
 }
@@ -146,8 +151,9 @@ func (q *Queries) GetTransaction(ctx context.Context, id string) (Transaction, e
 const insertTransaction = `-- name: InsertTransaction :exec
 INSERT INTO transactions (
   id, account_id, date, amount, payee_id, category_id, notes,
-  transfer_id, cleared, reconciled, is_starting_balance, sort_order, card_id
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  transfer_id, cleared, reconciled, is_starting_balance, sort_order, card_id,
+  person_id, created_by
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type InsertTransactionParams struct {
@@ -164,6 +170,8 @@ type InsertTransactionParams struct {
 	IsStartingBalance int64
 	SortOrder         float64
 	CardID            sql.NullString
+	PersonID          sql.NullString
+	CreatedBy         sql.NullInt64
 }
 
 func (q *Queries) InsertTransaction(ctx context.Context, arg InsertTransactionParams) error {
@@ -181,6 +189,8 @@ func (q *Queries) InsertTransaction(ctx context.Context, arg InsertTransactionPa
 		arg.IsStartingBalance,
 		arg.SortOrder,
 		arg.CardID,
+		arg.PersonID,
+		arg.CreatedBy,
 	)
 	return err
 }
@@ -190,11 +200,12 @@ SELECT t.id, t.date, t.amount, t.notes, t.cleared, t.reconciled, t.transfer_id,
        t.payee_id, p.name AS payee_name,
        t.category_id, c.name AS category_name,
        ta.id AS transfer_account_id, ta.name AS transfer_account_name,
-       cd.name AS card_name
+       cd.name AS card_name, pe.name AS person_name
 FROM transactions t
 LEFT JOIN payees p ON p.id = t.payee_id
 LEFT JOIN categories c ON c.id = t.category_id
 LEFT JOIN cards cd ON cd.id = t.card_id
+LEFT JOIN people pe ON pe.id = t.person_id
 LEFT JOIN transactions t2 ON t2.id = t.transfer_id
 LEFT JOIN accounts ta ON ta.id = t2.account_id
 WHERE t.account_id = ?
@@ -223,6 +234,7 @@ type ListRegisterRow struct {
 	TransferAccountID   sql.NullString
 	TransferAccountName sql.NullString
 	CardName            sql.NullString
+	PersonName          sql.NullString
 }
 
 func (q *Queries) ListRegister(ctx context.Context, arg ListRegisterParams) ([]ListRegisterRow, error) {
@@ -249,6 +261,7 @@ func (q *Queries) ListRegister(ctx context.Context, arg ListRegisterParams) ([]L
 			&i.TransferAccountID,
 			&i.TransferAccountName,
 			&i.CardName,
+			&i.PersonName,
 		); err != nil {
 			return nil, err
 		}
@@ -279,7 +292,7 @@ func (q *Queries) SetTransactionCleared(ctx context.Context, arg SetTransactionC
 
 const updateTransaction = `-- name: UpdateTransaction :exec
 UPDATE transactions
-SET account_id = ?, date = ?, amount = ?, payee_id = ?, category_id = ?, notes = ?, cleared = ?, transfer_id = ?, card_id = ?
+SET account_id = ?, date = ?, amount = ?, payee_id = ?, category_id = ?, notes = ?, cleared = ?, transfer_id = ?, card_id = ?, person_id = ?
 WHERE id = ?
 `
 
@@ -293,6 +306,7 @@ type UpdateTransactionParams struct {
 	Cleared    int64
 	TransferID sql.NullString
 	CardID     sql.NullString
+	PersonID   sql.NullString
 	ID         string
 }
 
@@ -307,6 +321,7 @@ func (q *Queries) UpdateTransaction(ctx context.Context, arg UpdateTransactionPa
 		arg.Cleared,
 		arg.TransferID,
 		arg.CardID,
+		arg.PersonID,
 		arg.ID,
 	)
 	return err

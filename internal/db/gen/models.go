@@ -18,6 +18,7 @@ type Account struct {
 
 type ApiToken struct {
 	ID         int64
+	UserID     int64
 	Name       string
 	TokenHash  []byte
 	CreatedAt  string
@@ -58,6 +59,12 @@ type Payee struct {
 	Name string
 }
 
+type Person struct {
+	ID        string
+	Name      string
+	SortOrder float64
+}
+
 type Rollover struct {
 	CategoryID string
 	FromMonth  string
@@ -89,6 +96,8 @@ type Transaction struct {
 	IsStartingBalance int64
 	SortOrder         float64
 	CardID            sql.NullString
+	PersonID          sql.NullString
+	CreatedBy         sql.NullInt64
 }
 
 type User struct {

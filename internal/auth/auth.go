@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -141,26 +142,38 @@ func (s *Service) ChangePassword(ctx context.Context, userID int64, keep, curren
 	return tx.Commit()
 }
 
-// CreateAPIToken returns the new token. Only its hash is stored, so it can't be shown again.
-func (s *Service) CreateAPIToken(ctx context.Context, name string) (string, error) {
+// APIToken is one of a user's tokens, as listed in Settings (never the token itself).
+type APIToken struct {
+	Name       string
+	CreatedAt  string
+	LastUsedAt string // "" if never used
+}
+
+// CreateAPIToken makes a token for the user and returns it. Only its hash is stored,
+// so it can't be shown again.
+func (s *Service) CreateAPIToken(ctx context.Context, userID int64, name string) (string, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return "", errors.New("token name is required")
 	}
 	token := "mwga_" + randomToken()
 	err := s.q.CreateAPIToken(ctx, gen.CreateAPITokenParams{
+		UserID:    userID,
 		Name:      name,
 		TokenHash: hash(token),
 		CreatedAt: s.timestamp(s.now()),
 	})
+	if err != nil && strings.Contains(err.Error(), "UNIQUE constraint failed") {
+		return "", fmt.Errorf("there is already a token named %q for this user", name)
+	}
 	if err != nil {
 		return "", err
 	}
 	return token, nil
 }
 
-func (s *Service) RevokeAPIToken(ctx context.Context, name string) error {
-	n, err := s.q.DeleteAPIToken(ctx, name)
+func (s *Service) RevokeAPIToken(ctx context.Context, userID int64, name string) error {
+	n, err := s.q.DeleteAPIToken(ctx, gen.DeleteAPITokenParams{UserID: userID, Name: name})
 	if err != nil {
 		return err
 	}
@@ -170,21 +183,40 @@ func (s *Service) RevokeAPIToken(ctx context.Context, name string) error {
 	return nil
 }
 
-func (s *Service) CheckAPIToken(ctx context.Context, token string) error {
+// CheckAPIToken returns the token's owner and records that the token was used.
+func (s *Service) CheckAPIToken(ctx context.Context, token string) (User, error) {
 	row, err := s.q.GetAPITokenByHash(ctx, hash(token))
 	if errors.Is(err, sql.ErrNoRows) {
-		return ErrInvalidToken
+		return User{}, ErrInvalidToken
 	}
 	if err != nil {
-		return err
+		return User{}, err
 	}
-	return s.q.TouchAPIToken(ctx, gen.TouchAPITokenParams{
+	err = s.q.TouchAPIToken(ctx, gen.TouchAPITokenParams{
 		LastUsedAt: sql.NullString{String: s.timestamp(s.now()), Valid: true},
 		ID:         row.ID,
 	})
+	return User{ID: row.UserID, Username: row.Username}, err
 }
 
-// RFC 3339 in UTC without fractions has a fixed width, so string comparison in SQL orders correctly.
+func (s *Service) ListAPITokens(ctx context.Context, userID int64) ([]APIToken, error) {
+	rows, err := s.q.ListAPITokens(ctx, userID)
+	out := make([]APIToken, len(rows))
+	for i, r := range rows {
+		out[i] = APIToken{Name: r.Name, CreatedAt: r.CreatedAt, LastUsedAt: r.LastUsedAt.String}
+	}
+	return out, err
+}
+
+// UserByName finds a user for the command line.
+func (s *Service) UserByName(ctx context.Context, username string) (User, error) {
+	u, err := s.q.GetUserByUsername(ctx, strings.TrimSpace(username))
+	if errors.Is(err, sql.ErrNoRows) {
+		return User{}, fmt.Errorf("no user named %q", username)
+	}
+	return User{ID: u.ID, Username: u.Username}, err
+}
+
 func (s *Service) timestamp(t time.Time) string {
 	return t.UTC().Format(time.RFC3339)
 }

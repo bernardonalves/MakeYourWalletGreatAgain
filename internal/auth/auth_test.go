@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -57,24 +58,50 @@ func TestSessionExpires(t *testing.T) {
 func TestAPITokens(t *testing.T) {
 	ctx := context.Background()
 	s := New(db.OpenTest(t))
-	token, err := s.CreateAPIToken(ctx, "iphone")
+	s.CreateUser(ctx, "me", "pw")
+	s.CreateUser(ctx, "her", "pw")
+	me, _ := s.UserByName(ctx, "Me")
+	her, _ := s.UserByName(ctx, "her")
+	if _, err := s.UserByName(ctx, "nobody"); err == nil {
+		t.Fatal("unknown user found")
+	}
+
+	token, err := s.CreateAPIToken(ctx, me.ID, "iphone")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.CheckAPIToken(ctx, token); err != nil {
-		t.Fatal(err)
+	if _, err := s.CreateAPIToken(ctx, me.ID, "iphone"); err == nil || !strings.Contains(err.Error(), "already a token") {
+		t.Fatalf("duplicate name: %v", err)
 	}
-	if err := s.CheckAPIToken(ctx, token+"x"); !errors.Is(err, ErrInvalidToken) {
+	hers, err := s.CreateAPIToken(ctx, her.ID, "iphone")
+	if err != nil {
+		t.Fatalf("same name for another user: %v", err)
+	}
+	if u, err := s.CheckAPIToken(ctx, token); err != nil || u != me {
+		t.Fatalf("owner: %+v %v", u, err)
+	}
+	if u, _ := s.CheckAPIToken(ctx, hers); u != her {
+		t.Fatalf("her token's owner: %+v", u)
+	}
+	if _, err := s.CheckAPIToken(ctx, token+"x"); !errors.Is(err, ErrInvalidToken) {
 		t.Fatalf("bad token: got %v", err)
 	}
-	if err := s.RevokeAPIToken(ctx, "iphone"); err != nil {
+	list, _ := s.ListAPITokens(ctx, me.ID)
+	if len(list) != 1 || list[0].Name != "iphone" || list[0].LastUsedAt == "" || list[0].CreatedAt == "" {
+		t.Fatalf("my tokens: %+v", list)
+	}
+
+	if err := s.RevokeAPIToken(ctx, her.ID, "nope"); !errors.Is(err, ErrTokenNotFound) {
+		t.Fatalf("revoke unknown: got %v", err)
+	}
+	if err := s.RevokeAPIToken(ctx, me.ID, "iphone"); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.CheckAPIToken(ctx, token); !errors.Is(err, ErrInvalidToken) {
+	if _, err := s.CheckAPIToken(ctx, token); !errors.Is(err, ErrInvalidToken) {
 		t.Fatalf("revoked token: got %v", err)
 	}
-	if err := s.RevokeAPIToken(ctx, "iphone"); !errors.Is(err, ErrTokenNotFound) {
-		t.Fatalf("revoke twice: got %v", err)
+	if _, err := s.CheckAPIToken(ctx, hers); err != nil {
+		t.Fatal("revoking my token revoked hers")
 	}
 }
 

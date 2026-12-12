@@ -2,9 +2,13 @@ package db
 
 import (
 	"context"
+	"database/sql"
+	"io/fs"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/pressly/goose/v3"
 )
 
 func TestOpenMigratesAndEnforcesForeignKeys(t *testing.T) {
@@ -76,5 +80,70 @@ func TestCardsStayInTheirAccount(t *testing.T) {
 	var card any
 	if err := conn.QueryRowContext(ctx, `SELECT card_id FROM transactions WHERE id = 't1'`).Scan(&card); err != nil || card != nil {
 		t.Fatalf("card after delete = %v, %v", card, err)
+	}
+}
+
+func TestMigrationGivesEverythingToTheFirstUser(t *testing.T) {
+	ctx := context.Background()
+	conn, err := sql.Open("sqlite", "file:"+filepath.Join(t.TempDir(), "m.db")+"?_pragma=foreign_keys(1)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	sub, _ := fs.Sub(migrations, "migrations")
+	p, err := goose.NewProvider(goose.DialectSQLite3, conn, sub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec := func(queries ...string) {
+		t.Helper()
+		for _, q := range queries {
+			if _, err := conn.ExecContext(ctx, q); err != nil {
+				t.Fatalf("%s: %v", q, err)
+			}
+		}
+	}
+	if _, err := p.UpTo(ctx, 5); err != nil {
+		t.Fatal(err)
+	}
+	exec(
+		`INSERT INTO users (id, username, password_hash, created_at) VALUES (7, 'me', 'x', 'now')`,
+		`INSERT INTO accounts (id, name, sort_order) VALUES ('a', 'Checking', 1), ('b', 'Savings', 2)`,
+		`INSERT INTO transactions (id, account_id, date, amount, sort_order) VALUES ('t1', 'a', '2026-01-01', -1, 1)`,
+		`INSERT INTO api_tokens (name, token_hash, created_at) VALUES ('iphone', x'01', 'now')`,
+	)
+	if _, err := p.Up(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	var createdBy, owner int64
+	var name string
+	if err := conn.QueryRowContext(ctx, `SELECT created_by FROM transactions WHERE id = 't1'`).Scan(&createdBy); err != nil || createdBy != 7 {
+		t.Fatalf("transaction added by %d, %v", createdBy, err)
+	}
+	if err := conn.QueryRowContext(ctx, `SELECT user_id, name FROM api_tokens`).Scan(&owner, &name); err != nil || owner != 7 || name != "iphone" {
+		t.Fatalf("token: %d %q %v", owner, name, err)
+	}
+
+	exec(
+		`INSERT INTO people (id, name, sort_order) VALUES ('eu', 'Eu', 1)`,
+		`UPDATE transactions SET person_id = 'eu' WHERE id = 't1'`,
+		`INSERT INTO transactions (id, account_id, date, amount, transfer_id, sort_order) VALUES ('t2', 'a', '2026-01-01', -5, 't3', 2), ('t3', 'b', '2026-01-01', 5, 't2', 3)`,
+	)
+	for name, q := range map[string]string{
+		"insert": `INSERT INTO transactions (id, account_id, date, amount, transfer_id, person_id, sort_order) VALUES ('t4', 'a', '2026-01-01', -5, 't2', 'eu', 4)`,
+		"update": `UPDATE transactions SET person_id = 'eu' WHERE id = 't2'`,
+	} {
+		if _, err := conn.ExecContext(ctx, q); err == nil || !strings.Contains(err.Error(), "transfers cannot have a who") {
+			t.Errorf("%s: got %v", name, err)
+		}
+	}
+
+	// The migration rolls back and applies again.
+	if _, err := p.Down(ctx); err != nil {
+		t.Fatalf("down: %v", err)
+	}
+	if _, err := p.Up(ctx); err != nil {
+		t.Fatalf("up again: %v", err)
 	}
 }

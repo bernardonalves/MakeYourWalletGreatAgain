@@ -4,6 +4,7 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -45,7 +46,7 @@ func (x *API) requireToken(next http.Handler) http.Handler {
 			writeError(w, http.StatusUnauthorized, "", "missing bearer token")
 			return
 		}
-		err := x.auth.CheckAPIToken(r.Context(), strings.TrimSpace(token))
+		u, err := x.auth.CheckAPIToken(r.Context(), strings.TrimSpace(token))
 		if errors.Is(err, auth.ErrInvalidToken) {
 			w.Header().Set("WWW-Authenticate", "Bearer")
 			writeError(w, http.StatusUnauthorized, "", "invalid or revoked token")
@@ -55,9 +56,12 @@ func (x *API) requireToken(next http.Handler) http.Handler {
 			serverError(w, r, err)
 			return
 		}
-		next.ServeHTTP(w, r)
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), userKey{}, u)))
 	})
 }
+
+// userKey holds the token owner, who is recorded as having added transactions.
+type userKey struct{}
 
 // Money is minor units written as a JSON number with two decimals, e.g. -12.50.
 type Money int64

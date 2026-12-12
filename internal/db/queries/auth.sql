@@ -20,16 +20,24 @@ DELETE FROM sessions WHERE token_hash = ?;
 DELETE FROM sessions WHERE expires_at <= ?;
 
 -- name: CreateAPIToken :exec
-INSERT INTO api_tokens (name, token_hash, created_at) VALUES (?, ?, ?);
+INSERT INTO api_tokens (user_id, name, token_hash, created_at) VALUES (?, ?, ?, ?);
 
 -- name: GetAPITokenByHash :one
-SELECT id, name FROM api_tokens WHERE token_hash = ?;
+SELECT t.id, t.name, u.id AS user_id, u.username
+FROM api_tokens t JOIN users u ON u.id = t.user_id
+WHERE t.token_hash = ?;
 
 -- name: TouchAPIToken :exec
 UPDATE api_tokens SET last_used_at = ? WHERE id = ?;
 
 -- name: DeleteAPIToken :execrows
-DELETE FROM api_tokens WHERE name = ?;
+DELETE FROM api_tokens WHERE user_id = ? AND name = ?;
+
+-- name: ListAPITokens :many
+SELECT name, created_at, last_used_at FROM api_tokens WHERE user_id = ? ORDER BY created_at, name;
+
+-- name: GetUsername :one
+SELECT username FROM users WHERE id = ?;
 
 -- name: GetUserPasswordHash :one
 SELECT password_hash FROM users WHERE id = ?;

@@ -27,8 +27,8 @@ commands:
   serve                       start the web server
   version                     print the version
   create-user <username>      add a login (prompts for the password)
-  create-token <name>         create an API token and print it once
-  revoke-token <name>         delete an API token
+  create-token <user> <name>  create an API token for a user and print it once
+  revoke-token <user> <name>  delete one of a user's API tokens
   import-actual <export.zip>  import an Actual Budget export into an empty database
 
 environment:
@@ -66,6 +66,14 @@ func run(ctx context.Context, args []string) error {
 		return err
 	}
 	defer conn.Close()
+	// For the token commands: the user named first, then the token's name.
+	userAndName := func() (auth.User, string, error) {
+		if len(args) != 2 {
+			return auth.User{}, "", fmt.Errorf("%s takes a username and a token name\n\n%s", cmd, usage)
+		}
+		u, err := auth.New(conn).UserByName(ctx, args[0])
+		return u, args[1], err
+	}
 
 	switch cmd {
 	case "serve":
@@ -84,21 +92,21 @@ func run(ctx context.Context, args []string) error {
 		}
 		fmt.Printf("user %q created\n", name)
 	case "create-token":
-		name, err := arg()
+		u, name, err := userAndName()
 		if err != nil {
 			return err
 		}
-		token, err := auth.New(conn).CreateAPIToken(ctx, name)
+		token, err := auth.New(conn).CreateAPIToken(ctx, u.ID, name)
 		if err != nil {
 			return err
 		}
 		fmt.Printf("%s\n\nStore it now; it can't be shown again.\n", token)
 	case "revoke-token":
-		name, err := arg()
+		u, name, err := userAndName()
 		if err != nil {
 			return err
 		}
-		if err := auth.New(conn).RevokeAPIToken(ctx, name); err != nil {
+		if err := auth.New(conn).RevokeAPIToken(ctx, u.ID, name); err != nil {
 			return err
 		}
 		fmt.Printf("token %q revoked\n", name)

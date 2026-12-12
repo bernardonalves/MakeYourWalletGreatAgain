@@ -11,17 +11,23 @@ import (
 )
 
 const createAPIToken = `-- name: CreateAPIToken :exec
-INSERT INTO api_tokens (name, token_hash, created_at) VALUES (?, ?, ?)
+INSERT INTO api_tokens (user_id, name, token_hash, created_at) VALUES (?, ?, ?, ?)
 `
 
 type CreateAPITokenParams struct {
+	UserID    int64
 	Name      string
 	TokenHash []byte
 	CreatedAt string
 }
 
 func (q *Queries) CreateAPIToken(ctx context.Context, arg CreateAPITokenParams) error {
-	_, err := q.db.ExecContext(ctx, createAPIToken, arg.Name, arg.TokenHash, arg.CreatedAt)
+	_, err := q.db.ExecContext(ctx, createAPIToken,
+		arg.UserID,
+		arg.Name,
+		arg.TokenHash,
+		arg.CreatedAt,
+	)
 	return err
 }
 
@@ -59,11 +65,16 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (int64, 
 }
 
 const deleteAPIToken = `-- name: DeleteAPIToken :execrows
-DELETE FROM api_tokens WHERE name = ?
+DELETE FROM api_tokens WHERE user_id = ? AND name = ?
 `
 
-func (q *Queries) DeleteAPIToken(ctx context.Context, name string) (int64, error) {
-	result, err := q.db.ExecContext(ctx, deleteAPIToken, name)
+type DeleteAPITokenParams struct {
+	UserID int64
+	Name   string
+}
+
+func (q *Queries) DeleteAPIToken(ctx context.Context, arg DeleteAPITokenParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteAPIToken, arg.UserID, arg.Name)
 	if err != nil {
 		return 0, err
 	}
@@ -103,18 +114,27 @@ func (q *Queries) DeleteSession(ctx context.Context, tokenHash []byte) error {
 }
 
 const getAPITokenByHash = `-- name: GetAPITokenByHash :one
-SELECT id, name FROM api_tokens WHERE token_hash = ?
+SELECT t.id, t.name, u.id AS user_id, u.username
+FROM api_tokens t JOIN users u ON u.id = t.user_id
+WHERE t.token_hash = ?
 `
 
 type GetAPITokenByHashRow struct {
-	ID   int64
-	Name string
+	ID       int64
+	Name     string
+	UserID   int64
+	Username string
 }
 
 func (q *Queries) GetAPITokenByHash(ctx context.Context, tokenHash []byte) (GetAPITokenByHashRow, error) {
 	row := q.db.QueryRowContext(ctx, getAPITokenByHash, tokenHash)
 	var i GetAPITokenByHashRow
-	err := row.Scan(&i.ID, &i.Name)
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.UserID,
+		&i.Username,
+	)
 	return i, err
 }
 
@@ -166,6 +186,50 @@ func (q *Queries) GetUserPasswordHash(ctx context.Context, id int64) (string, er
 	var password_hash string
 	err := row.Scan(&password_hash)
 	return password_hash, err
+}
+
+const getUsername = `-- name: GetUsername :one
+SELECT username FROM users WHERE id = ?
+`
+
+func (q *Queries) GetUsername(ctx context.Context, id int64) (string, error) {
+	row := q.db.QueryRowContext(ctx, getUsername, id)
+	var username string
+	err := row.Scan(&username)
+	return username, err
+}
+
+const listAPITokens = `-- name: ListAPITokens :many
+SELECT name, created_at, last_used_at FROM api_tokens WHERE user_id = ? ORDER BY created_at, name
+`
+
+type ListAPITokensRow struct {
+	Name       string
+	CreatedAt  string
+	LastUsedAt sql.NullString
+}
+
+func (q *Queries) ListAPITokens(ctx context.Context, userID int64) ([]ListAPITokensRow, error) {
+	rows, err := q.db.QueryContext(ctx, listAPITokens, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListAPITokensRow
+	for rows.Next() {
+		var i ListAPITokensRow
+		if err := rows.Scan(&i.Name, &i.CreatedAt, &i.LastUsedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const setUserPassword = `-- name: SetUserPassword :exec

@@ -17,6 +17,7 @@ type apiTest struct {
 	h     http.Handler
 	l     *ledger.Ledger
 	a     *auth.Service
+	user  auth.User
 	token string
 	acct  string
 }
@@ -27,8 +28,14 @@ func setup(t *testing.T) apiTest {
 	conn := db.OpenTest(t)
 	x := apiTest{l: ledger.New(conn), a: auth.New(conn)}
 	x.h = New(x.l, x.a).Handler()
+	if err := x.a.CreateUser(ctx, "me", "pw"); err != nil {
+		t.Fatal(err)
+	}
 	var err error
-	if x.token, err = x.a.CreateAPIToken(ctx, "test"); err != nil {
+	if x.user, err = x.a.UserByName(ctx, "me"); err != nil {
+		t.Fatal(err)
+	}
+	if x.token, err = x.a.CreateAPIToken(ctx, x.user.ID, "test"); err != nil {
 		t.Fatal(err)
 	}
 	if x.acct, err = x.l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", OnBudget: true}); err != nil {
@@ -67,7 +74,7 @@ func TestAuth(t *testing.T) {
 		t.Fatalf("cookie only: %d", rec.Code)
 	}
 
-	x.a.RevokeAPIToken(context.Background(), "test")
+	x.a.RevokeAPIToken(context.Background(), x.user.ID, "test")
 	if code, _ := x.call(t, "GET", "/accounts", "", x.token); code != http.StatusUnauthorized {
 		t.Fatalf("revoked token: %d", code)
 	}
