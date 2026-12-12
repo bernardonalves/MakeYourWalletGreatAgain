@@ -493,7 +493,7 @@ func TestMobileNavSettingsAndAdd(t *testing.T) {
 	ts.l.CreateCategory(ctx, g, "Groceries")
 
 	body := ts.do(t, httptest.NewRequest(http.MethodGet, "/settings", nil)).Body.String()
-	for _, want := range []string{`href="/accounts"`, `href="/budget"`, `href="/transactions/new"`, `href="/settings" aria-current="page"`,
+	for _, want := range []string{`href="/accounts"`, `href="/budget"`, `href="/transactions/new"`, `href="/" aria-current="page"`, `href="/stats"`,
 		`href="/categories"`, `href="/payees"`, `data-toggle="theme"`, `data-toggle="privacy"`, ">me<", `action="/logout"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("settings page lacks %s", want)
@@ -533,8 +533,8 @@ func TestHomePage(t *testing.T) {
 	ts := newTestServer(t)
 	rec := ts.do(t, httptest.NewRequest(http.MethodGet, "/", nil))
 	body := rec.Body.String()
-	if rec.Code != http.StatusOK || !strings.Contains(body, `alt="mwga logo"`) {
-		t.Fatalf("home: %d %s", rec.Code, body)
+	if rec.Code != http.StatusOK || !strings.Contains(body, `alt="mwga logo"`) || !strings.Contains(body, `<a href="/settings" class=`) {
+		t.Fatalf("home (logo and the phone's Settings button): %d %s", rec.Code, body)
 	}
 	shown := 0
 	for _, line := range views.Taglines() {
@@ -556,7 +556,7 @@ func TestHomePage(t *testing.T) {
 	for _, part := range strings.Split(tabs, `<a href="`)[1:6] {
 		hrefs = append(hrefs, part[:strings.Index(part, `"`)])
 	}
-	if strings.Join(hrefs, " ") != "/accounts /budget / /transactions/new /settings" || !strings.Contains(tabs, `href="/" aria-current="page"`) {
+	if strings.Join(hrefs, " ") != "/accounts /budget / /transactions/new /stats" || !strings.Contains(tabs, `href="/" aria-current="page"`) {
 		t.Fatalf("phone tabs: %v", hrefs)
 	}
 }

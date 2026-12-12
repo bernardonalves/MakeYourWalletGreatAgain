@@ -47,8 +47,8 @@ func TestStatisticsPage(t *testing.T) {
 			t.Errorf("everyone view lacks %s", want)
 		}
 	}
-	if code != http.StatusOK {
-		t.Fatalf("stats page: %d", code)
+	if code != http.StatusOK || !strings.Contains(body, `href="/stats" aria-current="page"`) {
+		t.Fatalf("stats page, with its phone tab lit: %d", code)
 	}
 
 	_, body = get("/stats/2026-12?who=" + strconv.FormatInt(her.ID, 10))

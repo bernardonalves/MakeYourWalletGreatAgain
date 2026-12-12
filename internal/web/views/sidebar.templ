@@ -124,17 +124,18 @@ templ bottomNav(path string) {
 			@tab("/accounts", "Accounts", path == "/accounts" || strings.HasPrefix(path, "/accounts/")) {
 				@iconAccounts()
 			}
-			@tab("/budget", "Budget", strings.HasPrefix(path, "/budget") || strings.HasPrefix(path, "/stats")) {
+			@tab("/budget", "Budget", strings.HasPrefix(path, "/budget")) {
 				@iconBudget()
 			}
-			@tab("/", "Home", path == "/") {
+			// Settings is reached from Home on phones, so Home stays lit there.
+			@tab("/", "Home", path == "/" || settingsActive(path)) {
 				@iconHome()
 			}
 			@tab("/transactions/new", "Add", path == "/transactions/new") {
 				@iconAdd()
 			}
-			@tab("/settings", "Settings", settingsActive(path)) {
-				@iconSettings()
+			@tab("/stats", "Statistics", strings.HasPrefix(path, "/stats")) {
+				@iconStats()
 			}
 		</div>
 	</nav>

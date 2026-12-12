@@ -1,10 +1,17 @@
 package views
 
-// Home is the landing page: the logo and one tagline, a new one on every visit.
+// Home is the landing page: the logo and one tagline, a new one on every visit. On
+// phones it also leads to Settings, which has no tab of its own there.
 templ Home(tagline string) {
 	@Layout("Home", true) {
 		<div class="mx-auto mt-[6vh] max-w-sm">
 			@brand(tagline)
+			<div class="flex justify-center lg:hidden">
+				<a href="/settings" class={ subtle + " flex items-center gap-2 bg-white px-4 py-2.5 text-base dark:bg-navy-900" }>
+					@iconSettings()
+					Settings
+				</a>
+			</div>
 		</div>
 	}
 }
