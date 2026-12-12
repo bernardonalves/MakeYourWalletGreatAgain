@@ -19,6 +19,7 @@ import (
 type testServer struct {
 	h      http.Handler
 	l      *ledger.Ledger
+	b      *budget.Budget
 	cookie *http.Cookie
 }
 
@@ -29,7 +30,7 @@ func newTestServer(t *testing.T) testServer {
 	if err := a.CreateUser(context.Background(), "me", "pw"); err != nil {
 		t.Fatal(err)
 	}
-	ts := testServer{h: New(ledger.New(conn), a, budget.New(conn)).Handler(), l: ledger.New(conn)}
+	ts := testServer{h: New(ledger.New(conn), a, budget.New(conn)).Handler(), l: ledger.New(conn), b: budget.New(conn)}
 
 	rec := ts.post(t, "/login", url.Values{"username": {"me"}, "password": {"pw"}})
 	if rec.Code != http.StatusSeeOther {
@@ -672,5 +673,51 @@ func TestClearedCheck(t *testing.T) {
 	}
 	if rec := ts.post(t, "/transactions/nope/cleared", url.Values{"cleared": {"1"}}); rec.Code != http.StatusNotFound {
 		t.Fatalf("missing transaction: %d", rec.Code)
+	}
+}
+
+func TestBudgetingSwitch(t *testing.T) {
+	ts := newTestServer(t)
+	ctx := context.Background()
+	b := ts.b
+	chk, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", OnBudget: true})
+	g, _ := ts.l.CreateCategoryGroup(ctx, "Food", false)
+	cat, _ := ts.l.CreateCategory(ctx, g, "Groceries")
+	ts.l.CreateTransaction(ctx, ledger.TxInput{AccountID: chk, Date: "2026-01-10", Amount: -1250, PayeeName: "Market", CategoryID: cat})
+	if err := b.SetBudgets(ctx, "2026-01", map[string]int64{cat: 10000}); err != nil {
+		t.Fatal(err)
+	}
+	get := func(path string) string {
+		t.Helper()
+		rec := ts.do(t, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET %s: %d", path, rec.Code)
+		}
+		return rec.Body.String()
+	}
+
+	body := get("/budget/2026-01")
+	if !strings.Contains(body, `name="amount" value="100.00"`) || !strings.Contains(body, "Projected savings") || !strings.Contains(body, `name="on" value="1" checked`) {
+		t.Fatal("budgeting view")
+	}
+
+	rec := ts.post(t, "/budget/2026-01/budgeting", url.Values{})
+	body = rec.Body.String()
+	row := body[strings.Index(body, `id="cat-`+cat+`"`):]
+	if rec.Code != http.StatusOK || strings.Contains(body, `name="amount"`) || strings.Contains(body, "Projected savings") ||
+		strings.Contains(body, "copy-last-month") || !strings.Contains(row[:strings.Index(row, "</li>")], `<span class="money">12.50</span>`) ||
+		!strings.Contains(body, `<details class="mb-4" open>`) || strings.Contains(body, `value="1" checked`) {
+		t.Fatalf("spending view: %d %s", rec.Code, body)
+	}
+	if body := get("/budget/2026-01"); strings.Contains(body, `name="amount"`) {
+		t.Fatal("the setting wasn't kept")
+	}
+	if body := get("/budget/2026-01/categories/" + cat + "?open=true"); strings.Contains(body, "Rollover is") || !strings.Contains(body, "Market") {
+		t.Fatal("spending view details: budget tools shown or transactions missing")
+	}
+
+	ts.post(t, "/budget/2026-01/budgeting", url.Values{"on": {"1"}})
+	if body := get("/budget/2026-01"); !strings.Contains(body, `name="amount" value="100.00"`) {
+		t.Fatal("budget amount not back after turning budgeting on")
 	}
 }

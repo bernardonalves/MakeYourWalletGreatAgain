@@ -70,6 +70,11 @@ type Session struct {
 	ExpiresAt string
 }
 
+type Setting struct {
+	Key   string
+	Value string
+}
+
 type Transaction struct {
 	ID                string
 	AccountID         string

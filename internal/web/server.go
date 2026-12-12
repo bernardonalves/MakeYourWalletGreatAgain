@@ -68,6 +68,7 @@ func (s *Server) Handler() http.Handler {
 			r.Get("/budget", s.budgetHome)
 			r.Get("/budget/{month}", s.budgetMonth)
 			r.Post("/budget/{month}/actions/{action}", s.budgetAction)
+			r.Post("/budget/{month}/budgeting", s.setBudgeting)
 			r.Get("/budget/{month}/categories/{id}", s.categoryRow)
 			r.Post("/budget/{month}/categories/{id}", s.budgetCategory)
 			r.Get("/accounts", s.accounts)

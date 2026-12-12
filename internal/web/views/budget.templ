@@ -8,10 +8,12 @@ import (
 )
 
 type BudgetPage struct {
-	View    budget.MonthView
-	Current string
-	Open    string // category whose details are open
-	Detail  CategoryDetail
+	View         budget.MonthView
+	Current      string
+	Open         string // category whose details are open
+	Detail       CategoryDetail
+	Budgeting    bool // off: only what was spent per category is shown
+	SettingsOpen bool
 }
 
 type CategoryDetail struct {
@@ -40,7 +42,7 @@ templ BudgetMonth(p BudgetPage) {
 // change and update the row, group and summary out of band, so focus stays put.
 templ BudgetBody(p BudgetPage) {
 	<div id="budget">
-		@BudgetSummary(p.View, false)
+		@BudgetSummary(p.View, p.Budgeting, false)
 		if p.View.Uncategorized > 0 {
 			<p class="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-200 dark:bg-amber-950 dark:text-amber-200 dark:ring-amber-900">
 				if p.View.Uncategorized == 1 {
@@ -50,25 +52,38 @@ templ BudgetBody(p BudgetPage) {
 				}
 			</p>
 		}
-		<details class="mb-4">
-			<summary class="cursor-pointer px-1 text-sm font-medium text-navy-500">Budget actions</summary>
-			<div class="mt-2 grid grid-cols-2 gap-2">
-				@budgetAction(p.View.Month, "copy-last-month", "Copy last month", "Replace every amount with last month's budget?")
-				@budgetAction(p.View.Month, "avg-3", "3-month average", "Replace every amount with the 3-month average?")
-				@budgetAction(p.View.Month, "avg-6", "6-month average", "Replace every amount with the 6-month average?")
-				@budgetAction(p.View.Month, "avg-12", "12-month average", "Replace every amount with the 12-month average?")
-				@budgetAction(p.View.Month, "zero", "Set all to zero", "Set every amount this month to zero?")
+		<details class="mb-4" open?={ p.SettingsOpen }>
+			<summary class="cursor-pointer px-1 text-sm font-medium text-navy-500">Budget settings</summary>
+			<div class="mt-2 space-y-2">
+				<form hx-post={ "/budget/" + p.View.Month + "/budgeting" } hx-trigger="change" hx-target="#budget" hx-swap="outerHTML" class={ card + " p-3" }>
+					<label class="flex items-start gap-3">
+						<input type="checkbox" name="on" value="1" checked?={ p.Budgeting } class="mt-0.5 size-5 shrink-0 accent-navy-900 dark:accent-navy-400"/>
+						<span>
+							<span class="block font-medium">Budget each category</span>
+							<span class="block text-sm text-navy-500">Turned off, the budget only tracks what you spend in each category. Amounts you budgeted are kept for when you turn it back on.</span>
+						</span>
+					</label>
+				</form>
+				if p.Budgeting {
+					<div class="grid grid-cols-2 gap-2">
+						@budgetAction(p.View.Month, "copy-last-month", "Copy last month", "Replace every amount with last month's budget?")
+						@budgetAction(p.View.Month, "avg-3", "3-month average", "Replace every amount with the 3-month average?")
+						@budgetAction(p.View.Month, "avg-6", "6-month average", "Replace every amount with the 6-month average?")
+						@budgetAction(p.View.Month, "avg-12", "12-month average", "Replace every amount with the 12-month average?")
+						@budgetAction(p.View.Month, "zero", "Set all to zero", "Set every amount this month to zero?")
+					</div>
+				}
 			</div>
 		</details>
 		for _, g := range p.View.Groups {
 			<section class="mb-6">
 				<div class="mb-2 flex justify-between px-1 text-sm font-medium text-navy-500">
 					<h2>{ g.Name }</h2>
-					@GroupTotal(g, false)
+					@GroupTotal(g, p.Budgeting, false)
 				</div>
 				<ul class={ card + " divide-y divide-navy-200 dark:divide-navy-800" }>
 					for _, c := range g.Categories {
-						@CategoryRow(p.View.Month, c, p.Open == c.ID, p.Detail)
+						@CategoryRow(p.View.Month, c, p.Open == c.ID, p.Detail, p.Budgeting)
 					}
 				</ul>
 			</section>
@@ -79,35 +94,50 @@ templ BudgetBody(p BudgetPage) {
 	</div>
 }
 
-templ BudgetSummary(v budget.MonthView, oob bool) {
+// BudgetSummary shows the month's totals; without budgeting, only what came in, went
+// out and was saved.
+templ BudgetSummary(v budget.MonthView, budgeting, oob bool) {
 	<section id="budget-summary" { oobAttr(oob)... } class={ card + " mb-4 grid grid-cols-2 gap-4 p-4 text-sm" }>
 		<div>
 			<p class="text-navy-500">Income</p>
 			<p class={ "text-lg font-semibold " + amountClass(v.IncomeReceived) }><span class="money">{ money(v.IncomeReceived) }</span></p>
-			<p class="text-navy-500">of <span class="money">{ money(v.IncomeBudgeted) }</span> budgeted</p>
+			if budgeting {
+				<p class="text-navy-500">of <span class="money">{ money(v.IncomeBudgeted) }</span> budgeted</p>
+			}
 		</div>
 		<div>
 			<p class="text-navy-500">Expenses</p>
 			<p class="text-lg font-semibold tabular-nums"><span class="money">{ money(-v.ExpenseSpent) }</span></p>
-			<p class="text-navy-500">of <span class="money">{ money(v.ExpenseBudgeted) }</span> budgeted</p>
+			if budgeting {
+				<p class="text-navy-500">of <span class="money">{ money(v.ExpenseBudgeted) }</span> budgeted</p>
+			}
 		</div>
 		<div>
 			<p class="text-navy-500">Saved</p>
 			<p class={ "text-lg font-semibold " + amountClass(v.Saved) }><span class="money">{ money(v.Saved) }</span></p>
 		</div>
-		<div>
-			<p class="text-navy-500">Projected savings</p>
-			<p class={ "text-lg font-semibold " + amountClass(v.ProjectedSaved) }><span class="money">{ money(v.ProjectedSaved) }</span></p>
-		</div>
+		if budgeting {
+			<div>
+				<p class="text-navy-500">Projected savings</p>
+				<p class={ "text-lg font-semibold " + amountClass(v.ProjectedSaved) }><span class="money">{ money(v.ProjectedSaved) }</span></p>
+			</div>
+		}
 	</section>
 }
 
-templ GroupTotal(g budget.GroupMonth, oob bool) {
+// GroupTotal is a group's balance (or income received of budgeted); without
+// budgeting, what the group spent or received.
+templ GroupTotal(g budget.GroupMonth, budgeting, oob bool) {
 	<span id={ "group-" + g.ID + "-total" } { oobAttr(oob)... } class="tabular-nums">
-		if g.IsIncome {
-			<span class="money">{ money(g.Spent) }</span> of <span class="money">{ money(g.Budgeted) }</span>
-		} else {
-			<span class={ amountClass(g.Balance) }><span class="money">{ money(g.Balance) }</span></span>
+		switch  {
+			case g.IsIncome && budgeting:
+				<span class="money">{ money(g.Spent) }</span> of <span class="money">{ money(g.Budgeted) }</span>
+			case g.IsIncome:
+				<span class="money">{ money(g.Spent) }</span>
+			case budgeting:
+				<span class={ amountClass(g.Balance) }><span class="money">{ money(g.Balance) }</span></span>
+			default:
+				<span class="money">{ money(-g.Spent) }</span>
 		}
 	</span>
 }
@@ -116,52 +146,30 @@ templ budgetAction(month, action, label, confirm string) {
 	<button hx-post={ "/budget/" + month + "/actions/" + action } hx-confirm={ confirm } hx-target="#budget" hx-swap="outerHTML" class={ subtle + " w-full" }>{ label }</button>
 }
 
-templ CategoryRow(month string, c budget.CategoryMonth, open bool, d CategoryDetail) {
+// CategoryRow is one category: its budget input and stats, or without budgeting
+// just what it spent (or received). Tapping the name opens its details.
+templ CategoryRow(month string, c budget.CategoryMonth, open bool, d CategoryDetail, budgeting bool) {
 	<li id={ "cat-" + c.ID } class="px-4 py-3">
 		<div class="flex items-center gap-3">
 			<button type="button" hx-get={ "/budget/" + month + "/categories/" + c.ID + "?open=" + strconv.FormatBool(!open) } hx-target={ "#cat-" + c.ID } hx-swap="outerHTML" aria-expanded={ strconv.FormatBool(open) } class="min-w-0 flex-1 truncate py-1 text-left">
 				{ c.Name }
 			</button>
-			<form hx-post={ "/budget/" + month + "/categories/" + c.ID } hx-trigger="change, submit" hx-swap="none" hx-sync="this:replace" class="w-28 shrink-0">
-				<input type="hidden" name="op" value="save"/>
-				<input name="amount" value={ budgetInput(c.Budgeted) } inputmode="decimal" placeholder="0.00" autocomplete="off" aria-label={ "Budget for " + c.Name } class={ input + " money py-1.5 text-right tabular-nums" }/>
-			</form>
+			if !budgeting {
+				<span class={ "shrink-0 tabular-nums", categorySpentClass(c) }><span class="money">{ money(categorySpent(c)) }</span></span>
+			} else {
+				<form hx-post={ "/budget/" + month + "/categories/" + c.ID } hx-trigger="change, submit" hx-swap="none" hx-sync="this:replace" class="w-28 shrink-0">
+					<input type="hidden" name="op" value="save"/>
+					<input name="amount" value={ budgetInput(c.Budgeted) } inputmode="decimal" placeholder="0.00" autocomplete="off" aria-label={ "Budget for " + c.Name } class={ input + " money py-1.5 text-right tabular-nums" }/>
+				</form>
+			}
 		</div>
-		@CategoryStats(c, "", false)
+		if budgeting {
+			@CategoryStats(c, "", false)
+		}
 		if open {
 			<div class="mt-3 space-y-3 rounded-lg bg-navy-100 p-3 text-sm dark:bg-navy-800/60">
-				<div class="grid grid-cols-2 gap-2">
-					@fill(month, c.ID, "last") {
-						Last month: <span class="money">{ money(d.LastMonth) }</span>
-					}
-					@fill(month, c.ID, "avg3") {
-						3-month avg: <span class="money">{ money(d.Averages[3]) }</span>
-					}
-					@fill(month, c.ID, "avg6") {
-						6-month avg: <span class="money">{ money(d.Averages[6]) }</span>
-					}
-					@fill(month, c.ID, "avg12") {
-						12-month avg: <span class="money">{ money(d.Averages[12]) }</span>
-					}
-				</div>
-				@fill(month, c.ID, "year-end") {
-					Copy this amount to the end of the year
-				}
-				<div class="flex items-center justify-between gap-3">
-					if c.Rollover {
-						<p>Rollover is <strong>on</strong>: the balance carries into next month.</p>
-						@fill(month, c.ID, "rollover-off") {
-							Turn off
-						}
-					} else {
-						<p>Rollover is <strong>off</strong>: the balance resets every month.</p>
-						@fill(month, c.ID, "rollover-on") {
-							Turn on
-						}
-					}
-				</div>
-				if c.CarriedIn != 0 {
-					<p class="text-navy-500">Carried in from last month: <span class="money">{ money(c.CarriedIn) }</span></p>
+				if budgeting {
+					@budgetTools(month, c, d)
 				}
 				if len(d.Transactions) == 0 {
 					<p class="text-navy-500">No transactions this month.</p>
@@ -175,6 +183,43 @@ templ CategoryRow(month string, c budget.CategoryMonth, open bool, d CategoryDet
 			</div>
 		}
 	</li>
+}
+
+// budgetTools fill a category's amount, copy it to the year's end and switch rollover.
+templ budgetTools(month string, c budget.CategoryMonth, d CategoryDetail) {
+	<div class="grid grid-cols-2 gap-2">
+		@fill(month, c.ID, "last") {
+			Last month: <span class="money">{ money(d.LastMonth) }</span>
+		}
+		@fill(month, c.ID, "avg3") {
+			3-month avg: <span class="money">{ money(d.Averages[3]) }</span>
+		}
+		@fill(month, c.ID, "avg6") {
+			6-month avg: <span class="money">{ money(d.Averages[6]) }</span>
+		}
+		@fill(month, c.ID, "avg12") {
+			12-month avg: <span class="money">{ money(d.Averages[12]) }</span>
+		}
+	</div>
+	@fill(month, c.ID, "year-end") {
+		Copy this amount to the end of the year
+	}
+	<div class="flex items-center justify-between gap-3">
+		if c.Rollover {
+			<p>Rollover is <strong>on</strong>: the balance carries into next month.</p>
+			@fill(month, c.ID, "rollover-off") {
+				Turn off
+			}
+		} else {
+			<p>Rollover is <strong>off</strong>: the balance resets every month.</p>
+			@fill(month, c.ID, "rollover-on") {
+				Turn on
+			}
+		}
+	</div>
+	if c.CarriedIn != 0 {
+		<p class="text-navy-500">Carried in from last month: <span class="money">{ money(c.CarriedIn) }</span></p>
+	}
 }
 
 templ CategoryStats(c budget.CategoryMonth, errMsg string, oob bool) {

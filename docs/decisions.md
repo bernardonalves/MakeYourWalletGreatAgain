@@ -128,3 +128,9 @@ Each entry records a choice, why it was made, and what it costs. Add one when yo
   - Split parts become separate transactions.
 - **Why:** `import-actual` needs an empty database, and the owner keeps adding to mwga. Date and amount catch earlier imports, the zip import and hand-entered transactions whatever their payee is called. Linking transfers and creating categories were offered and declined, to keep the import predictable.
 - **Cost:** imported transfers aren't linked, and on-budget ones show as uncategorized. Two different transactions with the same date and amount, one already in mwga and one only in the file, look like the same one, so the second isn't imported.
+
+## 21. Budgeting can be turned off (2026-12-12)
+
+- **Decision:** a "Budget each category" switch in the budget page's settings. Off, the budget page only tracks what each category spent or received each month. The switch is stored in the database (`settings`, key `budgeting`), so every device shows the same mode. Budget amounts are kept, hidden, and come back when it's turned on.
+- **Why:** the owner wants a mode that tracks spending by category without budgeting each category in advance. It's a household's way of using the app, not a per-device display choice like the theme (decision 13).
+- **Cost:** a settings table for one value, and the budget templates render two ways.

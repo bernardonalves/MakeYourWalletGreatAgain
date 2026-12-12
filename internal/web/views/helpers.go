@@ -154,6 +154,22 @@ func clearedClass(cleared bool) string {
 	return "text-transparent ring-navy-300 group-hover:text-navy-300 dark:ring-navy-600 dark:group-hover:text-navy-600"
 }
 
+// categorySpent is what a category spent (expenses, shown positive) or received
+// (income) in the month.
+func categorySpent(c budget.CategoryMonth) int64 {
+	if c.IsIncome {
+		return c.Spent
+	}
+	return -c.Spent
+}
+
+func categorySpentClass(c budget.CategoryMonth) string {
+	if c.IsIncome {
+		return amountClass(c.Spent)
+	}
+	return ""
+}
+
 func plural(n int, one, many string) string {
 	if n == 1 {
 		return one

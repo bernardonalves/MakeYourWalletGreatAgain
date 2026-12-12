@@ -253,3 +253,19 @@ func TestFill(t *testing.T) {
 		t.Error("fill from last month")
 	}
 }
+
+func TestBudgetingSetting(t *testing.T) {
+	ctx := context.Background()
+	b := New(db.OpenTest(t))
+	if on, err := b.Budgeting(ctx); err != nil || !on {
+		t.Fatalf("default: %v %v", on, err)
+	}
+	for _, on := range []bool{false, false, true} {
+		if err := b.SetBudgeting(ctx, on); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := b.Budgeting(ctx); err != nil || got != on {
+			t.Fatalf("after SetBudgeting(%v): %v %v", on, got, err)
+		}
+	}
+}

@@ -48,11 +48,13 @@ The migrations in `internal/db/migrations` are the schema. The invariants worth 
 - **Budgets**: one row per (month, category); a missing row means 0, so zero amounts are deleted rather than stored.
 - **Rollovers** are change points: "from month M on, rollover is on/off". The state in month M is the latest row at or before M.
 - **Secrets** (session cookies, API tokens) are stored as sha256 hashes only.
+- **Settings** are household-wide `key`/`value` rows (migration `00005`); a missing row means the default. Today there is one: `budgeting` (`on`, the default, or `off`).
 
 ## Domain rules
 
 - **Transfers** (ported from Actual's `transfer.ts`): editing one leg copies date, amount (negated) and notes to the other; `cleared` stays per leg. A transfer between two accounts of the same kind (both on-budget or both off-budget) has no category; between on- and off-budget, the category stays on the on-budget leg.
 - **Tracking budget** (ported from Actual's `tracking.ts`): expense balance = budgeted + spent + previous balance if rollover was on last month; income balance = budgeted - received + the same carry. Spent counts on-budget accounts only. Hidden categories and hidden groups are left out of every total.
+- **Budgeting off** (Budget settings, "Budget each category"): the budget page shows only what each category and group spent or received, and the month's income, expenses and saved. Budget inputs, balances, progress bars, rollover and fill buttons are hidden. Budget amounts stay stored and come back when it's turned on.
 - **Amounts** from users go through `ledger.ParseAmount`: the last `.` or `,` followed by 1-2 digits is the decimal separator, other separators and any kind of space are dropped, and the Unicode minus counts.
 - **Cards** (`docs/specs/cards.md`):
   - `SetCardBalances` sets every card of an account at once, as typed, whatever their total.

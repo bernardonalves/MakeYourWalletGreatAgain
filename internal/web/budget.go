@@ -62,6 +62,9 @@ func (s *Server) renderBudgetBody(w http.ResponseWriter, r *http.Request, status
 func (s *Server) budgetPage(ctx context.Context, month, open string) (views.BudgetPage, error) {
 	p := views.BudgetPage{Current: s.budget.CurrentMonth(), Open: open}
 	var err error
+	if p.Budgeting, err = s.budget.Budgeting(ctx); err != nil {
+		return p, err
+	}
 	if p.View, err = s.budget.Month(ctx, month); err != nil {
 		return p, err
 	}
@@ -118,6 +121,26 @@ func (s *Server) budgetAction(w http.ResponseWriter, r *http.Request) {
 	s.renderBudgetBody(w, r, http.StatusOK, month, "")
 }
 
+// setBudgeting turns budgeting each category on or off and re-renders the month
+// with the settings still open.
+func (s *Server) setBudgeting(w http.ResponseWriter, r *http.Request) {
+	month, ok := s.month(w, r)
+	if !ok {
+		return
+	}
+	if err := s.budget.SetBudgeting(r.Context(), r.FormValue("on") == "1"); err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	p, err := s.budgetPage(r.Context(), month, "")
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	p.SettingsOpen = true
+	s.render(w, r, http.StatusOK, views.BudgetBody(p))
+}
+
 // categoryRow toggles a category's details (?open=true|false).
 func (s *Server) categoryRow(w http.ResponseWriter, r *http.Request) {
 	month, ok := s.month(w, r)
@@ -131,6 +154,11 @@ func (s *Server) categoryRow(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	open := r.URL.Query().Get("open") == "true"
+	budgeting, err := s.budget.Budgeting(ctx)
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
 	var d views.CategoryDetail
 	if open {
 		if d, err = s.categoryDetail(ctx, month, c); err != nil {
@@ -138,7 +166,7 @@ func (s *Server) categoryRow(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	s.render(w, r, http.StatusOK, views.CategoryRow(month, c, open, d))
+	s.render(w, r, http.StatusOK, views.CategoryRow(month, c, open, d, budgeting))
 }
 
 // budgetCategory handles one category: "save" stores the typed amount and answers
@@ -187,11 +215,12 @@ func (s *Server) renderBudgetUpdates(w http.ResponseWriter, r *http.Request, sta
 		s.serverError(w, r, err)
 		return
 	}
-	parts := []templ.Component{views.BudgetSummary(v, true)}
+	// Only budget inputs send these updates, and they exist only while budgeting.
+	parts := []templ.Component{views.BudgetSummary(v, true, true)}
 	for _, g := range v.Groups {
 		for _, c := range g.Categories {
 			if c.ID == id {
-				parts = append(parts, views.GroupTotal(g, true), views.CategoryStats(c, errMsg, true))
+				parts = append(parts, views.GroupTotal(g, true, true), views.CategoryStats(c, errMsg, true))
 			}
 		}
 	}
