@@ -10,6 +10,40 @@ import (
 	"database/sql"
 )
 
+const countByDateAmount = `-- name: CountByDateAmount :many
+SELECT date, amount, COUNT(*) AS n FROM transactions WHERE account_id = ? GROUP BY date, amount
+`
+
+type CountByDateAmountRow struct {
+	Date   string
+	Amount int64
+	N      int64
+}
+
+// How many transactions an account has per date and amount, to skip imported rows already there.
+func (q *Queries) CountByDateAmount(ctx context.Context, accountID string) ([]CountByDateAmountRow, error) {
+	rows, err := q.db.QueryContext(ctx, countByDateAmount, accountID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CountByDateAmountRow
+	for rows.Next() {
+		var i CountByDateAmountRow
+		if err := rows.Scan(&i.Date, &i.Amount, &i.N); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const countRegister = `-- name: CountRegister :one
 SELECT COUNT(*) FROM transactions WHERE account_id = ?
 `

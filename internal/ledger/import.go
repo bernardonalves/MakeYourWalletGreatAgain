@@ -1,0 +1,135 @@
+package ledger
+
+import (
+	"context"
+	"slices"
+	"strings"
+	"time"
+
+	"mwga/internal/db/gen"
+)
+
+// ImportRow is one transaction read from a file, such as an Actual CSV export
+// (internal/importer/actualcsv).
+type ImportRow struct {
+	Line                                 int // in the file, for errors
+	Date                                 string
+	Amount                               int64
+	Payee, Notes                         string
+	Group, Category                      string
+	Cleared, Reconciled, StartingBalance bool
+}
+
+type ImportResult struct {
+	Imported, Skipped int
+	Uncategorized     []string // "Group: Category" with no match in mwga, sorted, each once
+}
+
+// ImportTransactions adds rows to an open account in one database transaction. A
+// row is skipped when the account already has a transaction with the same date and
+// amount that no earlier row of the same import used up.
+func (l *Ledger) ImportTransactions(ctx context.Context, accountID string, rows []ImportRow) (ImportResult, error) {
+	var res ImportResult
+	err := l.inTx(ctx, func(q *gen.Queries) error {
+		a, err := openAccount(ctx, q, accountID)
+		if err != nil {
+			return err
+		}
+		res, err = l.importRows(ctx, q, a, rows)
+		return err
+	})
+	return res, err
+}
+
+// ImportAccount creates an account and imports rows into it, in one database
+// transaction. The starting balance comes from the rows, not from in.
+func (l *Ledger) ImportAccount(ctx context.Context, in NewAccount, rows []ImportRow) (string, ImportResult, error) {
+	var res ImportResult
+	name, err := cleanName("name", in.Name)
+	if err != nil {
+		return "", res, err
+	}
+	id := NewID()
+	err = l.inTx(ctx, func(q *gen.Queries) error {
+		if err := insertAccount(ctx, q, id, name, in.OnBudget); err != nil {
+			return err
+		}
+		res, err = l.importRows(ctx, q, Account{ID: id, Name: name, OnBudget: in.OnBudget}, rows)
+		return err
+	})
+	if err != nil {
+		return "", res, err
+	}
+	return id, res, nil
+}
+
+type dateAmount struct {
+	date   string
+	amount int64
+}
+
+func (l *Ledger) importRows(ctx context.Context, q *gen.Queries, a Account, rows []ImportRow) (ImportResult, error) {
+	var res ImportResult
+	counts, err := q.CountByDateAmount(ctx, a.ID)
+	if err != nil {
+		return res, err
+	}
+	existing := map[dateAmount]int64{}
+	for _, c := range counts {
+		existing[dateAmount{c.Date, c.Amount}] = c.N
+	}
+	cats, err := q.ListCategories(ctx)
+	if err != nil {
+		return res, err
+	}
+	byName := map[string]string{}
+	for _, c := range cats {
+		byName[strings.ToLower(c.GroupName)+"\x00"+strings.ToLower(c.Name)] = c.ID
+	}
+	missing := map[string]bool{}
+
+	// Same-day rows keep the file's order: the register sorts by sort_order descending.
+	base := l.sortOrder()
+	for i, r := range rows {
+		if _, err := time.Parse(DateLayout, r.Date); err != nil {
+			return res, invalid("file", "line %d: date must look like 2026-12-31, got %q", r.Line, r.Date)
+		}
+		key := dateAmount{r.Date, r.Amount}
+		if existing[key] > 0 {
+			existing[key]--
+			res.Skipped++
+			continue
+		}
+		category := ""
+		if a.OnBudget && r.Category != "" {
+			if id, ok := byName[strings.ToLower(r.Group)+"\x00"+strings.ToLower(r.Category)]; ok {
+				category = id
+			} else if r.Group != "" {
+				missing[r.Group+": "+r.Category] = true
+			} else {
+				missing[r.Category] = true
+			}
+		}
+		payeeID := ""
+		if name := strings.TrimSpace(r.Payee); name != "" {
+			if payeeID, err = findOrCreatePayee(ctx, q, name); err != nil {
+				return res, err
+			}
+		}
+		err := q.InsertTransaction(ctx, gen.InsertTransactionParams{
+			ID: NewID(), AccountID: a.ID, Date: r.Date, Amount: r.Amount,
+			PayeeID: nullString(payeeID), CategoryID: nullString(category), Notes: r.Notes,
+			Cleared: boolInt(r.Cleared || r.Reconciled), Reconciled: boolInt(r.Reconciled),
+			IsStartingBalance: boolInt(r.StartingBalance), SortOrder: base - float64(i),
+		})
+		if err != nil {
+			return res, err
+		}
+		res.Imported++
+	}
+	for name := range missing {
+		res.Uncategorized = append(res.Uncategorized, name)
+	}
+	slices.Sort(res.Uncategorized)
+	return res, nil
+}

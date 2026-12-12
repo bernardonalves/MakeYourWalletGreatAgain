@@ -31,6 +31,10 @@ LEFT JOIN transactions t2 ON t2.id = t.transfer_id
 LEFT JOIN accounts ta ON ta.id = t2.account_id
 WHERE t.id = ?;
 
+-- name: CountByDateAmount :many
+-- How many transactions an account has per date and amount, to skip imported rows already there.
+SELECT date, amount, COUNT(*) AS n FROM transactions WHERE account_id = ? GROUP BY date, amount;
+
 -- name: CountRegister :one
 SELECT COUNT(*) FROM transactions WHERE account_id = ?;
 

@@ -78,17 +78,7 @@ func (l *Ledger) CreateAccount(ctx context.Context, in NewAccount) (string, erro
 	}
 	id := NewID()
 	err = l.inTx(ctx, func(q *gen.Queries) error {
-		order, err := q.NextAccountSortOrder(ctx)
-		if err != nil {
-			return err
-		}
-		err = q.CreateAccount(ctx, gen.CreateAccountParams{
-			ID: id, Name: name, OnBudget: boolInt(in.OnBudget), SortOrder: order,
-		})
-		if isUniqueViolation(err) {
-			return invalid("name", "an account named %q already exists", name)
-		}
-		if err != nil || in.StartingBalance == 0 {
+		if err := insertAccount(ctx, q, id, name, in.OnBudget); err != nil || in.StartingBalance == 0 {
 			return err
 		}
 		payeeID, err := findOrCreatePayee(ctx, q, "Starting Balance")
@@ -101,6 +91,18 @@ func (l *Ledger) CreateAccount(ctx context.Context, in NewAccount) (string, erro
 		})
 	})
 	return id, err
+}
+
+func insertAccount(ctx context.Context, q *gen.Queries, id, name string, onBudget bool) error {
+	order, err := q.NextAccountSortOrder(ctx)
+	if err != nil {
+		return err
+	}
+	err = q.CreateAccount(ctx, gen.CreateAccountParams{ID: id, Name: name, OnBudget: boolInt(onBudget), SortOrder: order})
+	if isUniqueViolation(err) {
+		return invalid("name", "an account named %q already exists", name)
+	}
+	return err
 }
 
 func (l *Ledger) RenameAccount(ctx context.Context, id, name string) error {
