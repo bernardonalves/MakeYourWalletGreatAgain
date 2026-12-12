@@ -71,6 +71,11 @@ func notFound(err error) error {
 	return err
 }
 
+// nullUser stores a user id, or NULL for 0 (unknown).
+func nullUser(id int64) sql.NullInt64 {
+	return sql.NullInt64{Int64: id, Valid: id != 0}
+}
+
 func nullString(s string) sql.NullString {
 	return sql.NullString{String: s, Valid: s != ""}
 }

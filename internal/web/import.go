@@ -7,6 +7,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"mwga/internal/auth"
 	"mwga/internal/importer/actualcsv"
 	"mwga/internal/ledger"
 	"mwga/internal/web/views"
@@ -24,7 +25,9 @@ func (s *Server) importAccount(w http.ResponseWriter, r *http.Request) {
 		if name == "" {
 			name = f.Account
 		}
-		id, res, err = s.ledger.ImportAccount(r.Context(), ledger.NewAccount{Name: name, OnBudget: r.FormValue("on_budget") != ""}, f.Rows)
+		u, _ := r.Context().Value(userKey{}).(auth.User)
+		in := ledger.NewAccount{Name: name, OnBudget: r.FormValue("on_budget") != "", CreatedBy: u.ID}
+		id, res, err = s.ledger.ImportAccount(r.Context(), in, f.Rows)
 	}
 	if msg := validationMsg(err); msg != "" {
 		s.render(w, r, http.StatusUnprocessableEntity, views.NewAccount("", "1", "", "", msg))
@@ -44,7 +47,8 @@ func (s *Server) importTransactions(w http.ResponseWriter, r *http.Request) {
 	f, err := readImport(w, r)
 	var res ledger.ImportResult
 	if err == nil {
-		res, err = s.ledger.ImportTransactions(r.Context(), id, f.Rows)
+		u, _ := r.Context().Value(userKey{}).(auth.User)
+		res, err = s.ledger.ImportTransactions(r.Context(), id, u.ID, f.Rows)
 	}
 	if msg := validationMsg(err); msg != "" {
 		s.renderRegisterBody(w, r, http.StatusUnprocessableEntity, id, 1, views.RegisterPage{SettingsOpen: true, AccountError: msg})

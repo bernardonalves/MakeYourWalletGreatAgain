@@ -25,24 +25,25 @@ type ImportResult struct {
 	Uncategorized     []string // "Group: Category" with no match in mwga, sorted, each once
 }
 
-// ImportTransactions adds rows to an open account in one database transaction. A
-// row is skipped when the account already has a transaction with the same date and
-// amount that no earlier row of the same import used up.
-func (l *Ledger) ImportTransactions(ctx context.Context, accountID string, rows []ImportRow) (ImportResult, error) {
+// ImportTransactions adds rows to an open account in one database transaction, as
+// added by userID. A row is skipped when the account already has a transaction with
+// the same date and amount that no earlier row of the same import used up.
+func (l *Ledger) ImportTransactions(ctx context.Context, accountID string, userID int64, rows []ImportRow) (ImportResult, error) {
 	var res ImportResult
 	err := l.inTx(ctx, func(q *gen.Queries) error {
 		a, err := openAccount(ctx, q, accountID)
 		if err != nil {
 			return err
 		}
-		res, err = l.importRows(ctx, q, a, rows)
+		res, err = l.importRows(ctx, q, a, userID, rows)
 		return err
 	})
 	return res, err
 }
 
 // ImportAccount creates an account and imports rows into it, in one database
-// transaction. The starting balance comes from the rows, not from in.
+// transaction. The starting balance comes from the rows, not from in; the rows are
+// added by in.CreatedBy.
 func (l *Ledger) ImportAccount(ctx context.Context, in NewAccount, rows []ImportRow) (string, ImportResult, error) {
 	var res ImportResult
 	name, err := cleanName("name", in.Name)
@@ -54,7 +55,7 @@ func (l *Ledger) ImportAccount(ctx context.Context, in NewAccount, rows []Import
 		if err := insertAccount(ctx, q, id, name, in.OnBudget); err != nil {
 			return err
 		}
-		res, err = l.importRows(ctx, q, Account{ID: id, Name: name, OnBudget: in.OnBudget}, rows)
+		res, err = l.importRows(ctx, q, Account{ID: id, Name: name, OnBudget: in.OnBudget}, in.CreatedBy, rows)
 		return err
 	})
 	if err != nil {
@@ -68,7 +69,7 @@ type dateAmount struct {
 	amount int64
 }
 
-func (l *Ledger) importRows(ctx context.Context, q *gen.Queries, a Account, rows []ImportRow) (ImportResult, error) {
+func (l *Ledger) importRows(ctx context.Context, q *gen.Queries, a Account, userID int64, rows []ImportRow) (ImportResult, error) {
 	var res ImportResult
 	counts, err := q.CountByDateAmount(ctx, a.ID)
 	if err != nil {
@@ -120,7 +121,7 @@ func (l *Ledger) importRows(ctx context.Context, q *gen.Queries, a Account, rows
 			ID: NewID(), AccountID: a.ID, Date: r.Date, Amount: r.Amount,
 			PayeeID: nullString(payeeID), CategoryID: nullString(category), Notes: r.Notes,
 			Cleared: boolInt(r.Cleared || r.Reconciled), Reconciled: boolInt(r.Reconciled),
-			IsStartingBalance: boolInt(r.StartingBalance), SortOrder: base - float64(i),
+			IsStartingBalance: boolInt(r.StartingBalance), SortOrder: base - float64(i), CreatedBy: nullUser(userID),
 		})
 		if err != nil {
 			return res, err

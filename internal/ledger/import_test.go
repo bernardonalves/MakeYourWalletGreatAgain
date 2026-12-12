@@ -58,10 +58,10 @@ func mustRow(t *testing.T, l *Ledger, accountID string, amount int64) string {
 func TestImportSkipsWhatIsAlreadyThere(t *testing.T) {
 	f := setup(t)
 	ctx := context.Background()
-	if _, err := f.l.ImportTransactions(ctx, f.savings, importRows()); err != nil {
+	if _, err := f.l.ImportTransactions(ctx, f.savings, 0, importRows()); err != nil {
 		t.Fatal(err)
 	}
-	res, err := f.l.ImportTransactions(ctx, f.savings, importRows())
+	res, err := f.l.ImportTransactions(ctx, f.savings, 0, importRows())
 	if err != nil || res.Imported != 0 || res.Skipped != 4 {
 		t.Fatalf("second import: %+v %v", res, err)
 	}
@@ -69,7 +69,7 @@ func TestImportSkipsWhatIsAlreadyThere(t *testing.T) {
 	// One coffee entered by hand; the file has two identical ones that day.
 	f.l.CreateTransaction(ctx, TxInput{AccountID: f.checking, Date: "2026-12-05", Amount: -120, PayeeName: "Cafe"})
 	coffee := ImportRow{Line: 2, Date: "2026-12-05", Amount: -120, Payee: "Coffee Shop"}
-	res, err = f.l.ImportTransactions(ctx, f.checking, []ImportRow{coffee, coffee})
+	res, err = f.l.ImportTransactions(ctx, f.checking, 0, []ImportRow{coffee, coffee})
 	if err != nil || res.Imported != 1 || res.Skipped != 1 {
 		t.Fatalf("coffees: %+v %v", res, err)
 	}
@@ -78,7 +78,7 @@ func TestImportSkipsWhatIsAlreadyThere(t *testing.T) {
 func TestImportOffBudgetDropsCategories(t *testing.T) {
 	f := setup(t)
 	ctx := context.Background()
-	res, err := f.l.ImportTransactions(ctx, f.inv, importRows())
+	res, err := f.l.ImportTransactions(ctx, f.inv, 0, importRows())
 	if err != nil || res.Imported != 4 || len(res.Uncategorized) != 0 {
 		t.Fatalf("off-budget import: %+v %v", res, err)
 	}
@@ -94,7 +94,7 @@ func TestImportIsAllOrNothing(t *testing.T) {
 	f := setup(t)
 	ctx := context.Background()
 	rows := append(importRows(), ImportRow{Line: 7, Date: "12/06/2026", Amount: -1})
-	_, err := f.l.ImportTransactions(ctx, f.savings, rows)
+	_, err := f.l.ImportTransactions(ctx, f.savings, 0, rows)
 	wantError(t, err, "line 7: date must look like 2026-12-31")
 	if got, _, _ := f.l.Register(ctx, f.savings, 1); len(got) != 0 {
 		t.Fatalf("rows left behind: %d", len(got))
@@ -111,6 +111,6 @@ func TestImportIsAllOrNothing(t *testing.T) {
 	if err := f.l.CloseAccount(ctx, f.savings); err != nil {
 		t.Fatal(err)
 	}
-	_, err = f.l.ImportTransactions(ctx, f.savings, importRows())
+	_, err = f.l.ImportTransactions(ctx, f.savings, 0, importRows())
 	wantError(t, err, "is closed")
 }

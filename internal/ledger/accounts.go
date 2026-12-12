@@ -67,6 +67,7 @@ type NewAccount struct {
 	Name            string
 	OnBudget        bool
 	StartingBalance int64
+	CreatedBy       int64 // the user, recorded on the starting balance transaction
 }
 
 // CreateAccount adds an account. A non-zero starting balance becomes a
@@ -88,6 +89,7 @@ func (l *Ledger) CreateAccount(ctx context.Context, in NewAccount) (string, erro
 		return q.InsertTransaction(ctx, gen.InsertTransactionParams{
 			ID: NewID(), AccountID: id, Date: l.Today(), Amount: in.StartingBalance,
 			PayeeID: nullString(payeeID), Cleared: 1, IsStartingBalance: 1, SortOrder: l.sortOrder(),
+			CreatedBy: nullUser(in.CreatedBy),
 		})
 	})
 	return id, err
