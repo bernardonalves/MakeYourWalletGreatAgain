@@ -15,6 +15,7 @@ import (
 	"mwga/internal/auth"
 	"mwga/internal/budget"
 	"mwga/internal/ledger"
+	"mwga/internal/stats"
 	"mwga/internal/web/api"
 	"mwga/internal/web/static"
 	"mwga/internal/web/views"
@@ -31,12 +32,13 @@ type Server struct {
 	ledger *ledger.Ledger
 	auth   *auth.Service
 	budget *budget.Budget
+	stats  *stats.Stats
 	// Dev drops the Secure cookie flag so login works over plain http://localhost.
 	Dev bool
 }
 
-func New(l *ledger.Ledger, a *auth.Service, b *budget.Budget) *Server {
-	return &Server{ledger: l, auth: a, budget: b}
+func New(l *ledger.Ledger, a *auth.Service, b *budget.Budget, st *stats.Stats) *Server {
+	return &Server{ledger: l, auth: a, budget: b, stats: st}
 }
 
 func (s *Server) Handler() http.Handler {
@@ -69,6 +71,8 @@ func (s *Server) Handler() http.Handler {
 			r.Get("/budget/{month}", s.budgetMonth)
 			r.Post("/budget/{month}/actions/{action}", s.budgetAction)
 			r.Post("/budget/{month}/budgeting", s.setBudgeting)
+			r.Get("/stats", s.statsHome)
+			r.Get("/stats/{month}", s.statsMonth)
 			r.Get("/budget/{month}/categories/{id}", s.categoryRow)
 			r.Post("/budget/{month}/categories/{id}", s.budgetCategory)
 			r.Get("/accounts", s.accounts)

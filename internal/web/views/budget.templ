@@ -28,9 +28,12 @@ templ BudgetMonth(p BudgetPage) {
 			<a href={ templ.URL("/budget/" + budget.AddMonths(p.View.Month, -1)) } class={ subtle } aria-label="Previous month">&larr;</a>
 			<div class="text-center">
 				<h1 class="text-xl font-semibold">{ budget.Label(p.View.Month) }</h1>
-				if p.View.Month != p.Current {
-					<a href={ templ.URL("/budget/" + p.Current) } class={ "text-sm " + link }>This month</a>
-				}
+				<p class="space-x-2 text-sm">
+					if p.View.Month != p.Current {
+						<a href={ templ.URL("/budget/" + p.Current) } class={ link }>This month</a>
+					}
+					<a href={ templ.URL("/stats/" + p.View.Month) } class={ link }>Statistics</a>
+				</p>
 			</div>
 			<a href={ templ.URL("/budget/" + budget.AddMonths(p.View.Month, 1)) } class={ subtle } aria-label="Next month">&rarr;</a>
 		</div>

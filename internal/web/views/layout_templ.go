@@ -207,7 +207,7 @@ func Layout(title string, nav bool) templ.Component {
 			}
 			templ.ReleaseBuffer(templ_7745c5c3_Buffer)
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 15, "><div class=\"mx-auto max-w-2xl px-4 py-4 lg:py-8 lg:has-[#register]:max-w-5xl\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 15, "><div class=\"mx-auto max-w-2xl px-4 py-4 lg:py-8 lg:has-[#register]:max-w-5xl lg:has-[#stats]:max-w-5xl\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

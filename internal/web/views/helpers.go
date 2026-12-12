@@ -8,6 +8,7 @@ import (
 
 	"mwga/internal/budget"
 	"mwga/internal/ledger"
+	"mwga/internal/stats"
 )
 
 func money(cents int64) string { return ledger.FormatAmount(cents) }
@@ -130,6 +131,67 @@ func offBudgetSubtitle(r ledger.RegisterRow) string {
 }
 
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }
+
+func ftoa(f float64) string { return strconv.FormatFloat(f, 'f', 1, 64) }
+
+// shorten cuts a label to n characters, so long names don't run off the diagram.
+func shorten(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return string(r[:n-1]) + "..."
+	}
+	return s
+}
+
+func statsURL(month string, who stats.Who) string {
+	if who == stats.All {
+		return "/stats/" + month
+	}
+	return "/stats/" + month + "?who=" + who.String()
+}
+
+func whoPill(active bool) string {
+	if active {
+		return "rounded-full bg-navy-900 px-3 py-1.5 text-sm font-medium text-white dark:bg-navy-600"
+	}
+	return "rounded-full px-3 py-1.5 text-sm ring-1 ring-navy-300 hover:bg-navy-100 dark:ring-navy-700 dark:hover:bg-navy-800"
+}
+
+// share is part of total as a whole percentage, or "" when there's nothing to share.
+func share(part, total int64) string {
+	if total <= 0 || part <= 0 {
+		return ""
+	}
+	return strconv.FormatInt((part*100+total/2)/total, 10) + "%"
+}
+
+// Group colours for the Statistics page, by the group's position. Full class names,
+// so Tailwind finds them.
+var (
+	groupFills = []string{"fill-sky-500", "fill-violet-500", "fill-rose-500", "fill-teal-500", "fill-orange-500", "fill-indigo-500", "fill-lime-500", "fill-fuchsia-500", "fill-cyan-500", "fill-pink-500"}
+	groupFlows = []string{"fill-sky-500/35", "fill-violet-500/35", "fill-rose-500/35", "fill-teal-500/35", "fill-orange-500/35", "fill-indigo-500/35", "fill-lime-500/35", "fill-fuchsia-500/35", "fill-cyan-500/35", "fill-pink-500/35"}
+	swatches   = []string{"bg-sky-500", "bg-violet-500", "bg-rose-500", "bg-teal-500", "bg-orange-500", "bg-indigo-500", "bg-lime-500", "bg-fuchsia-500", "bg-cyan-500", "bg-pink-500"}
+)
+
+func nodeFill(n stats.Node) string {
+	switch n.Kind {
+	case stats.KindIncome:
+		return "fill-navy-700 dark:fill-navy-300"
+	case stats.KindFromSavings:
+		return "fill-amber-500"
+	case stats.KindSaved:
+		return "fill-emerald-600"
+	}
+	return groupFills[n.Color%len(groupFills)]
+}
+
+func linkFill(l stats.Link) string {
+	if l.Kind == stats.KindSaved {
+		return "fill-emerald-500/35"
+	}
+	return groupFlows[l.Color%len(groupFlows)]
+}
+
+func swatch(i int) string { return swatches[i%len(swatches)] }
 
 // joinNonEmpty joins the non-empty parts with " - ".
 func joinNonEmpty(parts ...string) string {

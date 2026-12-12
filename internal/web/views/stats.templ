@@ -1,0 +1,143 @@
+package views
+
+import (
+	"mwga/internal/budget"
+	"mwga/internal/stats"
+)
+
+type WhoChoice struct {
+	Label string
+	Who   stats.Who
+}
+
+type StatsPage struct {
+	Month   stats.Month
+	Sankey  stats.Sankey
+	Who     stats.Who
+	Choices []WhoChoice
+	Current string // this month, for the "This month" link
+}
+
+// Stats shows a month as a Sankey (Income -> group -> category) with a table of the
+// same numbers, for everyone, shared money or one person.
+templ Stats(p StatsPage) {
+	@Layout("Statistics "+budget.Label(p.Month.Month), true) {
+		<div class="mb-4 flex items-center justify-between gap-2">
+			<a href={ templ.URL(statsURL(budget.AddMonths(p.Month.Month, -1), p.Who)) } class={ subtle } aria-label="Previous month">&larr;</a>
+			<div class="text-center">
+				<h1 class="text-xl font-semibold">{ budget.Label(p.Month.Month) }</h1>
+				<p class="text-sm text-navy-500">
+					Statistics
+					if p.Month.Month != p.Current {
+						- <a href={ templ.URL(statsURL(p.Current, p.Who)) } class={ link }>This month</a>
+					}
+				</p>
+			</div>
+			<a href={ templ.URL(statsURL(budget.AddMonths(p.Month.Month, 1), p.Who)) } class={ subtle } aria-label="Next month">&rarr;</a>
+		</div>
+		<nav aria-label="Whose money" class="mb-4 flex flex-wrap gap-2">
+			for _, c := range p.Choices {
+				<a href={ templ.URL(statsURL(p.Month.Month, c.Who)) } aria-current={ ariaCurrent(c.Who == p.Who) } class={ whoPill(c.Who == p.Who) }>{ c.Label }</a>
+			}
+		</nav>
+		<section class={ card + " mb-4 grid grid-cols-3 gap-4 p-4 text-sm" }>
+			@statsTotal("Income", p.Month.Income, amountClass(p.Month.Income))
+			@statsTotal("Spent", p.Month.Spent, "")
+			@statsTotal("Saved", p.Month.Saved, amountClass(p.Month.Saved))
+		</section>
+		if p.Month.Uncategorized > 0 {
+			<p class="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-200 dark:bg-amber-950 dark:text-amber-200 dark:ring-amber-900">
+				{ plural(int(p.Month.Uncategorized), "1 uncategorized transaction this month is", itoa(p.Month.Uncategorized)+" uncategorized transactions this month are") } not counted.
+			</p>
+		}
+		<section id="stats" class={ card + " mb-4 overflow-x-auto p-3" }>
+			if p.Sankey.Height == 0 {
+				<p class="p-4 text-center text-navy-500">No income or spending this month.</p>
+			} else {
+				@sankey(p.Sankey)
+			}
+		</section>
+		if p.Sankey.Height > 0 {
+			<p class="-mt-2 mb-4 text-center text-xs text-navy-500 lg:hidden">Scroll the diagram sideways to see all of it; the table below has every number.</p>
+		}
+		if len(p.Month.Groups) > 0 {
+			@statsTable(p.Month)
+		}
+	}
+}
+
+templ statsTotal(name string, amount int64, class string) {
+	<div>
+		<p class="text-navy-500">{ name }</p>
+		<p class={ "text-lg font-semibold tabular-nums", class }><span class="money">{ money(amount) }</span></p>
+	</div>
+}
+
+// sankey draws a laid-out diagram: flows first, then nodes and their labels on top.
+// Hovering a flow or node shows its amount (<title>); amounts sit in their own text
+// elements with class="money", so privacy mode blurs them.
+templ sankey(s stats.Sankey) {
+	<svg viewBox={ "0 0 1000 " + ftoa(s.Height) } role="img" aria-label="Where this month's money went" class="h-auto w-full min-w-[720px]" font-size="15">
+		for _, l := range s.Links {
+			<path d={ l.Path } class={ linkFill(l) }>
+				<title>{ l.FromName } - { l.ToName }: { money(l.Amount) }</title>
+			</path>
+		}
+		for _, n := range s.Nodes {
+			<rect x={ ftoa(n.X) } y={ ftoa(n.Y) } width={ ftoa(n.W) } height={ ftoa(n.H) } rx="2" class={ nodeFill(n) }>
+				<title>{ n.Name }: { money(n.Amount) }</title>
+			</rect>
+			switch n.Column {
+				case 0:
+					<text x="0" y={ ftoa(n.Y + n.H/2) } dominant-baseline="middle" class="fill-navy-900 font-medium dark:fill-navy-100">{ n.Name }</text>
+					<text x={ ftoa(n.X - 8) } y={ ftoa(n.Y + n.H/2) } dominant-baseline="middle" text-anchor="end" class="money fill-navy-600 tabular-nums dark:fill-navy-300">{ money(n.Amount) }</text>
+				case 1:
+					<text x={ ftoa(n.X + n.W + 6) } y={ ftoa(n.Y + n.H/2 - 8) } dominant-baseline="middle" paint-order="stroke" stroke-width="4" class="fill-navy-900 stroke-white font-medium dark:fill-navy-100 dark:stroke-navy-900">{ n.Name }</text>
+					<text x={ ftoa(n.X + n.W + 6) } y={ ftoa(n.Y + n.H/2 + 10) } dominant-baseline="middle" paint-order="stroke" stroke-width="4" class="money fill-navy-600 stroke-white tabular-nums dark:fill-navy-300 dark:stroke-navy-900">{ money(n.Amount) }</text>
+				default:
+					<text x={ ftoa(n.X + n.W + 8) } y={ ftoa(n.Y + n.H/2) } dominant-baseline="middle" class="fill-navy-900 dark:fill-navy-100">{ shorten(n.Name, 22) }</text>
+					<text x="1000" y={ ftoa(n.Y + n.H/2) } dominant-baseline="middle" text-anchor="end" class="money fill-navy-600 tabular-nums dark:fill-navy-300">{ money(n.Amount) }</text>
+			}
+		}
+	</svg>
+}
+
+// statsTable lists each group and its categories with their share of the spending.
+templ statsTable(m stats.Month) {
+	<section class={ card + " overflow-hidden" }>
+		<table class="w-full text-sm">
+			<thead class="text-xs tracking-wide text-navy-500 uppercase">
+				<tr>
+					<th class="px-4 py-2 text-left font-medium">Category</th>
+					<th class="px-4 py-2 text-right font-medium">Spent</th>
+					<th class="w-20 px-4 py-2 text-right font-medium">Share</th>
+				</tr>
+			</thead>
+			<tbody class="divide-y divide-navy-200 dark:divide-navy-800">
+				for i, g := range m.Groups {
+					<tr class="bg-navy-50 dark:bg-navy-800/40">
+						<td class="px-4 py-2 font-medium">
+							<span class={ "mr-2 inline-block size-2.5 rounded-full", swatch(i) }></span>{ g.Name }
+						</td>
+						<td class="px-4 py-2 text-right font-medium tabular-nums"><span class="money">{ money(g.Spent) }</span></td>
+						<td class="px-4 py-2 text-right text-navy-500 tabular-nums">{ share(g.Spent, m.Spent) }</td>
+					</tr>
+					for _, c := range g.Categories {
+						<tr>
+							<td class="py-1.5 pr-4 pl-10">{ c.Name }</td>
+							<td class="px-4 py-1.5 text-right tabular-nums"><span class="money">{ money(c.Spent) }</span></td>
+							<td class="px-4 py-1.5 text-right text-navy-500 tabular-nums">{ share(c.Spent, m.Spent) }</td>
+						</tr>
+					}
+				}
+			</tbody>
+			<tfoot class="border-t border-navy-200 font-medium dark:border-navy-800">
+				<tr>
+					<td class="px-4 py-2">Spent</td>
+					<td class="px-4 py-2 text-right tabular-nums"><span class="money">{ money(m.Spent) }</span></td>
+					<td></td>
+				</tr>
+			</tfoot>
+		</table>
+	</section>
+}

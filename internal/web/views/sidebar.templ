@@ -54,6 +54,10 @@ templ sidebar(s *Sidebar) {
 				@iconBudget()
 				Budget
 			</a>
+			<a href="/stats" class={ navItem(strings.HasPrefix(s.Path, "/stats")) }>
+				@iconStats()
+				Statistics
+			</a>
 			<details class="group" open?={ settingsActive(s.Path) }>
 				<summary class={ navItem(false) + " cursor-pointer list-none [&::-webkit-details-marker]:hidden" }>
 					@iconSettings()
@@ -120,7 +124,7 @@ templ bottomNav(path string) {
 			@tab("/accounts", "Accounts", path == "/accounts" || strings.HasPrefix(path, "/accounts/")) {
 				@iconAccounts()
 			}
-			@tab("/budget", "Budget", strings.HasPrefix(path, "/budget")) {
+			@tab("/budget", "Budget", strings.HasPrefix(path, "/budget") || strings.HasPrefix(path, "/stats")) {
 				@iconBudget()
 			}
 			@tab("/", "Home", path == "/") {
@@ -155,6 +159,12 @@ templ iconAccounts() {
 		<rect x="3" y="6" width="18" height="13" rx="2"></rect>
 		<path d="M3 10h18M6 6l9-3 1.5 3" stroke-linejoin="round"></path>
 		<circle cx="16.5" cy="14.5" r="1" fill="currentColor" stroke="none"></circle>
+	</svg>
+}
+
+templ iconStats() {
+	<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" class="size-5 shrink-0" aria-hidden="true">
+		<path d="M3 6c6 0 6 6 12 6h6M3 12c6 0 6 6 12 6h6M3 6h0M3 18c6 0 6-12 12-12h6" stroke-linecap="round"></path>
 	</svg>
 }
 

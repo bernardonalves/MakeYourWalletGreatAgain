@@ -30,11 +30,12 @@ type Node struct {
 
 // Link is a band from one node to the next column; Path fills it.
 type Link struct {
-	From, To string
-	Amount   int64
-	Kind     Kind // the target's
-	Color    int
-	Path     string
+	From, To         string
+	FromName, ToName string
+	Amount           int64
+	Kind             Kind // the target's
+	Color            int
+	Path             string
 }
 
 type Sankey struct {
@@ -47,9 +48,9 @@ const (
 	sankeyWidth = 1000.0
 	nodeWidth   = 12.0
 	spanHeight  = 480.0 // the amounts of the fullest column span this many units
-	minNode     = 8.0   // so tiny categories stay visible
-	minGroup    = 32.0  // room for a group's two-line label
-	nodeGap     = 8.0
+	minNode     = 10.0  // so tiny categories stay visible
+	minGroup    = 36.0  // room for a group's two-line label
+	nodeGap     = 10.0  // with minNode, one line of 15-unit text per category
 	margin      = 10.0
 )
 
@@ -80,8 +81,8 @@ func Layout(m Month) Sankey {
 	if spent > income {
 		columns[0] = append(columns[0], Node{ID: "from-savings", Name: "From savings", Amount: spent - income, Kind: KindFromSavings})
 	}
-	color := 0
-	for _, g := range m.Groups {
+	// A group's colour is its position in m.Groups, so the page's table matches.
+	for color, g := range m.Groups {
 		if g.Spent <= 0 {
 			continue
 		}
@@ -91,7 +92,6 @@ func Layout(m Month) Sankey {
 				columns[2] = append(columns[2], Node{ID: "category:" + c.ID, Name: c.Name, Amount: c.Spent, Kind: KindCategory, Color: color})
 			}
 		}
-		color++
 	}
 	if income > spent {
 		columns[1] = append(columns[1], Node{ID: "saved", Name: "Saved", Amount: income - spent, Kind: KindSaved})
@@ -168,7 +168,8 @@ func Layout(m Month) Sankey {
 		x0, x1 := p.from.X+p.from.W, p.to.X
 		xm := (x0 + x1) / 2
 		s.Links = append(s.Links, Link{
-			From: p.from.ID, To: p.to.ID, Amount: int64(math.Round(p.amount)), Kind: p.to.Kind, Color: p.to.Color,
+			From: p.from.ID, To: p.to.ID, FromName: p.from.Name, ToName: p.to.Name,
+			Amount: int64(math.Round(p.amount)), Kind: p.to.Kind, Color: p.to.Color,
 			Path: fmt.Sprintf("M%.1f %.1fC%.1f %.1f %.1f %.1f %.1f %.1fL%.1f %.1fC%.1f %.1f %.1f %.1f %.1f %.1fZ",
 				x0, y0, xm, y0, xm, y1, x1, y1, x1, y1+w, xm, y1+w, xm, y0+w, x0, y0+w),
 		})

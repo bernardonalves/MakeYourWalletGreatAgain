@@ -1,0 +1,48 @@
+package web
+
+import (
+	"net/http"
+	"slices"
+
+	"mwga/internal/stats"
+	"mwga/internal/web/views"
+)
+
+// statsHome opens the current month, keeping ?who=.
+func (s *Server) statsHome(w http.ResponseWriter, r *http.Request) {
+	url := "/stats/" + s.budget.CurrentMonth()
+	if r.URL.RawQuery != "" {
+		url += "?" + r.URL.RawQuery
+	}
+	http.Redirect(w, r, url, http.StatusSeeOther)
+}
+
+// statsMonth shows a month as a Sankey for ?who= (everyone, shared or one user).
+func (s *Server) statsMonth(w http.ResponseWriter, r *http.Request) {
+	month, ok := s.month(w, r)
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	who := stats.ParseWho(r.URL.Query().Get("who"))
+	m, err := s.stats.Month(ctx, month, who)
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	users, err := s.auth.ListUsers(ctx)
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	// The switch offers active users, and anyone with transactions this month.
+	choices := []views.WhoChoice{{Label: "Everyone", Who: stats.All}, {Label: "Shared", Who: stats.Shared}}
+	for _, u := range users {
+		if u.Active || slices.Contains(m.Users, u.ID) || stats.Who(u.ID) == who {
+			choices = append(choices, views.WhoChoice{Label: u.Username, Who: stats.Who(u.ID)})
+		}
+	}
+	s.render(w, r, http.StatusOK, views.Stats(views.StatsPage{
+		Month: m, Sankey: stats.Layout(m), Who: who, Choices: choices, Current: s.budget.CurrentMonth(),
+	}))
+}
