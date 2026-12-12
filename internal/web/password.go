@@ -8,6 +8,17 @@ import (
 	"mwga/internal/web/views"
 )
 
+// tokens lists the logged-in user's API tokens.
+func (s *Server) tokens(w http.ResponseWriter, r *http.Request) {
+	u, _ := r.Context().Value(userKey{}).(auth.User)
+	tokens, err := s.auth.ListAPITokens(r.Context(), u.ID)
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	s.render(w, r, http.StatusOK, views.Tokens(u.Username, tokens))
+}
+
 func (s *Server) passwordPage(w http.ResponseWriter, r *http.Request) {
 	u, _ := r.Context().Value(userKey{}).(auth.User)
 	s.render(w, r, http.StatusOK, views.Password(u.Username, false, ""))

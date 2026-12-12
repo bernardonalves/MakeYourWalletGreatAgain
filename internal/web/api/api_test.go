@@ -100,6 +100,9 @@ func TestCreateTransaction(t *testing.T) {
 	if a.Balance != -1250 {
 		t.Fatalf("balance = %d", a.Balance)
 	}
+	if tx, err := x.l.Transaction(context.Background(), id); err != nil || tx.CreatedByName != "me" {
+		t.Fatalf("added by %q, want the token's owner: %v", tx.CreatedByName, err)
+	}
 
 	code, out = x.call(t, "POST", "/transactions", `{"account":"Checking","amount":"1.234,56","date":"2026-11-30"}`, x.token)
 	if code != http.StatusCreated || out["amount"] != 1234.56 || out["date"] != "2026-11-30" {

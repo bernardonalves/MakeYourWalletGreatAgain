@@ -10,6 +10,7 @@ import (
 	"github.com/a-h/templ"
 	"github.com/go-chi/chi/v5"
 
+	"mwga/internal/auth"
 	"mwga/internal/ledger"
 	"mwga/internal/web/views"
 )
@@ -77,7 +78,8 @@ func (s *Server) editTransaction(w http.ResponseWriter, r *http.Request) {
 	}
 	form := views.TxForm{
 		ID: t.ID, AccountID: t.AccountID, Date: t.Date, Kind: "expense", Amount: ledger.FormatPlain(t.Amount),
-		Payee: t.PayeeName, CategoryID: t.CategoryID, CardID: t.CardID, Notes: t.Notes, Cleared: t.Cleared,
+		Payee: t.PayeeName, CategoryID: t.CategoryID, CardID: t.CardID, PersonID: t.PersonID, Notes: t.Notes,
+		Cleared: t.Cleared, AddedBy: t.CreatedByName,
 		From: r.URL.Query().Get("from"),
 	}
 	if t.Amount > 0 {
@@ -117,7 +119,7 @@ func (s *Server) updateTransaction(w http.ResponseWriter, r *http.Request) {
 		err = s.ledger.UpdateTransaction(ctx, form.ID, in)
 	}
 	if msg := validationMsg(err); msg != "" {
-		form.Error = msg
+		form.Error, form.AddedBy = msg, old.CreatedByName
 		s.renderTxEditor(w, r, http.StatusUnprocessableEntity, form, old.Reconciled)
 		return
 	}
@@ -175,6 +177,7 @@ func readTxForm(r *http.Request) views.TxForm {
 		Payee:      strings.TrimSpace(r.FormValue("payee")),
 		CategoryID: r.FormValue("category_id"),
 		CardID:     r.FormValue("card_id"),
+		PersonID:   r.FormValue("person_id"),
 		Notes:      strings.TrimSpace(r.FormValue("notes")),
 		Cleared:    r.FormValue("cleared") != "",
 		From:       r.FormValue("from"),
@@ -197,7 +200,11 @@ func (s *Server) txInput(r *http.Request, f views.TxForm) (ledger.TxInput, error
 	}
 	in := ledger.TxInput{
 		ID: f.ID, AccountID: f.AccountID, Date: f.Date, Amount: cents,
-		CategoryID: f.CategoryID, CardID: f.CardID, Notes: f.Notes, Cleared: f.Cleared, PayeeName: f.Payee,
+		CategoryID: f.CategoryID, CardID: f.CardID, PersonID: f.PersonID, Notes: f.Notes, Cleared: f.Cleared,
+		PayeeName: f.Payee,
+	}
+	if u, ok := r.Context().Value(userKey{}).(auth.User); ok {
+		in.CreatedBy = u.ID // kept only when creating; edits leave it alone
 	}
 	if name, ok := strings.CutPrefix(f.Payee, transferPrefix); ok {
 		a, err := s.ledger.ResolveAccount(r.Context(), strings.TrimSpace(name))
@@ -235,6 +242,9 @@ func (s *Server) formOptions(r *http.Request, accountID string) (views.FormOptio
 		o.Payees = append(o.Payees, p.Name)
 	}
 	if o.Cards, err = s.ledger.OpenCards(ctx); err != nil {
+		return o, err
+	}
+	if o.People, err = s.ledger.People(ctx); err != nil {
 		return o, err
 	}
 	o.Groups, err = s.ledger.CategoryGroups(ctx)

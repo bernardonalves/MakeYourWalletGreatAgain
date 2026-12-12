@@ -20,6 +20,7 @@ type testServer struct {
 	h      http.Handler
 	l      *ledger.Ledger
 	b      *budget.Budget
+	a      *auth.Service
 	cookie *http.Cookie
 }
 
@@ -30,7 +31,7 @@ func newTestServer(t *testing.T) testServer {
 	if err := a.CreateUser(context.Background(), "me", "pw"); err != nil {
 		t.Fatal(err)
 	}
-	ts := testServer{h: New(ledger.New(conn), a, budget.New(conn)).Handler(), l: ledger.New(conn), b: budget.New(conn)}
+	ts := testServer{h: New(ledger.New(conn), a, budget.New(conn)).Handler(), l: ledger.New(conn), b: budget.New(conn), a: a}
 
 	rec := ts.post(t, "/login", url.Values{"username": {"me"}, "password": {"pw"}})
 	if rec.Code != http.StatusSeeOther {

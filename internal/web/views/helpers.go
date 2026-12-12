@@ -3,6 +3,7 @@ package views
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"mwga/internal/budget"
 	"mwga/internal/ledger"
@@ -121,7 +122,21 @@ func offBudgetSubtitle(r ledger.RegisterRow) string {
 	if r.CardName != "" {
 		parts = append(parts, r.CardName)
 	}
+	if r.PersonName != "" {
+		parts = append(parts, r.PersonName)
+	}
 	return strings.Join(parts, " - ")
+}
+
+// joinNonEmpty joins the non-empty parts with " - ".
+func joinNonEmpty(parts ...string) string {
+	var out []string
+	for _, p := range parts {
+		if p != "" {
+			out = append(out, p)
+		}
+	}
+	return strings.Join(out, " - ")
 }
 
 // registerColumns are the desktop table columns: date, payee, category (on-budget
@@ -168,6 +183,21 @@ func categorySpentClass(c budget.CategoryMonth) string {
 		return amountClass(c.Spent)
 	}
 	return ""
+}
+
+// shortTime shows a stored timestamp (RFC 3339) as "2026-12-12 14:05".
+func shortTime(ts string) string {
+	if t, err := time.Parse(time.RFC3339, ts); err == nil {
+		return t.Local().Format("2006-01-02 15:04")
+	}
+	return ts
+}
+
+func lastUsed(ts string) string {
+	if ts == "" {
+		return "never"
+	}
+	return shortTime(ts)
 }
 
 func plural(n int, one, many string) string {

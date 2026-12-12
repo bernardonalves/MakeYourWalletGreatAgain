@@ -8,6 +8,7 @@ import (
 	"github.com/a-h/templ"
 	"github.com/go-chi/chi/v5"
 
+	"mwga/internal/auth"
 	"mwga/internal/ledger"
 	"mwga/internal/web/views"
 )
@@ -27,7 +28,8 @@ func (s *Server) newAccountPage(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) createAccount(w http.ResponseWriter, r *http.Request) {
 	name, onBudget, balance := r.FormValue("name"), r.FormValue("on_budget"), r.FormValue("balance")
-	in := ledger.NewAccount{Name: name, OnBudget: onBudget != ""}
+	u, _ := r.Context().Value(userKey{}).(auth.User)
+	in := ledger.NewAccount{Name: name, OnBudget: onBudget != "", CreatedBy: u.ID}
 	var err error
 	if strings.TrimSpace(balance) != "" {
 		in.StartingBalance, err = ledger.ParseAmount(balance)

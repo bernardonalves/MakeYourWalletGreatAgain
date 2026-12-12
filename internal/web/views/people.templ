@@ -1,0 +1,41 @@
+package views
+
+import (
+	"strconv"
+
+	"mwga/internal/ledger"
+)
+
+templ People(people []ledger.Person, errMsg string) {
+	@Layout("People", true) {
+		<h1 class="mb-1 text-xl font-semibold">People</h1>
+		<p class="mb-4 text-sm text-navy-500">Who a transaction is for, such as Eu, Namorada or Ambos. Pick one in the "Who" field when adding a transaction.</p>
+		@PeopleBody(people, errMsg)
+	}
+}
+
+// PeopleBody is swapped as a whole after every change.
+templ PeopleBody(people []ledger.Person, errMsg string) {
+	<div id="people" class="space-y-4">
+		@ErrorBanner(errMsg)
+		if len(people) > 0 {
+			<ul class={ card + " divide-y divide-navy-200 dark:divide-navy-800" }>
+				for _, p := range people {
+					<li class="flex items-center gap-2 px-4 py-2">
+						<form hx-post={ "/people/" + p.ID } hx-trigger="change" hx-target="#people" hx-swap="outerHTML" class="min-w-0 flex-1">
+							<input name="name" value={ p.Name } required aria-label="Name" class="w-full rounded-lg border border-transparent bg-transparent px-1 py-1 hover:border-navy-300 focus:border-navy-300 dark:hover:border-navy-700"/>
+						</form>
+						<span class="text-sm text-navy-500">{ strconv.FormatInt(p.TransactionCount, 10) }</span>
+						if p.TransactionCount == 0 {
+							<button hx-post={ "/people/" + p.ID + "/delete" } hx-confirm={ "Delete " + p.Name + "?" } hx-target="#people" hx-swap="outerHTML" class={ danger }>Delete</button>
+						}
+					</li>
+				}
+			</ul>
+		}
+		<form hx-post="/people" hx-target="#people" hx-swap="outerHTML" hx-disable="find button" class="flex gap-2">
+			<input name="name" required placeholder="Name, like Eu" aria-label="New person" autocomplete="off" class={ input }/>
+			<button class={ subtle + " whitespace-nowrap" }>Add</button>
+		</form>
+	</div>
+}

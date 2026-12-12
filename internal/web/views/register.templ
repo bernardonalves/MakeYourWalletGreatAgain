@@ -17,8 +17,10 @@ type TxForm struct {
 	Payee      string
 	CategoryID string
 	CardID     string
+	PersonID   string
 	Notes      string
 	Cleared    bool
+	AddedBy    string // shown in the editor
 	Error      string
 	From       string // the page section to re-render after saving, see web.renderFrom
 	Focus      bool   // focus the amount field (after adding a transaction)
@@ -29,6 +31,7 @@ type FormOptions struct {
 	Groups   []ledger.CategoryGroup
 	Accounts []ledger.Account // open accounts, for moving a transaction
 	Cards    []ledger.Card    // the cards of open accounts
+	People   []ledger.Person  // for the Who field
 }
 
 type RegisterPage struct {
@@ -237,6 +240,9 @@ templ TxRow(r ledger.RegisterRow, from string, offBudget bool) {
 							if r.CardName != "" {
 								- { r.CardName }
 							}
+							if r.PersonName != "" {
+								- { r.PersonName }
+							}
 						</p>
 					}
 				</div>
@@ -261,8 +267,8 @@ templ txCells(r ledger.RegisterRow, offBudget bool) {
 					{ r.Payee }
 				}
 			</span>
-			if r.CardName != "" {
-				<span class="block truncate text-xs text-navy-400">{ r.CardName }</span>
+			if sub := joinNonEmpty(r.CardName, r.PersonName); sub != "" {
+				<span class="block truncate text-xs text-navy-400">{ sub }</span>
 			}
 		</span>
 		if !offBudget {
@@ -316,6 +322,9 @@ templ TxEditor(f TxForm, o FormOptions, reconciled bool) {
 		<form hx-post={ "/transactions/" + f.ID } hx-target={ "#tx-" + f.ID } hx-swap="outerHTML" hx-disable="find button" class="space-y-4">
 			<input type="hidden" name="from" value={ f.From }/>
 			@TxFields(f, o, true)
+			if f.AddedBy != "" {
+				<p class="text-xs text-navy-500">Added by { f.AddedBy }</p>
+			}
 			<div class="flex gap-2">
 				<button type="submit" class={ button + " flex-1" }>Save</button>
 				<button type="button" hx-get={ "/refresh?from=" + url.QueryEscape(f.From) } hx-target={ "#tx-" + f.ID } class={ subtle }>Cancel</button>
@@ -377,6 +386,17 @@ templ TxFields(f TxForm, o FormOptions, showAccount bool) {
 					<option value="">No card</option>
 					for _, c := range cards {
 						<option value={ c.ID } selected?={ c.ID == f.CardID }>{ c.Name }</option>
+					}
+				</select>
+			</div>
+		}
+		if len(o.People) > 0 {
+			<div>
+				<label for={ "person-" + f.ID } class={ label }>Who</label>
+				<select id={ "person-" + f.ID } name="person_id" class={ input }>
+					<option value="">Nobody</option>
+					for _, p := range o.People {
+						<option value={ p.ID } selected?={ p.ID == f.PersonID }>{ p.Name }</option>
 					}
 				</select>
 			</div>
