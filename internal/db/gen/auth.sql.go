@@ -10,6 +10,17 @@ import (
 	"database/sql"
 )
 
+const countUsers = `-- name: CountUsers :one
+SELECT COUNT(*) FROM users
+`
+
+func (q *Queries) CountUsers(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countUsers)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createAPIToken = `-- name: CreateAPIToken :exec
 INSERT INTO api_tokens (user_id, name, token_hash, created_at) VALUES (?, ?, ?, ?)
 `
@@ -47,7 +58,7 @@ func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) er
 }
 
 const createUser = `-- name: CreateUser :one
-INSERT INTO users (username, password_hash, created_at) VALUES (?, ?, ?)
+INSERT INTO users (username, password_hash, created_at, is_admin) VALUES (?, ?, ?, ?)
 RETURNING id
 `
 
@@ -55,10 +66,16 @@ type CreateUserParams struct {
 	Username     string
 	PasswordHash string
 	CreatedAt    string
+	IsAdmin      int64
 }
 
 func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, createUser, arg.Username, arg.PasswordHash, arg.CreatedAt)
+	row := q.db.QueryRowContext(ctx, createUser,
+		arg.Username,
+		arg.PasswordHash,
+		arg.CreatedAt,
+		arg.IsAdmin,
+	)
 	var id int64
 	err := row.Scan(&id)
 	return id, err
@@ -113,8 +130,17 @@ func (q *Queries) DeleteSession(ctx context.Context, tokenHash []byte) error {
 	return err
 }
 
+const deleteUserSessions = `-- name: DeleteUserSessions :exec
+DELETE FROM sessions WHERE user_id = ?
+`
+
+func (q *Queries) DeleteUserSessions(ctx context.Context, userID int64) error {
+	_, err := q.db.ExecContext(ctx, deleteUserSessions, userID)
+	return err
+}
+
 const getAPITokenByHash = `-- name: GetAPITokenByHash :one
-SELECT t.id, t.name, u.id AS user_id, u.username
+SELECT t.id, t.name, u.id AS user_id, u.username, u.is_admin, u.active
 FROM api_tokens t JOIN users u ON u.id = t.user_id
 WHERE t.token_hash = ?
 `
@@ -124,6 +150,8 @@ type GetAPITokenByHashRow struct {
 	Name     string
 	UserID   int64
 	Username string
+	IsAdmin  int64
+	Active   int64
 }
 
 func (q *Queries) GetAPITokenByHash(ctx context.Context, tokenHash []byte) (GetAPITokenByHashRow, error) {
@@ -134,14 +162,16 @@ func (q *Queries) GetAPITokenByHash(ctx context.Context, tokenHash []byte) (GetA
 		&i.Name,
 		&i.UserID,
 		&i.Username,
+		&i.IsAdmin,
+		&i.Active,
 	)
 	return i, err
 }
 
 const getSessionUser = `-- name: GetSessionUser :one
-SELECT u.id, u.username
+SELECT u.id, u.username, u.is_admin, u.active
 FROM sessions s JOIN users u ON u.id = s.user_id
-WHERE s.token_hash = ? AND s.expires_at > ?
+WHERE s.token_hash = ? AND s.expires_at > ? AND u.active = 1
 `
 
 type GetSessionUserParams struct {
@@ -152,17 +182,48 @@ type GetSessionUserParams struct {
 type GetSessionUserRow struct {
 	ID       int64
 	Username string
+	IsAdmin  int64
+	Active   int64
 }
 
+// A deactivated user's sessions count as none.
 func (q *Queries) GetSessionUser(ctx context.Context, arg GetSessionUserParams) (GetSessionUserRow, error) {
 	row := q.db.QueryRowContext(ctx, getSessionUser, arg.TokenHash, arg.ExpiresAt)
 	var i GetSessionUserRow
-	err := row.Scan(&i.ID, &i.Username)
+	err := row.Scan(
+		&i.ID,
+		&i.Username,
+		&i.IsAdmin,
+		&i.Active,
+	)
+	return i, err
+}
+
+const getUser = `-- name: GetUser :one
+SELECT id, username, is_admin, active FROM users WHERE id = ?
+`
+
+type GetUserRow struct {
+	ID       int64
+	Username string
+	IsAdmin  int64
+	Active   int64
+}
+
+func (q *Queries) GetUser(ctx context.Context, id int64) (GetUserRow, error) {
+	row := q.db.QueryRowContext(ctx, getUser, id)
+	var i GetUserRow
+	err := row.Scan(
+		&i.ID,
+		&i.Username,
+		&i.IsAdmin,
+		&i.Active,
+	)
 	return i, err
 }
 
 const getUserByUsername = `-- name: GetUserByUsername :one
-SELECT id, username, password_hash, created_at FROM users WHERE username = ?
+SELECT id, username, password_hash, created_at, is_admin, active FROM users WHERE username = ?
 `
 
 func (q *Queries) GetUserByUsername(ctx context.Context, username string) (User, error) {
@@ -173,6 +234,8 @@ func (q *Queries) GetUserByUsername(ctx context.Context, username string) (User,
 		&i.Username,
 		&i.PasswordHash,
 		&i.CreatedAt,
+		&i.IsAdmin,
+		&i.Active,
 	)
 	return i, err
 }
@@ -230,6 +293,73 @@ func (q *Queries) ListAPITokens(ctx context.Context, userID int64) ([]ListAPITok
 		return nil, err
 	}
 	return items, nil
+}
+
+const listUsers = `-- name: ListUsers :many
+SELECT id, username, is_admin, active FROM users ORDER BY id
+`
+
+type ListUsersRow struct {
+	ID       int64
+	Username string
+	IsAdmin  int64
+	Active   int64
+}
+
+func (q *Queries) ListUsers(ctx context.Context) ([]ListUsersRow, error) {
+	rows, err := q.db.QueryContext(ctx, listUsers)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListUsersRow
+	for rows.Next() {
+		var i ListUsersRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Username,
+			&i.IsAdmin,
+			&i.Active,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const renameUser = `-- name: RenameUser :exec
+UPDATE users SET username = ? WHERE id = ?
+`
+
+type RenameUserParams struct {
+	Username string
+	ID       int64
+}
+
+func (q *Queries) RenameUser(ctx context.Context, arg RenameUserParams) error {
+	_, err := q.db.ExecContext(ctx, renameUser, arg.Username, arg.ID)
+	return err
+}
+
+const setUserActive = `-- name: SetUserActive :exec
+UPDATE users SET active = ? WHERE id = ?
+`
+
+type SetUserActiveParams struct {
+	Active int64
+	ID     int64
+}
+
+func (q *Queries) SetUserActive(ctx context.Context, arg SetUserActiveParams) error {
+	_, err := q.db.ExecContext(ctx, setUserActive, arg.Active, arg.ID)
+	return err
 }
 
 const setUserPassword = `-- name: SetUserPassword :exec

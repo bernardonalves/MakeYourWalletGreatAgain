@@ -2,6 +2,7 @@ package views
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -122,11 +123,13 @@ func offBudgetSubtitle(r ledger.RegisterRow) string {
 	if r.CardName != "" {
 		parts = append(parts, r.CardName)
 	}
-	if r.PersonName != "" {
-		parts = append(parts, r.PersonName)
+	if r.ForName != "" {
+		parts = append(parts, r.ForName)
 	}
 	return strings.Join(parts, " - ")
 }
+
+func itoa(n int64) string { return strconv.FormatInt(n, 10) }
 
 // joinNonEmpty joins the non-empty parts with " - ".
 func joinNonEmpty(parts ...string) string {

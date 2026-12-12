@@ -12,6 +12,7 @@ import (
 // for full-page renders.
 type Sidebar struct {
 	Username string
+	Admin    bool // only the admin sees People
 	Path     string
 	Accounts []ledger.Account // open accounts only
 }
@@ -62,7 +63,9 @@ templ sidebar(s *Sidebar) {
 				<div class="mt-1 space-y-1 pl-9">
 					<a href="/categories" class={ subItem(strings.HasPrefix(s.Path, "/categories")) }>Categories</a>
 					<a href="/payees" class={ subItem(strings.HasPrefix(s.Path, "/payees")) }>Payees</a>
-					<a href="/people" class={ subItem(s.Path == "/people") }>People</a>
+					if s.Admin {
+						<a href="/people" class={ subItem(s.Path == "/people") }>People</a>
+					}
 					<a href="/settings/password" class={ subItem(s.Path == "/settings/password") }>Password</a>
 					<a href="/settings/tokens" class={ subItem(s.Path == "/settings/tokens") }>API tokens</a>
 				</div>

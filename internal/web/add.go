@@ -87,5 +87,5 @@ func (s *Server) transactionFields(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) settings(w http.ResponseWriter, r *http.Request) {
 	u, _ := r.Context().Value(userKey{}).(auth.User)
-	s.render(w, r, http.StatusOK, views.Settings(u.Username))
+	s.render(w, r, http.StatusOK, views.Settings(u.Username, u.Admin))
 }

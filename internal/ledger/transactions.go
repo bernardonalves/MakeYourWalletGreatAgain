@@ -22,7 +22,7 @@ type TxInput struct {
 	TransferAccountID string
 	CategoryID        string
 	CardID            string
-	PersonID          string // who it was for; never set on transfers
+	ForUserID         int64 // the user it was for ("who"); 0 is shared. Never set on transfers
 	Notes             string
 	Cleared           bool
 	CreatedBy         int64 // the user adding it; 0 when unknown (command-line imports)
@@ -38,7 +38,7 @@ type Transaction struct {
 	TransferAccountID string
 	CategoryID        string
 	CardID            string
-	PersonID          string
+	ForUserID         int64
 	Notes             string
 	Cleared           bool
 	Reconciled        bool
@@ -53,7 +53,7 @@ type RegisterRow struct {
 	TransferAccountName string
 	Category            string
 	CardName            string
-	PersonName          string
+	ForName             string // the user it was for; "" is shared
 	Notes               string
 	Cleared             bool
 	Reconciled          bool
@@ -96,7 +96,7 @@ func toRegisterRow(r gen.ListRegisterRow) RegisterRow {
 	return RegisterRow{
 		ID: r.ID, Date: r.Date, Amount: r.Amount, Notes: r.Notes,
 		Payee: r.PayeeName.String, TransferAccountName: r.TransferAccountName.String,
-		Category: r.CategoryName.String, CardName: r.CardName.String, PersonName: r.PersonName.String,
+		Category: r.CategoryName.String, CardName: r.CardName.String, ForName: r.ForName.String,
 		Cleared: r.Cleared == 1, Reconciled: r.Reconciled == 1,
 	}
 }
@@ -118,7 +118,7 @@ func (l *Ledger) Transaction(ctx context.Context, id string) (Transaction, error
 	}
 	out := Transaction{
 		ID: t.ID, AccountID: t.AccountID, Date: t.Date, Amount: t.Amount,
-		CategoryID: t.CategoryID.String, CardID: t.CardID.String, PersonID: t.PersonID.String,
+		CategoryID: t.CategoryID.String, CardID: t.CardID.String, ForUserID: t.ForUserID.Int64,
 		Notes: t.Notes, Cleared: t.Cleared == 1, Reconciled: t.Reconciled == 1,
 	}
 	if t.CreatedBy.Valid {
@@ -165,7 +165,7 @@ func (l *Ledger) CreateTransaction(ctx context.Context, in TxInput) (id string, 
 		row := gen.InsertTransactionParams{
 			ID: id, AccountID: v.account.ID, Date: in.Date, Amount: in.Amount,
 			PayeeID: nullString(v.payeeID), CategoryID: nullString(v.category), CardID: nullString(in.CardID),
-			PersonID: nullString(v.person), Notes: in.Notes, Cleared: boolInt(in.Cleared), SortOrder: l.sortOrder(),
+			ForUserID: nullUser(v.forUser), Notes: in.Notes, Cleared: boolInt(in.Cleared), SortOrder: l.sortOrder(),
 			CreatedBy: nullUser(in.CreatedBy),
 		}
 		if v.transfer != nil {
@@ -226,7 +226,7 @@ func (l *Ledger) UpdateTransaction(ctx context.Context, id string, in TxInput) e
 		row := gen.Transaction{
 			ID: id, AccountID: v.account.ID, Date: in.Date, Amount: in.Amount,
 			PayeeID: nullString(v.payeeID), CategoryID: nullString(v.category), CardID: nullString(in.CardID),
-			PersonID: nullString(v.person), Notes: in.Notes, Cleared: boolInt(in.Cleared),
+			ForUserID: nullUser(v.forUser), Notes: in.Notes, Cleared: boolInt(in.Cleared),
 		}
 		switch {
 		case keep != nil:
@@ -301,7 +301,7 @@ type validated struct {
 	payeeID       string
 	category      string
 	otherCategory string
-	person        string
+	forUser       int64
 }
 
 func validate(ctx context.Context, q *gen.Queries, in TxInput) (validated, error) {
@@ -359,14 +359,14 @@ func validate(ctx context.Context, q *gen.Queries, in TxInput) (validated, error
 			return v, invalid("card", "pick a card of this account")
 		}
 	}
-	if in.PersonID != "" {
-		if _, err := q.GetPerson(ctx, in.PersonID); errors.Is(err, sql.ErrNoRows) {
-			return v, invalid("who", "unknown person")
+	if in.ForUserID != 0 {
+		if _, err := q.GetUser(ctx, in.ForUserID); errors.Is(err, sql.ErrNoRows) {
+			return v, invalid("who", "unknown user")
 		} else if err != nil {
 			return v, err
 		}
 		if v.transfer == nil {
-			v.person = in.PersonID
+			v.forUser = in.ForUserID
 		}
 	}
 	v.category, v.otherCategory = legCategories(a, v.transfer, in.CategoryID)
@@ -407,6 +407,6 @@ func findOrCreatePayee(ctx context.Context, q *gen.Queries, name string) (string
 func updateParams(t gen.Transaction) gen.UpdateTransactionParams {
 	return gen.UpdateTransactionParams{
 		AccountID: t.AccountID, Date: t.Date, Amount: t.Amount, PayeeID: t.PayeeID,
-		CategoryID: t.CategoryID, Notes: t.Notes, Cleared: t.Cleared, TransferID: t.TransferID, CardID: t.CardID, PersonID: t.PersonID, ID: t.ID,
+		CategoryID: t.CategoryID, Notes: t.Notes, Cleared: t.Cleared, TransferID: t.TransferID, CardID: t.CardID, ForUserID: t.ForUserID, ID: t.ID,
 	}
 }

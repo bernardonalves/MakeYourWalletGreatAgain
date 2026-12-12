@@ -1,41 +1,71 @@
 package views
 
-import (
-	"strconv"
+import "mwga/internal/auth"
 
-	"mwga/internal/ledger"
-)
+// NewPassword is shown once, after adding a user or resetting their password.
+type NewPassword struct {
+	Username string
+	Password string
+}
 
-templ People(people []ledger.Person, errMsg string) {
+// People is the admin's page for the household's users.
+templ People(users []auth.User, current int64, pw *NewPassword, errMsg string) {
 	@Layout("People", true) {
 		<h1 class="mb-1 text-xl font-semibold">People</h1>
-		<p class="mb-4 text-sm text-navy-500">Who a transaction is for, such as Eu, Namorada or Ambos. Pick one in the "Who" field when adding a transaction.</p>
-		@PeopleBody(people, errMsg)
+		<p class="mb-4 text-sm text-navy-500">The household's users. They log in with their own password and are the choices in the "Who" field of a transaction.</p>
+		@PeopleBody(users, current, pw, errMsg)
 	}
 }
 
-// PeopleBody is swapped as a whole after every change.
-templ PeopleBody(people []ledger.Person, errMsg string) {
+// PeopleBody is swapped as a whole after every change. The admin's own row is read-only.
+templ PeopleBody(users []auth.User, current int64, pw *NewPassword, errMsg string) {
 	<div id="people" class="space-y-4">
-		@ErrorBanner(errMsg)
-		if len(people) > 0 {
-			<ul class={ card + " divide-y divide-navy-200 dark:divide-navy-800" }>
-				for _, p := range people {
-					<li class="flex items-center gap-2 px-4 py-2">
-						<form hx-post={ "/people/" + p.ID } hx-trigger="change" hx-target="#people" hx-swap="outerHTML" class="min-w-0 flex-1">
-							<input name="name" value={ p.Name } required aria-label="Name" class="w-full rounded-lg border border-transparent bg-transparent px-1 py-1 hover:border-navy-300 focus:border-navy-300 dark:hover:border-navy-700"/>
-						</form>
-						<span class="text-sm text-navy-500">{ strconv.FormatInt(p.TransactionCount, 10) }</span>
-						if p.TransactionCount == 0 {
-							<button hx-post={ "/people/" + p.ID + "/delete" } hx-confirm={ "Delete " + p.Name + "?" } hx-target="#people" hx-swap="outerHTML" class={ danger }>Delete</button>
-						}
-					</li>
-				}
-			</ul>
+		if pw != nil {
+			<div role="status" class="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-900 ring-1 ring-emerald-200 dark:bg-emerald-950 dark:text-emerald-200 dark:ring-emerald-900">
+				Password for <strong>{ pw.Username }</strong>: <code class="rounded bg-white px-1.5 py-0.5 font-mono text-base select-all dark:bg-navy-900">{ pw.Password }</code>
+				<span class="mt-1 block">Copy it now; it won't be shown again.</span>
+			</div>
 		}
+		@ErrorBanner(errMsg)
+		<ul class={ card + " divide-y divide-navy-200 dark:divide-navy-800" }>
+			for _, u := range users {
+				<li class="space-y-2 px-4 py-3">
+					if u.Admin {
+						<div class="flex flex-wrap items-center gap-2">
+							<span class="font-medium">{ u.Username }</span>
+							@tag("admin")
+							if u.ID == current {
+								@tag("current")
+							}
+						</div>
+					} else {
+						<div class="flex items-center gap-2">
+							<form hx-post={ "/people/" + itoa(u.ID) } hx-trigger="change" hx-target="#people" hx-swap="outerHTML" class="min-w-0 flex-1">
+								<input name="name" value={ u.Username } required aria-label="Username" class="w-full rounded-lg border border-transparent bg-transparent px-1 py-1 hover:border-navy-300 focus:border-navy-300 dark:hover:border-navy-700"/>
+							</form>
+							if !u.Active {
+								@tag("deactivated")
+							}
+						</div>
+						<div class="flex flex-wrap gap-2">
+							<button hx-post={ "/people/" + itoa(u.ID) + "/reset" } hx-confirm={ "Reset " + u.Username + "'s password? They will be signed out everywhere." } hx-target="#people" hx-swap="outerHTML" class={ subtle }>Reset password</button>
+							if u.Active {
+								<button hx-post={ "/people/" + itoa(u.ID) + "/deactivate" } hx-confirm={ "Deactivate " + u.Username + "? They will be signed out and can't log in." } hx-target="#people" hx-swap="outerHTML" class={ danger }>Deactivate</button>
+							} else {
+								<button hx-post={ "/people/" + itoa(u.ID) + "/activate" } hx-target="#people" hx-swap="outerHTML" class={ subtle }>Activate</button>
+							}
+						</div>
+					}
+				</li>
+			}
+		</ul>
 		<form hx-post="/people" hx-target="#people" hx-swap="outerHTML" hx-disable="find button" class="flex gap-2">
-			<input name="name" required placeholder="Name, like Eu" aria-label="New person" autocomplete="off" class={ input }/>
-			<button class={ subtle + " whitespace-nowrap" }>Add</button>
+			<input name="name" required placeholder="Username" aria-label="New username" autocomplete="off" autocapitalize="none" class={ input }/>
+			<button class={ subtle + " whitespace-nowrap" }>Add user</button>
 		</form>
 	</div>
+}
+
+templ tag(text string) {
+	<span class="rounded-full bg-navy-100 px-2 py-0.5 text-xs font-medium text-navy-600 dark:bg-navy-800 dark:text-navy-300">{ text }</span>
 }

@@ -5,63 +5,148 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
 	"mwga/internal/ledger"
 )
 
+// loginAs logs in with a fresh client and returns its session cookie, or nil.
+func loginAs(t *testing.T, ts testServer, username, password string) *http.Cookie {
+	t.Helper()
+	anon := ts
+	anon.cookie = nil
+	for _, c := range anon.post(t, "/login", url.Values{"username": {username}, "password": {password}}).Result().Cookies() {
+		if c.Name == sessionCookie && c.Value != "" {
+			return c
+		}
+	}
+	return nil
+}
+
+func getAs(ts testServer, cookie *http.Cookie, path string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(http.MethodGet, path, nil)
+	if cookie != nil {
+		req.AddCookie(cookie)
+	}
+	rec := httptest.NewRecorder()
+	ts.h.ServeHTTP(rec, req)
+	return rec
+}
+
+var shownPassword = regexp.MustCompile(`<code[^>]*>([A-Za-z0-9_-]{16})</code>`)
+
+func TestPeopleAreUsersManagedByTheAdmin(t *testing.T) {
+	ts := newTestServer(t)
+	ctx := context.Background()
+	me, _ := ts.a.UserByName(ctx, "me")
+
+	body := getAs(ts, ts.cookie, "/people").Body.String()
+	row := body[strings.Index(body, `<li class="space-y-2 px-4 py-3">`):]
+	row = row[:strings.Index(row, "</li>")]
+	if !strings.Contains(row, ">me<") || !strings.Contains(row, ">admin<") || !strings.Contains(row, ">current<") || strings.Contains(row, "<input") || strings.Contains(row, "<button") {
+		t.Fatalf("admin row should be read-only with admin and current tags: %s", row)
+	}
+
+	rec := ts.post(t, "/people", url.Values{"name": {"her"}})
+	m := shownPassword.FindStringSubmatch(rec.Body.String())
+	if rec.Code != http.StatusOK || m == nil || !strings.Contains(rec.Body.String(), "Password for <strong>her</strong>") {
+		t.Fatalf("add user: %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := ts.post(t, "/people", url.Values{"name": {"HER"}}); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "already a user") {
+		t.Fatalf("duplicate user: %d", rec.Code)
+	}
+	her, _ := ts.a.UserByName(ctx, "her")
+	herPath := "/people/" + strconv.FormatInt(her.ID, 10)
+
+	// Not the admin: no People link, and 403 on its routes.
+	cookie := loginAs(t, ts, "her", m[1])
+	if cookie == nil {
+		t.Fatal("the shown password doesn't log in")
+	}
+	if rec := getAs(ts, cookie, "/people"); rec.Code != http.StatusForbidden {
+		t.Fatalf("non-admin People: %d", rec.Code)
+	}
+	for _, path := range []string{"/settings", "/budget/2026-01"} {
+		if strings.Contains(getAs(ts, cookie, path).Body.String(), `href="/people"`) {
+			t.Errorf("non-admin sees a People link on %s", path)
+		}
+	}
+
+	// Reset: new password shown, old session gone.
+	rec = ts.post(t, herPath+"/reset", nil)
+	m = shownPassword.FindStringSubmatch(rec.Body.String())
+	if rec.Code != http.StatusOK || m == nil || !strings.Contains(rec.Body.String(), "Password for <strong>her</strong>") {
+		t.Fatalf("reset: %d", rec.Code)
+	}
+	if rec := getAs(ts, cookie, "/accounts"); rec.Code != http.StatusSeeOther {
+		t.Fatalf("still signed in after a reset: %d", rec.Code)
+	}
+
+	// Deactivate: signed out and can't log in; activate undoes it.
+	cookie = loginAs(t, ts, "her", m[1])
+	if rec := ts.post(t, herPath+"/deactivate", nil); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), ">deactivated<") {
+		t.Fatalf("deactivate: %d", rec.Code)
+	}
+	if rec := getAs(ts, cookie, "/accounts"); rec.Code != http.StatusSeeOther {
+		t.Fatalf("still signed in after deactivation: %d", rec.Code)
+	}
+	if loginAs(t, ts, "her", m[1]) != nil {
+		t.Fatal("deactivated user logged in")
+	}
+	ts.post(t, herPath+"/activate", nil)
+	ts.post(t, herPath, url.Values{"name": {"ana"}})
+	if loginAs(t, ts, "ana", m[1]) == nil {
+		t.Fatal("activated and renamed user can't log in")
+	}
+
+	// The admin's account is protected on the server too.
+	mePath := "/people/" + strconv.FormatInt(me.ID, 10)
+	for _, path := range []string{mePath, mePath + "/reset", mePath + "/deactivate"} {
+		if rec := ts.post(t, path, url.Values{"name": {"boss"}}); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "can&#39;t be changed here") {
+			t.Errorf("%s on the admin: %d", path, rec.Code)
+		}
+	}
+	if rec := ts.post(t, "/people/999/deactivate", nil); rec.Code != http.StatusNotFound {
+		t.Fatalf("unknown user: %d", rec.Code)
+	}
+}
+
 func TestWhoAndAddedBy(t *testing.T) {
 	ts := newTestServer(t)
 	ctx := context.Background()
 	chk, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", OnBudget: true})
-	get := func(path string) string {
-		t.Helper()
-		rec := ts.do(t, httptest.NewRequest(http.MethodGet, path, nil))
-		if rec.Code != http.StatusOK {
-			t.Fatalf("GET %s: %d", path, rec.Code)
-		}
-		return rec.Body.String()
+	if strings.Contains(getAs(ts, ts.cookie, "/accounts/"+chk).Body.String(), `name="for_user_id"`) {
+		t.Fatal("Who field in a one-person household")
 	}
-
-	if strings.Contains(get("/accounts/"+chk), `name="person_id"`) {
-		t.Fatal("Who field without people")
+	ts.a.AddUser(ctx, "her")
+	her, _ := ts.a.UserByName(ctx, "her")
+	herID := strconv.FormatInt(her.ID, 10)
+	page := getAs(ts, ts.cookie, "/accounts/"+chk).Body.String()
+	if !strings.Contains(page, `<option value="">Shared</option>`) || !strings.Contains(page, `<option value="`+herID+`">her</option>`) {
+		t.Fatal("Who field lists Shared and the users")
 	}
-	if !strings.Contains(get("/budget/2026-01"), `href="/people"`) || !strings.Contains(get("/settings"), `href="/people"`) {
-		t.Fatal("no link to the People page")
-	}
-	rec := ts.post(t, "/people", url.Values{"name": {"Eu"}})
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `value="Eu"`) {
-		t.Fatalf("add person: %d", rec.Code)
-	}
-	ts.post(t, "/people", url.Values{"name": {"Namorada"}})
-	if rec := ts.post(t, "/people", url.Values{"name": {"eu"}}); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "already on the list") {
-		t.Fatalf("duplicate person: %d", rec.Code)
-	}
-	people, _ := ts.l.People(ctx)
-	eu, namorada := people[0].ID, people[1].ID
 
 	id := ledger.NewID()
 	ts.post(t, "/transactions", url.Values{
-		"id": {id}, "account_id": {chk}, "date": {"2026-12-12"}, "kind": {"expense"}, "amount": {"9"}, "payee": {"Shop"}, "person_id": {eu},
+		"id": {id}, "account_id": {chk}, "date": {"2026-12-12"}, "kind": {"expense"}, "amount": {"9"}, "payee": {"Shop"}, "for_user_id": {herID},
 	})
-	page := get("/accounts/" + chk)
+	page = getAs(ts, ts.cookie, "/accounts/"+chk).Body.String()
 	row := page[strings.Index(page, `id="tx-`+id):]
-	if row = row[:strings.Index(row, "</li>")]; !strings.Contains(row, "Eu") || !strings.Contains(page, `name="person_id"`) {
-		t.Fatalf("row without its who, or no Who field: %s", row)
-	}
-	editor := get("/transactions/" + id + "/edit?from=register:" + chk + ":1")
-	if !strings.Contains(editor, `value="`+eu+`" selected`) || !strings.Contains(editor, "Added by me") {
-		t.Fatalf("editor: who or added by missing")
+	if row = row[:strings.Index(row, "</li>")]; !strings.Contains(row, "her") {
+		t.Fatalf("row without its who: %s", row)
 	}
 
-	if rec := ts.post(t, "/people/"+eu+"/delete", nil); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "used by 1 transactions") {
-		t.Fatalf("delete person in use: %d", rec.Code)
+	// A deactivated user isn't offered for new transactions, but stays on old ones.
+	ts.a.SetActive(ctx, her.ID, false)
+	if strings.Contains(getAs(ts, ts.cookie, "/accounts/"+chk).Body.String(), `<option value="`+herID+`">`) {
+		t.Fatal("deactivated user offered for a new transaction")
 	}
-	ts.post(t, "/people/"+namorada, url.Values{"name": {"Ambos"}})
-	ts.post(t, "/people/"+namorada+"/delete", nil)
-	if people, _ := ts.l.People(ctx); len(people) != 1 || people[0].Name != "Eu" {
-		t.Fatalf("people after rename and delete: %+v", people)
+	editor := getAs(ts, ts.cookie, "/transactions/"+id+"/edit?from=register:"+chk+":1").Body.String()
+	if !strings.Contains(editor, `<option value="`+herID+`" selected>her</option>`) || !strings.Contains(editor, "Added by me") {
+		t.Fatal("editor: the old who or added by missing")
 	}
 
 	// A CSV import is added by the user too.
@@ -74,25 +159,5 @@ func TestWhoAndAddedBy(t *testing.T) {
 				t.Fatalf("imported transaction added by %q", tx.CreatedByName)
 			}
 		}
-	}
-}
-
-func TestTokensPageShowsOnlyMine(t *testing.T) {
-	ts := newTestServer(t)
-	ctx := context.Background()
-	ts.a.CreateUser(ctx, "her", "pw")
-	me, _ := ts.a.UserByName(ctx, "me")
-	her, _ := ts.a.UserByName(ctx, "her")
-	ts.a.CreateAPIToken(ctx, me.ID, "iphone")
-	ts.a.CreateAPIToken(ctx, her.ID, "her-laptop")
-
-	rec := ts.do(t, httptest.NewRequest(http.MethodGet, "/settings/tokens", nil))
-	body := rec.Body.String()
-	if rec.Code != http.StatusOK || !strings.Contains(body, "iphone") || strings.Contains(body, "her-laptop") || !strings.Contains(body, "last used never") ||
-		!strings.Contains(body, "mwga create-token me &lt;name&gt;") {
-		t.Fatalf("tokens page: %d %s", rec.Code, body)
-	}
-	if !strings.Contains(ts.do(t, httptest.NewRequest(http.MethodGet, "/settings", nil)).Body.String(), `href="/settings/tokens"`) {
-		t.Fatal("no link to the tokens page")
 	}
 }

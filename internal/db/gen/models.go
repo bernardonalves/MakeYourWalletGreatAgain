@@ -59,12 +59,6 @@ type Payee struct {
 	Name string
 }
 
-type Person struct {
-	ID        string
-	Name      string
-	SortOrder float64
-}
-
 type Rollover struct {
 	CategoryID string
 	FromMonth  string
@@ -96,7 +90,7 @@ type Transaction struct {
 	IsStartingBalance int64
 	SortOrder         float64
 	CardID            sql.NullString
-	PersonID          sql.NullString
+	ForUserID         sql.NullInt64
 	CreatedBy         sql.NullInt64
 }
 
@@ -105,4 +99,6 @@ type User struct {
 	Username     string
 	PasswordHash string
 	CreatedAt    string
+	IsAdmin      int64
+	Active       int64
 }

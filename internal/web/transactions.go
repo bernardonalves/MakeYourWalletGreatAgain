@@ -78,7 +78,7 @@ func (s *Server) editTransaction(w http.ResponseWriter, r *http.Request) {
 	}
 	form := views.TxForm{
 		ID: t.ID, AccountID: t.AccountID, Date: t.Date, Kind: "expense", Amount: ledger.FormatPlain(t.Amount),
-		Payee: t.PayeeName, CategoryID: t.CategoryID, CardID: t.CardID, PersonID: t.PersonID, Notes: t.Notes,
+		Payee: t.PayeeName, CategoryID: t.CategoryID, CardID: t.CardID, ForUserID: whoValue(t.ForUserID), Notes: t.Notes,
 		Cleared: t.Cleared, AddedBy: t.CreatedByName,
 		From: r.URL.Query().Get("from"),
 	}
@@ -167,6 +167,14 @@ func (s *Server) setCleared(w http.ResponseWriter, r *http.Request) {
 	))
 }
 
+// whoValue is a transaction's who as the form sends it: "" for shared.
+func whoValue(id int64) string {
+	if id == 0 {
+		return ""
+	}
+	return strconv.FormatInt(id, 10)
+}
+
 func readTxForm(r *http.Request) views.TxForm {
 	return views.TxForm{
 		ID:         r.FormValue("id"),
@@ -177,7 +185,7 @@ func readTxForm(r *http.Request) views.TxForm {
 		Payee:      strings.TrimSpace(r.FormValue("payee")),
 		CategoryID: r.FormValue("category_id"),
 		CardID:     r.FormValue("card_id"),
-		PersonID:   r.FormValue("person_id"),
+		ForUserID:  r.FormValue("for_user_id"),
 		Notes:      strings.TrimSpace(r.FormValue("notes")),
 		Cleared:    r.FormValue("cleared") != "",
 		From:       r.FormValue("from"),
@@ -200,8 +208,13 @@ func (s *Server) txInput(r *http.Request, f views.TxForm) (ledger.TxInput, error
 	}
 	in := ledger.TxInput{
 		ID: f.ID, AccountID: f.AccountID, Date: f.Date, Amount: cents,
-		CategoryID: f.CategoryID, CardID: f.CardID, PersonID: f.PersonID, Notes: f.Notes, Cleared: f.Cleared,
+		CategoryID: f.CategoryID, CardID: f.CardID, Notes: f.Notes, Cleared: f.Cleared,
 		PayeeName: f.Payee,
+	}
+	if f.ForUserID != "" {
+		if in.ForUserID, err = strconv.ParseInt(f.ForUserID, 10, 64); err != nil {
+			return in, &ledger.ValidationError{Field: "who", Msg: "unknown user"}
+		}
 	}
 	if u, ok := r.Context().Value(userKey{}).(auth.User); ok {
 		in.CreatedBy = u.ID // kept only when creating; edits leave it alone
@@ -244,7 +257,7 @@ func (s *Server) formOptions(r *http.Request, accountID string) (views.FormOptio
 	if o.Cards, err = s.ledger.OpenCards(ctx); err != nil {
 		return o, err
 	}
-	if o.People, err = s.ledger.People(ctx); err != nil {
+	if o.Users, err = s.auth.ListUsers(ctx); err != nil {
 		return o, err
 	}
 	o.Groups, err = s.ledger.CategoryGroups(ctx)

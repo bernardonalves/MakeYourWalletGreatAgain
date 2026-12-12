@@ -141,3 +141,95 @@ func TestChangePassword(t *testing.T) {
 		t.Fatalf("other session still valid: %v", err)
 	}
 }
+
+func TestHouseholdUsers(t *testing.T) {
+	ctx := context.Background()
+	s := New(db.OpenTest(t))
+	if err := s.CreateUser(ctx, "me", "pw"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CreateUser(ctx, "ME", "pw"); !errors.Is(err, ErrUserExists) {
+		t.Fatalf("duplicate user: %v", err)
+	}
+	pw, err := s.AddUser(ctx, "her")
+	if err != nil || len(pw) != 16 {
+		t.Fatalf("add user: %q %v", pw, err)
+	}
+	if _, err := s.AddUser(ctx, " "); !errors.Is(err, ErrEmptyUsername) {
+		t.Fatalf("empty username: %v", err)
+	}
+	users, _ := s.ListUsers(ctx)
+	if len(users) != 2 || !users[0].Admin || users[1].Admin || !users[1].Active || users[1].Username != "her" {
+		t.Fatalf("users: %+v", users)
+	}
+	admin, her := users[0], users[1]
+
+	session, _, err := s.Login(ctx, "her", pw)
+	if err != nil {
+		t.Fatalf("login with the new password: %v", err)
+	}
+	token, _ := s.CreateAPIToken(ctx, her.ID, "phone")
+
+	// Reset: new password, sessions gone, tokens kept.
+	pw2, err := s.ResetPassword(ctx, her.ID)
+	if err != nil || pw2 == pw {
+		t.Fatalf("reset: %q %v", pw2, err)
+	}
+	if _, err := s.SessionUser(ctx, session); !errors.Is(err, ErrNoSession) {
+		t.Fatalf("session after reset: %v", err)
+	}
+	if _, _, err := s.Login(ctx, "her", pw); !errors.Is(err, ErrInvalidCredentials) {
+		t.Fatal("old password works after reset")
+	}
+	if _, err := s.CheckAPIToken(ctx, token); err != nil {
+		t.Fatalf("token after reset: %v", err)
+	}
+
+	// Deactivate: no login, no sessions, no tokens; activate brings back login and tokens.
+	session, _, _ = s.Login(ctx, "her", pw2)
+	if err := s.SetActive(ctx, her.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SessionUser(ctx, session); !errors.Is(err, ErrNoSession) {
+		t.Fatalf("session after deactivate: %v", err)
+	}
+	if _, _, err := s.Login(ctx, "her", pw2); !errors.Is(err, ErrInvalidCredentials) {
+		t.Fatalf("login while deactivated: %v", err)
+	}
+	if _, err := s.CheckAPIToken(ctx, token); !errors.Is(err, ErrInvalidToken) {
+		t.Fatalf("token while deactivated: %v", err)
+	}
+	if err := s.SetActive(ctx, her.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.Login(ctx, "her", pw2); err != nil {
+		t.Fatalf("login after activate: %v", err)
+	}
+	if _, err := s.CheckAPIToken(ctx, token); err != nil {
+		t.Fatalf("token after activate: %v", err)
+	}
+
+	if err := s.RenameUser(ctx, her.ID, "Me"); !errors.Is(err, ErrUserExists) {
+		t.Fatalf("rename to a taken name: %v", err)
+	}
+	if err := s.RenameUser(ctx, her.ID, "ana"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.Login(ctx, "ana", pw2); err != nil {
+		t.Fatalf("login with the new name: %v", err)
+	}
+
+	// The admin's own account is off limits here.
+	for name, err := range map[string]error{
+		"rename":     s.RenameUser(ctx, admin.ID, "boss"),
+		"deactivate": s.SetActive(ctx, admin.ID, false),
+		"reset":      func() error { _, err := s.ResetPassword(ctx, admin.ID); return err }(),
+	} {
+		if !errors.Is(err, ErrAdminProtected) {
+			t.Errorf("%s the admin: %v", name, err)
+		}
+	}
+	if err := s.SetActive(ctx, 999, false); !errors.Is(err, ErrNoSuchUser) {
+		t.Fatalf("unknown user: %v", err)
+	}
+}

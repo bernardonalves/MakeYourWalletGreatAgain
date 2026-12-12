@@ -95,10 +95,15 @@ func (s *Server) Handler() http.Handler {
 			r.Get("/settings/password", s.passwordPage)
 			r.Post("/settings/password", s.changePassword)
 			r.Get("/settings/tokens", s.tokens)
-			r.Get("/people", s.people)
-			r.Post("/people", s.createPerson)
-			r.Post("/people/{id}", s.renamePerson)
-			r.Post("/people/{id}/delete", s.deletePerson)
+			r.Group(func(r chi.Router) {
+				r.Use(s.requireAdmin)
+				r.Get("/people", s.people)
+				r.Post("/people", s.addUser)
+				r.Post("/people/{id}", s.renameUser)
+				r.Post("/people/{id}/reset", s.resetUserPassword)
+				r.Post("/people/{id}/deactivate", s.deactivateUser)
+				r.Post("/people/{id}/activate", s.activateUser)
+			})
 			r.Get("/transactions/{id}/edit", s.editTransaction)
 			r.Post("/transactions/{id}", s.updateTransaction)
 			r.Post("/transactions/{id}/delete", s.deleteTransaction)
@@ -258,7 +263,7 @@ func (s *Server) pageContext(r *http.Request) context.Context {
 		slog.Error("sidebar accounts", "err", err)
 		return ctx
 	}
-	return views.WithSidebar(ctx, &views.Sidebar{Username: u.Username, Path: r.URL.Path, Accounts: views.OpenAccounts(accounts)})
+	return views.WithSidebar(ctx, &views.Sidebar{Username: u.Username, Admin: u.Admin, Path: r.URL.Path, Accounts: views.OpenAccounts(accounts)})
 }
 
 // sidebarAccounts is the sidebar's account list as an out-of-band update, sent

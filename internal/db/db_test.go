@@ -116,23 +116,25 @@ func TestMigrationGivesEverythingToTheFirstUser(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	var createdBy, owner int64
+	var createdBy, owner, admin int64
 	var name string
 	if err := conn.QueryRowContext(ctx, `SELECT created_by FROM transactions WHERE id = 't1'`).Scan(&createdBy); err != nil || createdBy != 7 {
 		t.Fatalf("transaction added by %d, %v", createdBy, err)
+	}
+	if err := conn.QueryRowContext(ctx, `SELECT is_admin FROM users WHERE id = 7`).Scan(&admin); err != nil || admin != 1 {
+		t.Fatalf("first user admin = %d, %v", admin, err)
 	}
 	if err := conn.QueryRowContext(ctx, `SELECT user_id, name FROM api_tokens`).Scan(&owner, &name); err != nil || owner != 7 || name != "iphone" {
 		t.Fatalf("token: %d %q %v", owner, name, err)
 	}
 
 	exec(
-		`INSERT INTO people (id, name, sort_order) VALUES ('eu', 'Eu', 1)`,
-		`UPDATE transactions SET person_id = 'eu' WHERE id = 't1'`,
+		`UPDATE transactions SET for_user_id = 7 WHERE id = 't1'`,
 		`INSERT INTO transactions (id, account_id, date, amount, transfer_id, sort_order) VALUES ('t2', 'a', '2026-01-01', -5, 't3', 2), ('t3', 'b', '2026-01-01', 5, 't2', 3)`,
 	)
 	for name, q := range map[string]string{
-		"insert": `INSERT INTO transactions (id, account_id, date, amount, transfer_id, person_id, sort_order) VALUES ('t4', 'a', '2026-01-01', -5, 't2', 'eu', 4)`,
-		"update": `UPDATE transactions SET person_id = 'eu' WHERE id = 't2'`,
+		"insert": `INSERT INTO transactions (id, account_id, date, amount, transfer_id, for_user_id, sort_order) VALUES ('t4', 'a', '2026-01-01', -5, 't2', 7, 4)`,
+		"update": `UPDATE transactions SET for_user_id = 7 WHERE id = 't2'`,
 	} {
 		if _, err := conn.ExecContext(ctx, q); err == nil || !strings.Contains(err.Error(), "transfers cannot have a who") {
 			t.Errorf("%s: got %v", name, err)

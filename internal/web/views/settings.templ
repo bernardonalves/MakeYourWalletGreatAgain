@@ -2,13 +2,15 @@ package views
 
 // Settings collects what the sidebar holds on wide screens: categories, payees,
 // display toggles and the user, for the phone's Settings tab.
-templ Settings(username string) {
+templ Settings(username string, admin bool) {
 	@Layout("Settings", true) {
 		<h1 class="mb-4 text-xl font-semibold">Settings</h1>
 		<ul class={ card + " mb-6 divide-y divide-navy-200 dark:divide-navy-800" }>
 			@settingsLink("/categories", "Categories")
 			@settingsLink("/payees", "Payees")
-			@settingsLink("/people", "People")
+			if admin {
+				@settingsLink("/people", "People")
+			}
 		</ul>
 		<h2 class="mb-2 px-1 text-sm font-medium text-navy-500">Display</h2>
 		<div class={ card + " mb-6 grid grid-cols-2 gap-2 p-3" }>

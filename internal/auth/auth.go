@@ -25,6 +25,10 @@ var (
 	ErrTokenNotFound      = errors.New("no API token with that name")
 	ErrWrongPassword      = errors.New("the current password is wrong")
 	ErrEmptyPassword      = errors.New("the new password is empty")
+	ErrUserExists         = errors.New("there is already a user with that name")
+	ErrEmptyUsername      = errors.New("the username is empty")
+	ErrAdminProtected     = errors.New("the admin's account can't be changed here")
+	ErrNoSuchUser         = errors.New("no such user")
 )
 
 // Compared against when the username doesn't exist, so failed logins take the same time.
@@ -33,6 +37,12 @@ var dummyHash, _ = bcrypt.GenerateFromPassword([]byte("dummy"), bcrypt.DefaultCo
 type User struct {
 	ID       int64
 	Username string
+	Admin    bool // the household's main account, which manages the others
+	Active   bool // a deactivated user can't log in or use API tokens
+}
+
+func toUser(id int64, username string, admin, active int64) User {
+	return User{ID: id, Username: username, Admin: admin == 1, Active: active == 1}
 }
 
 type Service struct {
@@ -54,11 +64,19 @@ func (s *Service) CreateUser(ctx context.Context, username, password string) err
 	if err != nil {
 		return err
 	}
+	n, err := s.q.CountUsers(ctx)
+	if err != nil {
+		return err
+	}
 	_, err = s.q.CreateUser(ctx, gen.CreateUserParams{
 		Username:     username,
 		PasswordHash: string(hash),
 		CreatedAt:    s.timestamp(s.now()),
+		IsAdmin:      boolInt(n == 0), // the first user is the household's admin
 	})
+	if isUnique(err) {
+		return ErrUserExists
+	}
 	return err
 }
 
@@ -72,7 +90,7 @@ func (s *Service) Login(ctx context.Context, username, password string) (string,
 	if err != nil {
 		return "", time.Time{}, err
 	}
-	if bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(password)) != nil {
+	if bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(password)) != nil || u.Active != 1 {
 		return "", time.Time{}, ErrInvalidCredentials
 	}
 	now := s.now()
@@ -103,7 +121,7 @@ func (s *Service) SessionUser(ctx context.Context, token string) (User, error) {
 	if err != nil {
 		return User{}, err
 	}
-	return User{ID: row.ID, Username: row.Username}, nil
+	return toUser(row.ID, row.Username, row.IsAdmin, row.Active), nil
 }
 
 func (s *Service) Logout(ctx context.Context, token string) error {
@@ -127,19 +145,12 @@ func (s *Service) ChangePassword(ctx context.Context, userID int64, keep, curren
 	if err != nil {
 		return err
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	q := s.q.WithTx(tx)
-	if err := q.SetUserPassword(ctx, gen.SetUserPasswordParams{PasswordHash: string(newHash), ID: userID}); err != nil {
-		return err
-	}
-	if err := q.DeleteOtherSessions(ctx, gen.DeleteOtherSessionsParams{UserID: userID, TokenHash: hash(keep)}); err != nil {
-		return err
-	}
-	return tx.Commit()
+	return s.inTx(ctx, func(q *gen.Queries) error {
+		if err := q.SetUserPassword(ctx, gen.SetUserPasswordParams{PasswordHash: string(newHash), ID: userID}); err != nil {
+			return err
+		}
+		return q.DeleteOtherSessions(ctx, gen.DeleteOtherSessionsParams{UserID: userID, TokenHash: hash(keep)})
+	})
 }
 
 // APIToken is one of a user's tokens, as listed in Settings (never the token itself).
@@ -163,7 +174,7 @@ func (s *Service) CreateAPIToken(ctx context.Context, userID int64, name string)
 		TokenHash: hash(token),
 		CreatedAt: s.timestamp(s.now()),
 	})
-	if err != nil && strings.Contains(err.Error(), "UNIQUE constraint failed") {
+	if isUnique(err) {
 		return "", fmt.Errorf("there is already a token named %q for this user", name)
 	}
 	if err != nil {
@@ -192,11 +203,14 @@ func (s *Service) CheckAPIToken(ctx context.Context, token string) (User, error)
 	if err != nil {
 		return User{}, err
 	}
+	if row.Active != 1 {
+		return User{}, ErrInvalidToken
+	}
 	err = s.q.TouchAPIToken(ctx, gen.TouchAPITokenParams{
 		LastUsedAt: sql.NullString{String: s.timestamp(s.now()), Valid: true},
 		ID:         row.ID,
 	})
-	return User{ID: row.UserID, Username: row.Username}, err
+	return toUser(row.UserID, row.Username, row.IsAdmin, row.Active), err
 }
 
 func (s *Service) ListAPITokens(ctx context.Context, userID int64) ([]APIToken, error) {
@@ -214,7 +228,7 @@ func (s *Service) UserByName(ctx context.Context, username string) (User, error)
 	if errors.Is(err, sql.ErrNoRows) {
 		return User{}, fmt.Errorf("no user named %q", username)
 	}
-	return User{ID: u.ID, Username: u.Username}, err
+	return toUser(u.ID, u.Username, u.IsAdmin, u.Active), err
 }
 
 func (s *Service) timestamp(t time.Time) string {
@@ -230,4 +244,117 @@ func randomToken() string {
 func hash(token string) []byte {
 	h := sha256.Sum256([]byte(token))
 	return h[:]
+}
+
+// ListUsers returns the household's users, the admin first.
+func (s *Service) ListUsers(ctx context.Context) ([]User, error) {
+	rows, err := s.q.ListUsers(ctx)
+	out := make([]User, len(rows))
+	for i, r := range rows {
+		out[i] = toUser(r.ID, r.Username, r.IsAdmin, r.Active)
+	}
+	return out, err
+}
+
+// AddUser creates a user with a random password, returned once.
+func (s *Service) AddUser(ctx context.Context, username string) (string, error) {
+	if strings.TrimSpace(username) == "" {
+		return "", ErrEmptyUsername
+	}
+	password := randomPassword()
+	return password, s.CreateUser(ctx, username, password)
+}
+
+// ResetPassword gives a user a new random password, returned once, and ends all
+// their sessions. Their API tokens keep working.
+func (s *Service) ResetPassword(ctx context.Context, userID int64) (string, error) {
+	if _, err := s.member(ctx, userID); err != nil {
+		return "", err
+	}
+	password := randomPassword()
+	newHash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	if err != nil {
+		return "", err
+	}
+	err = s.inTx(ctx, func(q *gen.Queries) error {
+		if err := q.SetUserPassword(ctx, gen.SetUserPasswordParams{PasswordHash: string(newHash), ID: userID}); err != nil {
+			return err
+		}
+		return q.DeleteUserSessions(ctx, userID)
+	})
+	return password, err
+}
+
+func (s *Service) RenameUser(ctx context.Context, userID int64, username string) error {
+	username = strings.TrimSpace(username)
+	if username == "" {
+		return ErrEmptyUsername
+	}
+	if _, err := s.member(ctx, userID); err != nil {
+		return err
+	}
+	err := s.q.RenameUser(ctx, gen.RenameUserParams{Username: username, ID: userID})
+	if isUnique(err) {
+		return ErrUserExists
+	}
+	return err
+}
+
+// SetActive deactivates a user, ending their sessions at once, or activates them again.
+func (s *Service) SetActive(ctx context.Context, userID int64, active bool) error {
+	if _, err := s.member(ctx, userID); err != nil {
+		return err
+	}
+	return s.inTx(ctx, func(q *gen.Queries) error {
+		if err := q.SetUserActive(ctx, gen.SetUserActiveParams{Active: boolInt(active), ID: userID}); err != nil || active {
+			return err
+		}
+		return q.DeleteUserSessions(ctx, userID)
+	})
+}
+
+// member loads a user the admin may change: anyone but the admin.
+func (s *Service) member(ctx context.Context, userID int64) (User, error) {
+	r, err := s.q.GetUser(ctx, userID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return User{}, ErrNoSuchUser
+	}
+	if err != nil {
+		return User{}, err
+	}
+	u := toUser(r.ID, r.Username, r.IsAdmin, r.Active)
+	if u.Admin {
+		return u, ErrAdminProtected
+	}
+	return u, nil
+}
+
+func (s *Service) inTx(ctx context.Context, fn func(q *gen.Queries) error) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := fn(s.q.WithTx(tx)); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// randomPassword is 16 URL-safe characters, for new users and resets.
+func randomPassword() string {
+	b := make([]byte, 12)
+	_, _ = rand.Read(b) // crypto/rand.Read never fails
+	return base64.RawURLEncoding.EncodeToString(b)
+}
+
+func isUnique(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "UNIQUE constraint failed")
+}
+
+func boolInt(b bool) int64 {
+	if b {
+		return 1
+	}
+	return 0
 }
