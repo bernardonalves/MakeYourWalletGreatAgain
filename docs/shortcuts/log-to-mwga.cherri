@@ -14,7 +14,7 @@ Guide:  docs/iphone-shortcut.md
 
 // Asked once, when the shortcut is imported, so neither ends up in this file.
 #question server "Your mwga address, without a trailing slash" "https://mwga.example.com"
-#question token "Your mwga API token, from: mwga create-token iphone-shortcuts" "mwga_"
+#question token "Your mwga API token, from: mwga create-token <username> iphone-shortcuts" "mwga_"
 
 // Import questions fill an action's field, so each answer goes into a Text action first.
 const serverURL = text(server)

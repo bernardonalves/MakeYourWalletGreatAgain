@@ -24,7 +24,7 @@ internal/db/gen (sqlc) --> SQLite (modernc, WAL)
 | `internal/db` | Opening SQLite (WAL, `foreign_keys`, `busy_timeout`, `BEGIN IMMEDIATE`) and running the embedded goose migrations on every start. `migrations/` is the schema; `queries/` is sqlc input; `gen/` is sqlc output. |
 | `internal/ledger` | Accounts, cards, transactions, transfers, categories, payees, amount parsing and formatting. All transaction rules live here. |
 | `internal/budget` | The tracking budget: per month and category, budgeted, spent, carried in and balance; budget actions (copy, averages, zero, fill) and rollover settings. |
-| `internal/auth` | Users (bcrypt), sessions (server-side, sha256 of the cookie token), API tokens (sha256, `mwga_` prefix). Changing the password (`/settings/password`) needs the current one and signs out every other session of the user. |
+| `internal/auth` | Users (bcrypt), sessions (server-side, sha256 of the cookie token), API tokens (sha256, `mwga_` prefix), each owned by one user; the web app lists yours at `/settings/tokens`, and the CLI creates and revokes them per user. Changing the password (`/settings/password`) needs the current one and signs out every other session of the user. |
 | `internal/importer/actual` | One-time import of an Actual Budget export into an empty database, with balance and budget checks against Actual's own rules. |
 | `internal/importer/actualcsv` | Parses the CSV that Actual's account screen exports into `ledger.ImportRow`s. |
 | `internal/web` | Routes, session middleware, CSRF, page and fragment rendering, preference cookies. |
@@ -48,6 +48,7 @@ The migrations in `internal/db/migrations` are the schema. The invariants worth 
 - **Budgets**: one row per (month, category); a missing row means 0, so zero amounts are deleted rather than stored.
 - **Rollovers** are change points: "from month M on, rollover is on/off". The state in month M is the latest row at or before M.
 - **Secrets** (session cookies, API tokens) are stored as sha256 hashes only.
+- **Who and added by** (migration `00006`): `transactions.person_id` points to `people` (who it was for, optional) and `transactions.created_by` to `users` (who added it, set on create and never changed; empty for `import-actual`). A trigger refuses a who on transfers. A person is deleted only while unused.
 - **Settings** are household-wide `key`/`value` rows (migration `00005`); a missing row means the default. Today there is one: `budgeting` (`on`, the default, or `off`).
 
 ## Domain rules
@@ -99,6 +100,7 @@ The migrations in `internal/db/migrations` are the schema. The invariants worth 
 - **Account and category:** either can be an id or a case-insensitive name. An ambiguous category name is a 422 listing the matching ids.
 - **Amounts:** decimal (`-12.50`), as a JSON number or a string.
 - **Retries:** an optional `id` (UUID) makes them safe; 201 on create, 200 when the id already exists.
+- **Added by:** the token's owner.
 - **Defaults:** `cleared` defaults to true and `date` to the server's today.
 - **Cards:** the API doesn't set a card, so API transactions move only the account balance.
 
@@ -145,6 +147,7 @@ To check a change, compile with `--skip-sign`, convert the output with `plutil -
 - **Starting balance**: the first transaction of an account, flagged `is_starting_balance`.
 - **Card**: a payment card in one account, holding part of that account's balance.
 - **Rollover**: a category's balance carries into the next month. **Carried in**: the amount that arrived from last month.
+- **Who**: the person a transaction was for (Settings > People). **Added by**: the user who created it, in the browser, through their API token or by a CSV import.
 - **Uncategorized**: an on-budget transaction with no category that isn't a transfer between on-budget accounts or a starting balance. It doesn't count in the budget.
 - **Visible**: not hidden, and not in a hidden group.
 - **From**: the section an inline editor re-renders (`register:...` or `budget:...`).

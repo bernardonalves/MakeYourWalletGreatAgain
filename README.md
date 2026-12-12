@@ -19,6 +19,7 @@ So we did something nobody thought was possible. One server. A very strong serve
 ## Tremendous features
 
 - **Accounts:** on budget, off budget, transfers between them, reconciled and cleared flags. Off-budget accounts don't get categories. The database refuses. Strong database.
+- **Who, and who added it:** say who every transaction was for, Eu, Namorada, Ambos, whoever you put in Settings > People. And mwga remembers who typed it in, even when it came from the Shortcut. Total transparency.
 - **Cards:** every account can have its cards, and every card has its balance. Pay with a card and its balance goes down, all by itself. If the cards don't add up to the account, mwga tells you to look for the missing transaction. Nothing gets past us.
 - **Tracking budget:** budgeted, spent and balance for every category, every month. Rollover that actually rolls over, not like the other guys, where it quietly stopped after a year. Don't want to budget? Turn it off and just see what you spend in every category. Your choice. Total freedom.
 - **Edit everything in place:** tap a transaction, a budget amount, a category, and change it right there. No running around between pages. Very efficient.
@@ -57,7 +58,7 @@ Built from scratch. Literally `FROM scratch`. No operating system, no shell, not
 ```sh
 docker run -d --name mwga -p 8080:8080 -v mwga-data:/data git.example.com/example/mwga:latest
 docker exec -it mwga /mwga create-user <username>
-docker exec mwga /mwga create-token iphone-shortcuts      # for the JSON API
+docker exec mwga /mwga create-token <username> iphone-shortcuts   # for the JSON API
 
 # Optional, into an empty database only; it must end with "0 mismatches":
 docker cp actual-export.zip mwga:/data/actual-export.zip

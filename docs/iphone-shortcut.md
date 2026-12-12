@@ -15,7 +15,7 @@ How it works:
 - **An API token.** Create one on the server; it is shown only once:
 
   ```sh
-  docker exec mwga /mwga create-token iphone-shortcuts
+  docker exec mwga /mwga create-token <username> iphone-shortcuts
   ```
 
   It looks like `mwga_...`. Keep it handy: the shortcut asks for it.
@@ -142,5 +142,5 @@ Pay with one of those cards, and the account, category and amount prompts appear
 To stop a token from working, for example if you lose the phone:
 
 ```sh
-docker exec mwga /mwga revoke-token iphone-shortcuts
+docker exec mwga /mwga revoke-token <username> iphone-shortcuts
 ```

@@ -134,3 +134,13 @@ Each entry records a choice, why it was made, and what it costs. Add one when yo
 - **Decision:** a "Budget each category" switch in the budget page's settings. Off, the budget page only tracks what each category spent or received each month. The switch is stored in the database (`settings`, key `budgeting`), so every device shows the same mode. Budget amounts are kept, hidden, and come back when it's turned on.
 - **Why:** the owner wants a mode that tracks spending by category without budgeting each category in advance. It's a household's way of using the app, not a per-device display choice like the theme (decision 13).
 - **Cost:** a settings table for one value, and the budget templates render two ways.
+
+## 22. Who, added by, and API tokens per user (2026-12-12)
+
+- **Decision:**
+  - Each transaction can say who it was for, from a People list (optional, never on transfers).
+  - It records which user added it: the browser session, the API token's owner, or the importing user; edits keep it.
+  - Every API token belongs to a user. The CLI takes the username (`create-token <username> <name>`), and Settings > API tokens lists yours read-only.
+  - The migration gave everything existing to the first user.
+- **Why:** the owner shares the app and wants spending split by person, and to know who typed what in. A token without an owner couldn't say who added a transaction.
+- **Cost:** the token commands changed shape, a person in use can't be deleted (rename instead), and the API and Shortcut don't set a who yet.
