@@ -77,3 +77,40 @@ func TestAPITokens(t *testing.T) {
 		t.Fatalf("revoke twice: got %v", err)
 	}
 }
+
+func TestChangePassword(t *testing.T) {
+	ctx := context.Background()
+	s := New(db.OpenTest(t))
+	if err := s.CreateUser(ctx, "bernardo", "old"); err != nil {
+		t.Fatal(err)
+	}
+	phone, _, _ := s.Login(ctx, "bernardo", "old")
+	laptop, _, _ := s.Login(ctx, "bernardo", "old")
+	u, _ := s.SessionUser(ctx, laptop)
+
+	if err := s.ChangePassword(ctx, u.ID, laptop, "wrong", "new"); !errors.Is(err, ErrWrongPassword) {
+		t.Fatalf("wrong current password: %v", err)
+	}
+	if err := s.ChangePassword(ctx, u.ID, laptop, "old", ""); !errors.Is(err, ErrEmptyPassword) {
+		t.Fatalf("empty new password: %v", err)
+	}
+	if _, err := s.SessionUser(ctx, phone); err != nil {
+		t.Fatal("a failed change signed the phone out")
+	}
+
+	if err := s.ChangePassword(ctx, u.ID, laptop, "old", "new"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.Login(ctx, "bernardo", "old"); !errors.Is(err, ErrInvalidCredentials) {
+		t.Fatalf("old password still works: %v", err)
+	}
+	if _, _, err := s.Login(ctx, "bernardo", "new"); err != nil {
+		t.Fatalf("new password: %v", err)
+	}
+	if _, err := s.SessionUser(ctx, laptop); err != nil {
+		t.Fatal("the session that changed the password was signed out")
+	}
+	if _, err := s.SessionUser(ctx, phone); !errors.Is(err, ErrNoSession) {
+		t.Fatalf("other session still valid: %v", err)
+	}
+}

@@ -24,7 +24,7 @@ internal/db/gen (sqlc) --> SQLite (modernc, WAL)
 | `internal/db` | Opening SQLite (WAL, `foreign_keys`, `busy_timeout`, `BEGIN IMMEDIATE`) and running the embedded goose migrations on every start. `migrations/` is the schema; `queries/` is sqlc input; `gen/` is sqlc output. |
 | `internal/ledger` | Accounts, cards, transactions, transfers, categories, payees, amount parsing and formatting. All transaction rules live here. |
 | `internal/budget` | The tracking budget: per month and category, budgeted, spent, carried in and balance; budget actions (copy, averages, zero, fill) and rollover settings. |
-| `internal/auth` | Users (bcrypt), sessions (server-side, sha256 of the cookie token), API tokens (sha256, `mwga_` prefix). |
+| `internal/auth` | Users (bcrypt), sessions (server-side, sha256 of the cookie token), API tokens (sha256, `mwga_` prefix). Changing the password (`/settings/password`) needs the current one and signs out every other session of the user. |
 | `internal/importer/actual` | One-time import of an Actual Budget export into an empty database, with balance and budget checks against Actual's own rules. |
 | `internal/importer/actualcsv` | Parses the CSV that Actual's account screen exports into `ledger.ImportRow`s. |
 | `internal/web` | Routes, session middleware, CSRF, page and fragment rendering, preference cookies. |

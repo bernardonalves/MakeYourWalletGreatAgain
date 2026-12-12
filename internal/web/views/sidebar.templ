@@ -62,6 +62,7 @@ templ sidebar(s *Sidebar) {
 				<div class="mt-1 space-y-1 pl-9">
 					<a href="/categories" class={ subItem(strings.HasPrefix(s.Path, "/categories")) }>Categories</a>
 					<a href="/payees" class={ subItem(strings.HasPrefix(s.Path, "/payees")) }>Payees</a>
+					<a href="/settings/password" class={ subItem(s.Path == "/settings/password") }>Password</a>
 				</div>
 			</details>
 		</nav>

@@ -30,3 +30,12 @@ UPDATE api_tokens SET last_used_at = ? WHERE id = ?;
 
 -- name: DeleteAPIToken :execrows
 DELETE FROM api_tokens WHERE name = ?;
+
+-- name: GetUserPasswordHash :one
+SELECT password_hash FROM users WHERE id = ?;
+
+-- name: SetUserPassword :exec
+UPDATE users SET password_hash = ? WHERE id = ?;
+
+-- name: DeleteOtherSessions :exec
+DELETE FROM sessions WHERE user_id = ? AND token_hash != ?;

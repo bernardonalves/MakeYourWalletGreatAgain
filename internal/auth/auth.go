@@ -22,6 +22,8 @@ var (
 	ErrNoSession          = errors.New("no valid session")
 	ErrInvalidToken       = errors.New("invalid API token")
 	ErrTokenNotFound      = errors.New("no API token with that name")
+	ErrWrongPassword      = errors.New("the current password is wrong")
+	ErrEmptyPassword      = errors.New("the new password is empty")
 )
 
 // Compared against when the username doesn't exist, so failed logins take the same time.
@@ -33,12 +35,13 @@ type User struct {
 }
 
 type Service struct {
+	db  *sql.DB
 	q   *gen.Queries
 	now func() time.Time
 }
 
 func New(conn *sql.DB) *Service {
-	return &Service{q: gen.New(conn), now: time.Now}
+	return &Service{db: conn, q: gen.New(conn), now: time.Now}
 }
 
 func (s *Service) CreateUser(ctx context.Context, username, password string) error {
@@ -104,6 +107,38 @@ func (s *Service) SessionUser(ctx context.Context, token string) (User, error) {
 
 func (s *Service) Logout(ctx context.Context, token string) error {
 	return s.q.DeleteSession(ctx, hash(token))
+}
+
+// ChangePassword sets a new password once the current one checks out, and signs
+// out the user's other sessions. keep is the token of the session making the change.
+func (s *Service) ChangePassword(ctx context.Context, userID int64, keep, current, next string) error {
+	old, err := s.q.GetUserPasswordHash(ctx, userID)
+	if err != nil {
+		return err
+	}
+	if bcrypt.CompareHashAndPassword([]byte(old), []byte(current)) != nil {
+		return ErrWrongPassword
+	}
+	if next == "" {
+		return ErrEmptyPassword
+	}
+	newHash, err := bcrypt.GenerateFromPassword([]byte(next), bcrypt.DefaultCost)
+	if err != nil {
+		return err
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	q := s.q.WithTx(tx)
+	if err := q.SetUserPassword(ctx, gen.SetUserPasswordParams{PasswordHash: string(newHash), ID: userID}); err != nil {
+		return err
+	}
+	if err := q.DeleteOtherSessions(ctx, gen.DeleteOtherSessionsParams{UserID: userID, TokenHash: hash(keep)}); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // CreateAPIToken returns the new token. Only its hash is stored, so it can't be shown again.

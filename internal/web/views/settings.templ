@@ -14,6 +14,9 @@ templ Settings(username string) {
 			@displayToggles(subtle + " flex items-center justify-center gap-2")
 		</div>
 		<h2 class="mb-2 px-1 text-sm font-medium text-navy-500">Account</h2>
+		<ul class={ card + " mb-6 divide-y divide-navy-200 dark:divide-navy-800" }>
+			@settingsLink("/settings/password", "Change password")
+		</ul>
 		<div class={ card + " flex items-center gap-3 p-4" }>
 			<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" class="size-8 shrink-0 text-navy-400" aria-hidden="true">
 				<circle cx="12" cy="12" r="10"></circle>
