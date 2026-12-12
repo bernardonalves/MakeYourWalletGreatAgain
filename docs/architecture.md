@@ -24,6 +24,7 @@ internal/db/gen (sqlc) --> SQLite (modernc, WAL)
 | `internal/db` | Opening SQLite (WAL, `foreign_keys`, `busy_timeout`, `BEGIN IMMEDIATE`) and running the embedded goose migrations on every start. `migrations/` is the schema; `queries/` is sqlc input; `gen/` is sqlc output. |
 | `internal/ledger` | Accounts, cards, transactions, transfers, categories, payees, amount parsing and formatting. All transaction rules live here. |
 | `internal/budget` | The tracking budget: per month and category, budgeted, spent, carried in and balance; budget actions (copy, averages, zero, fill) and rollover settings. |
+| `internal/stats` | The Statistics page's numbers: a month's income, spending per group and category, and savings, for everyone, shared money or one user (same rules as the budget), and `Layout`, which places them as a Sankey. |
 | `internal/auth` | Users (bcrypt), sessions (server-side, sha256 of the cookie token), API tokens (sha256, `mwga_` prefix), each owned by one user; the web app lists yours at `/settings/tokens`, and the CLI creates and revokes them per user. Changing the password (`/settings/password`) needs the current one and signs out every other session of the user. |
 | `internal/importer/actual` | One-time import of an Actual Budget export into an empty database, with balance and budget checks against Actual's own rules. |
 | `internal/importer/actualcsv` | Parses the CSV that Actual's account screen exports into `ledger.ImportRow`s. |
@@ -90,6 +91,8 @@ The migrations in `internal/db/migrations` are the schema. The invariants worth 
 - Go's `http.CrossOriginProtection` guards every non-API route.
 - Session cookies are `HttpOnly`, `SameSite=Lax`, and `Secure` unless `MWGA_DEV=1`.
 - The API accepts only bearer tokens, never the session cookie.
+
+**Statistics.** `/stats/{month}?who=all|shared|<user id>` draws the month as a Sankey: Income -> group -> category, with Saved when income is higher and From savings when spending is. Every left node sends each middle node its share of the column total, so both columns add up. `stats.Layout` is a pure function returning rectangles, paths and label positions in a 1000-unit-wide viewBox; the template only draws them as SVG, with no JavaScript. Group colours come from a fixed palette by the group's position, shared by the table's dots. Amounts are separate `<text class="money">` elements, so privacy mode blurs them. On phones the diagram keeps a 720px minimum width and scrolls sideways; the table below has every number.
 
 **People (admin only).** `/people` and its actions sit behind `requireAdmin` (403 for everyone else, and no link). The admin adds users (a random 16-character password, shown once), resets passwords (shown once; the user's sessions end, their API tokens don't), renames them, and deactivates or activates them (deactivating ends their sessions; `SessionUser` and `CheckAPIToken` also refuse inactive users). The admin's own row is read-only, tagged "admin" and "current", and `auth` refuses those actions on the admin. The Who field lists Shared plus the active users, and shows only when the household has more than one user. Who defaults to the user adding the transaction: new forms preselect them (in a one-person household, a hidden field carries it), and the API uses the token's owner. Edits keep the transaction's who. CSV imports leave it Shared.
 

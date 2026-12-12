@@ -144,3 +144,9 @@ Each entry records a choice, why it was made, and what it costs. Add one when yo
   - The migration gave everything existing to the first user and made them admin.
 - **Why:** the owner shares the app and wants spending split by person, to know who typed what in, and to manage the household's accounts from the web app. A token without an owner couldn't say who added a transaction.
 - **Cost:** the token commands changed shape. "Ambos" became an empty who labelled Shared. Users can't be deleted, only deactivated. The API and Shortcut don't set a who yet.
+
+## 23. Statistics as a server-drawn Sankey (2026-12-13)
+
+- **Decision:** the Statistics page shows a month as Income -> group -> category, with Saved or From savings to balance it, for everyone, shared money or one user. It counts what the Budget page counts (categorized, on-budget, hidden categories left out). `internal/stats` lays it out, and a templ component draws it as SVG.
+- **Why:** the owner wants to see each month by category and by person. Drawing on the server keeps the CSP's `default-src 'self'`, adds no library to vendor, works without JavaScript, and makes the geometry testable.
+- **Cost:** no interaction beyond hover titles. A category whose refunds outweigh its spending only shows in the table, since a flow can't be negative.
