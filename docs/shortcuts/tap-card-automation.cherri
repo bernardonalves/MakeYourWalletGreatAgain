@@ -1,0 +1,28 @@
+/*
+Tap Card Automation: holds the Wallet "Transaction" trigger and hands each payment to
+an mwga shortcut as one line of text. Both mwga shortcuts read the store and the
+amount from it. Keeping the trigger here means the mwga shortcut can be deleted and
+re-imported without losing it (on iOS 27 the trigger lives inside a shortcut).
+
+Cherri can't write the Transaction trigger: after importing, add it on the iPhone
+(Automation category in the action library). The Run Shortcut target below must
+match the mwga shortcut's name on the phone.
+
+Imported from the owner's iPhone with `cherri --import=<iCloud link>` (2026-12-13).
+
+Build:  mise run shortcut      (writes "Tap Card Automation.shortcut", signed, next to this file)
+Guide:  docs/iphone-shortcut.md
+*/
+
+#include 'actions/storage'
+#include 'actions/shortcuts'
+
+#define name Tap Card Automation
+#define color pink
+#define glyph creditCard
+
+// Keep "Merchant: " and " - Amount: " as written: that's how the mwga shortcut finds
+// the store and the amount. Stored too, so the last payment stays around.
+storeValue("Last Transaction", "Transaction: {ShortcutInput['Name']} - Merchant: {ShortcutInput['Merchant']} - Amount: {ShortcutInput['Amount']}")
+const LastTransaction = getStoredValue("Last Transaction")
+run("Simple Log to mwga", LastTransaction)

@@ -139,8 +139,9 @@ The migrations in `internal/db/migrations` are the schema. The invariants worth 
 Two shortcuts, as source code in `docs/shortcuts/`. `mise run shortcut` compiles both on macOS and signs them with Apple's tooling. The signed files are gitignored; the user guide is [iphone-shortcut.md](iphone-shortcut.md).
 - **Simple Log to mwga** (`simple-log-to-mwga.cherri`): the Wallet trigger only.
 - **Screenshot Log to mwga** (`screenshot-log-to-mwga.cherri`): the same, plus logging from a screenshot.
+- **Tap Card Automation** (`tap-card-automation.cherri`, imported from the owner's iPhone): holds the Wallet trigger and runs Simple Log to mwga with the payment as text. Cherri 2.4.0 can't write the Transaction trigger, so it is added on the phone after import.
 
-Both also take the line of text a separate trigger-holding shortcut passes ("Transaction: ... - Merchant: ... - Amount: ..."): the payee is what sits between `Merchant: ` and ` - Amount:`, and the amount is the first two-decimal number after `Amount:`. On iOS 27 the trigger lives inside a shortcut, so keeping it in a separate one lets the mwga shortcut be deleted and re-imported without losing it.
+Both also take the line of text Tap Card Automation passes ("Transaction: ... - Merchant: ... - Amount: ..."): the payee is what sits between `Merchant: ` and ` - Amount:`, and the amount is the first two-decimal number after `Amount:`. On iOS 27 the trigger lives inside a shortcut, so keeping it in a separate one lets the mwga shortcut be deleted and re-imported without losing it.
 
 Screenshot Log to mwga checks its input in this order ([spec](specs/shortcut-screenshot.md)): the Wallet "Transaction" trigger (input with an `Amount`), that text (input containing `Amount:`), a shared image (`#define from sharesheet`), or nothing (the latest screenshot, if taken in the last 15 minutes). A picture goes through Live Text (`extractImageText`). The amount is the first number with two decimals, the payee the next non-empty line, and the date the first `d/m/yyyy`, sent as `yyyy-mm-dd`. Only the picture paths ask for the payee, and they send the date when one was read.
 

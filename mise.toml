@@ -32,10 +32,11 @@ depends = ["generate", "css"]
 run = "go run ./cmd/mwga serve"
 
 [tasks.shortcut]
-description = "Compile and sign the iPhone shortcuts (macOS): docs/shortcuts/Simple Log to mwga.shortcut and Screenshot Log to mwga.shortcut"
+description = "Compile and sign the iPhone shortcuts (macOS) into docs/shortcuts/*.shortcut"
 run = [
   "cherri docs/shortcuts/simple-log-to-mwga.cherri",
   "cherri docs/shortcuts/screenshot-log-to-mwga.cherri",
+  "cherri docs/shortcuts/tap-card-automation.cherri",
 ]
 
 [tasks.lint]
