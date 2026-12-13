@@ -60,6 +60,7 @@ Built from scratch. Literally `FROM scratch`. No operating system, no shell, not
 docker run -d --name mwga -p 8080:8080 -v mwga-data:/data git.example.com/example/mwga:latest
 docker exec -it mwga /mwga create-user <username>
 docker exec mwga /mwga create-token <username> iphone-shortcuts   # for the JSON API
+docker exec mwga /mwga rename-user <old> <new>                     # any user, the admin included
 
 # Optional, into an empty database only; it must end with "0 mismatches":
 docker cp actual-export.zip mwga:/data/actual-export.zip

@@ -233,3 +233,51 @@ func TestHouseholdUsers(t *testing.T) {
 		t.Fatalf("unknown user: %v", err)
 	}
 }
+
+func TestRenameByName(t *testing.T) {
+	ctx := context.Background()
+	s := New(db.OpenTest(t))
+	if err := s.CreateUser(ctx, "bernardo", "secret"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.AddUser(ctx, "ana"); err != nil {
+		t.Fatal(err)
+	}
+	session, _, err := s.Login(ctx, "bernardo", "secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, err := s.CreateAPIToken(ctx, 1, "phone")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The admin can be renamed here, and a change of case is only how it shows.
+	if err := s.RenameByName(ctx, "bernardo", "Bernardo"); err != nil {
+		t.Fatal(err)
+	}
+	if u, err := s.SessionUser(ctx, session); err != nil || u.Username != "Bernardo" || !u.Admin {
+		t.Fatalf("session after rename: %+v %v", u, err)
+	}
+	if u, err := s.CheckAPIToken(ctx, token); err != nil || u.Username != "Bernardo" {
+		t.Fatalf("token after rename: %+v %v", u, err)
+	}
+	for _, typed := range []string{"bernardo", "Bernardo", "BERNARDO"} {
+		if _, _, err := s.Login(ctx, typed, "secret"); err != nil {
+			t.Errorf("login as %q: %v", typed, err)
+		}
+	}
+
+	for name, c := range map[string]struct {
+		old, new string
+		want     string
+	}{
+		"unknown user": {"nobody", "x", `no user named "nobody"`},
+		"taken name":   {"ana", "BERNARDO", ErrUserExists.Error()},
+		"empty name":   {"ana", "  ", ErrEmptyUsername.Error()},
+	} {
+		if err := s.RenameByName(ctx, c.old, c.new); err == nil || err.Error() != c.want {
+			t.Errorf("%s: %v, want %q", name, err, c.want)
+		}
+	}
+}

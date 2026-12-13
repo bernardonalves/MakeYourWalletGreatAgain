@@ -27,6 +27,7 @@ commands:
   serve                       start the web server
   version                     print the version
   create-user <username>      add a login (prompts for the password)
+  rename-user <old> <new>     rename a user, the admin included
   create-token <user> <name>  create an API token for a user and print it once
   revoke-token <user> <name>  delete one of a user's API tokens
   import-actual <export.zip>  import an Actual Budget export into an empty database
@@ -91,6 +92,14 @@ func run(ctx context.Context, args []string) error {
 			return err
 		}
 		fmt.Printf("user %q created\n", name)
+	case "rename-user":
+		if len(args) != 2 {
+			return fmt.Errorf("rename-user takes the current name and the new one\n\n%s", usage)
+		}
+		if err := auth.New(conn).RenameByName(ctx, args[0], args[1]); err != nil {
+			return err
+		}
+		fmt.Printf("user %q is now %q\n", args[0], strings.TrimSpace(args[1]))
 	case "create-token":
 		u, name, err := userAndName()
 		if err != nil {

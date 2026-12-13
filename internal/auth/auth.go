@@ -285,13 +285,29 @@ func (s *Service) ResetPassword(ctx context.Context, userID int64) (string, erro
 	return password, err
 }
 
+// RenameUser renames a user from the People page, where the admin is off limits.
 func (s *Service) RenameUser(ctx context.Context, userID int64, username string) error {
+	if _, err := s.member(ctx, userID); err != nil {
+		return err
+	}
+	return s.rename(ctx, userID, username)
+}
+
+// RenameByName renames the user called oldName, the admin included. It backs
+// `mwga rename-user`, which only whoever runs the server can use. Logins match
+// names in any letter case, so a change of case only changes how the name shows.
+func (s *Service) RenameByName(ctx context.Context, oldName, newName string) error {
+	u, err := s.UserByName(ctx, oldName)
+	if err != nil {
+		return err
+	}
+	return s.rename(ctx, u.ID, newName)
+}
+
+func (s *Service) rename(ctx context.Context, userID int64, username string) error {
 	username = strings.TrimSpace(username)
 	if username == "" {
 		return ErrEmptyUsername
-	}
-	if _, err := s.member(ctx, userID); err != nil {
-		return err
 	}
 	err := s.q.RenameUser(ctx, gen.RenameUserParams{Username: username, ID: userID})
 	if isUnique(err) {
