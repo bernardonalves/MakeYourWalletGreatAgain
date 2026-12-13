@@ -15,8 +15,6 @@ import (
 	"mwga/internal/web/views"
 )
 
-const transferPrefix = "Transfer: "
-
 // A "from" value names the page section an inline editor lives in, so saving can
 // re-render it: "register:<account id>:<page>" or "budget:<month>:<category id>".
 func registerFrom(accountID string, page int) string {
@@ -92,13 +90,13 @@ func (s *Server) editTransaction(w http.ResponseWriter, r *http.Request) {
 			s.serverError(w, r, err)
 			return
 		}
-		form.Payee = transferPrefix + other.Name
+		form.Payee = views.TransferPrefix + other.Name
 	}
 	s.renderTxEditor(w, r, http.StatusOK, form, t.Reconciled)
 }
 
 func (s *Server) renderTxEditor(w http.ResponseWriter, r *http.Request, status int, form views.TxForm, reconciled bool) {
-	opts, err := s.formOptions(r, "")
+	opts, err := s.formOptions(r, form.AccountID)
 	if err != nil {
 		s.serverError(w, r, err)
 		return
@@ -220,7 +218,7 @@ func (s *Server) txInput(r *http.Request, f views.TxForm) (ledger.TxInput, error
 	if u, ok := r.Context().Value(userKey{}).(auth.User); ok {
 		in.CreatedBy = u.ID // kept only when creating; edits leave it alone
 	}
-	if name, ok := strings.CutPrefix(f.Payee, transferPrefix); ok {
+	if name, ok := strings.CutPrefix(f.Payee, views.TransferPrefix); ok {
 		a, err := s.ledger.ResolveAccount(r.Context(), strings.TrimSpace(name))
 		if err == nil {
 			in.TransferAccountID, in.PayeeName = a.ID, ""
@@ -245,7 +243,7 @@ func (s *Server) formOptions(r *http.Request, accountID string) (views.FormOptio
 		}
 		o.Accounts = append(o.Accounts, a)
 		if a.ID != accountID {
-			o.Payees = append(o.Payees, transferPrefix+a.Name)
+			o.Transfers = append(o.Transfers, a.Name)
 		}
 	}
 	payees, err := s.ledger.Payees(ctx)

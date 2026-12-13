@@ -150,3 +150,10 @@ Each entry records a choice, why it was made, and what it costs. Add one when yo
 - **Decision:** the Statistics page shows a month as Income -> group -> category, with Saved or From savings to balance it, for everyone, shared money or one user. It counts what the Budget page counts (categorized, on-budget, hidden categories left out). `internal/stats` lays it out, and a templ component draws it as SVG.
 - **Why:** the owner wants to see each month by category and by person. Drawing on the server keeps the CSP's `default-src 'self'`, adds no library to vendor, works without JavaScript, and makes the geometry testable.
 - **Cost:** no interaction beyond hover titles. A category whose refunds outweigh its spending only shows in the table, since a flow can't be negative.
+
+## 24. The Payee field is a picker in app.js, not a datalist (2026-12-13)
+
+- **Decision:** the Payee field renders its options (other accounts as transfers, then payees) as a hidden ARIA listbox, which `app.js` opens on focus and filters as you type.
+- **Why:** with a `<datalist>`, the iPhone app showed no list at all and desktop Safari only showed one while typing, so the owner couldn't pick an account or an existing payee. The picker looks and works the same in every browser and needs no new dependency.
+- **Cost:** about 90 lines of JavaScript to keep, and every form still carries the full payee list in its HTML (as the datalist did).
+

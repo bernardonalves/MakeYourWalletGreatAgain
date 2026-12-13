@@ -60,3 +60,94 @@ function openDialogs() {
 }
 document.addEventListener("DOMContentLoaded", openDialogs);
 document.addEventListener("htmx:after:swap", openDialogs);
+
+// Payee pickers ([data-picker]): the list opens on focus with every option, narrows
+// to the options containing the typed text, and a click, a tap, or Enter on an
+// option highlighted with the arrow keys fills the input. A name that isn't listed
+// is typed in as usual and becomes a new payee.
+function picker(el) {
+  const box = el.closest?.("[data-picker]");
+  return box && { input: box.querySelector("input"), list: box.querySelector("[role=listbox]") };
+}
+function openPicker(p, query) {
+  const q = query.trim().toLowerCase();
+  let heading = null;
+  let any = false;
+  for (const li of p.list.children) {
+    if (li.getAttribute("role") !== "option") {
+      heading = li;
+      heading.hidden = true;
+      continue;
+    }
+    li.hidden = !li.dataset.value.toLowerCase().includes(q);
+    li.removeAttribute("aria-selected");
+    if (!li.hidden) {
+      any = true;
+      if (heading) heading.hidden = false;
+    }
+  }
+  p.list.hidden = !any;
+  p.input.setAttribute("aria-expanded", String(any));
+  p.input.removeAttribute("aria-activedescendant");
+}
+function closePicker(p) {
+  p.list.hidden = true;
+  p.input.setAttribute("aria-expanded", "false");
+  p.input.removeAttribute("aria-activedescendant");
+}
+function highlight(p, step) {
+  const options = [...p.list.querySelectorAll("[role=option]:not([hidden])")];
+  if (!options.length) return;
+  const current = options.findIndex((li) => li.getAttribute("aria-selected") === "true");
+  const next = current < 0 ? (step > 0 ? 0 : options.length - 1) : (current + step + options.length) % options.length;
+  options[current]?.removeAttribute("aria-selected");
+  options[next].setAttribute("aria-selected", "true");
+  options[next].id ||= `${p.list.id}-${[...p.list.children].indexOf(options[next])}`;
+  p.input.setAttribute("aria-activedescendant", options[next].id);
+  options[next].scrollIntoView({ block: "nearest" });
+}
+document.addEventListener("focusin", (e) => {
+  const p = picker(e.target);
+  if (p && e.target === p.input) openPicker(p, "");
+});
+document.addEventListener("input", (e) => {
+  const p = picker(e.target);
+  if (p && e.target === p.input) openPicker(p, p.input.value);
+});
+document.addEventListener("focusout", (e) => {
+  const p = picker(e.target);
+  if (!p || e.target !== p.input) return;
+  // On touch screens a tap on an option can blur the input before its click arrives.
+  setTimeout(() => document.activeElement !== p.input && closePicker(p), 200);
+});
+document.addEventListener("mousedown", (e) => {
+  if (e.target.closest("[data-picker] [role=listbox]")) e.preventDefault(); // keeps the focus in the input
+});
+document.addEventListener("click", (e) => {
+  const option = e.target.closest("[data-picker] [role=option]");
+  const p = picker(e.target);
+  if (option) {
+    p.input.value = option.dataset.value;
+    closePicker(p);
+  } else if (p && e.target === p.input && p.list.hidden) {
+    openPicker(p, "");
+  }
+});
+document.addEventListener("keydown", (e) => {
+  const p = picker(e.target);
+  if (!p || e.target !== p.input) return;
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    if (p.list.hidden) openPicker(p, p.input.value);
+    highlight(p, e.key === "ArrowDown" ? 1 : -1);
+  } else if (e.key === "Enter" && !p.list.hidden) {
+    const option = p.list.querySelector("[aria-selected=true]");
+    if (!option) return;
+    e.preventDefault(); // picks the payee instead of saving the form
+    p.input.value = option.dataset.value;
+    closePicker(p);
+  } else if (e.key === "Escape" && !p.list.hidden) {
+    e.preventDefault();
+    closePicker(p);
+  }
+});

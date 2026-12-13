@@ -11,6 +11,10 @@ import (
 	"mwga/internal/stats"
 )
 
+// TransferPrefix marks a payee that is another account: "Transfer: Savings" makes
+// the transaction a transfer with Savings.
+const TransferPrefix = "Transfer: "
+
 func money(cents int64) string { return ledger.FormatAmount(cents) }
 
 func amountClass(cents int64) string {
@@ -31,6 +35,11 @@ const (
 	subtle = "rounded-lg border border-navy-300 px-3 py-2 text-sm dark:border-navy-700"
 	danger = "rounded-lg border border-rose-300 px-3 py-2 text-sm text-rose-700 dark:border-rose-800 dark:text-rose-400"
 	card   = "rounded-xl bg-white shadow-sm ring-1 ring-navy-200 dark:bg-navy-900 dark:ring-navy-800"
+
+	// The payee picker's list, its section headings and its options.
+	pickerList    = "absolute inset-x-0 top-full z-30 mt-1 max-h-64 overflow-y-auto overscroll-contain rounded-lg bg-white py-1 shadow-lg ring-1 ring-navy-200 dark:bg-navy-900 dark:ring-navy-700"
+	pickerHeading = "px-3 pt-2 pb-1 text-xs font-medium tracking-wide text-navy-500 uppercase"
+	pickerOption  = "cursor-pointer px-3 py-2 hover:bg-navy-100 aria-selected:bg-navy-100 dark:hover:bg-navy-800 dark:aria-selected:bg-navy-800"
 
 	// fileInput styles the file picker's button like the other subtle buttons.
 	fileInput = "block w-full text-sm text-navy-600 file:mr-3 file:rounded-lg file:border file:border-navy-300 file:bg-white file:px-3 file:py-2 file:text-sm file:font-medium file:text-navy-900 hover:file:bg-navy-50 dark:text-navy-300 dark:file:border-navy-700 dark:file:bg-navy-900 dark:file:text-navy-100"

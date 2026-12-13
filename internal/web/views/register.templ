@@ -28,11 +28,12 @@ type TxForm struct {
 }
 
 type FormOptions struct {
-	Payees   []string // includes "Transfer: <account>" entries
-	Groups   []ledger.CategoryGroup
-	Accounts []ledger.Account // open accounts, for moving a transaction
-	Cards    []ledger.Card    // the cards of open accounts
-	Users    []auth.User      // the household, for the Who field
+	Transfers []string // the other open accounts, picked as "Transfer: <name>"
+	Payees    []string
+	Groups    []ledger.CategoryGroup
+	Accounts  []ledger.Account // open accounts, for moving a transaction
+	Cards     []ledger.Card    // the cards of open accounts
+	Users     []auth.User      // the household, for the Who field
 }
 
 type RegisterPage struct {
@@ -335,6 +336,30 @@ templ TxEditor(f TxForm, o FormOptions, reconciled bool) {
 	</li>
 }
 
+// payeePicker is the Payee input with a list of the other accounts (picking one
+// makes a transfer) and the known payees. app.js opens the list on focus and
+// narrows it as you type; a payee that isn't listed is simply typed in. Without
+// JavaScript it is a plain text input.
+templ payeePicker(f TxForm, o FormOptions) {
+	<div class="relative" data-picker>
+		<input id={ "payee-" + f.ID } name="payee" value={ f.Payee } role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls={ "payees-" + f.ID } autocomplete="off" class={ input }/>
+		<ul id={ "payees-" + f.ID } role="listbox" aria-label="Payees" hidden class={ pickerList }>
+			if len(o.Transfers) > 0 {
+				<li role="presentation" class={ pickerHeading }>Transfer to or from</li>
+				for _, a := range o.Transfers {
+					<li role="option" data-value={ TransferPrefix + a } class={ pickerOption }>{ a }</li>
+				}
+			}
+			if len(o.Payees) > 0 {
+				<li role="presentation" class={ pickerHeading }>Payees</li>
+				for _, p := range o.Payees {
+					<li role="option" data-value={ p } class={ pickerOption }>{ p }</li>
+				}
+			}
+		</ul>
+	</div>
+}
+
 // TxFields are the transaction inputs. When the account can be chosen, changing it
 // re-renders the fields, so the Category field follows the account's budget status.
 templ TxFields(f TxForm, o FormOptions, showAccount bool) {
@@ -373,12 +398,7 @@ templ TxFields(f TxForm, o FormOptions, showAccount bool) {
 		</div>
 		<div>
 			<label for={ "payee-" + f.ID } class={ label }>Payee</label>
-			<input id={ "payee-" + f.ID } name="payee" value={ f.Payee } list={ "payees-" + f.ID } autocomplete="off" class={ input }/>
-			<datalist id={ "payees-" + f.ID }>
-				for _, p := range o.Payees {
-					<option value={ p }></option>
-				}
-			</datalist>
+			@payeePicker(f, o)
 		</div>
 		if cards := accountCards(o, f.AccountID); len(cards) > 0 {
 			<div>

@@ -124,6 +124,37 @@ func TestTransferFromForm(t *testing.T) {
 	}
 }
 
+func TestPayeePicker(t *testing.T) {
+	ts := newTestServer(t)
+	ctx := context.Background()
+	chk, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", OnBudget: true})
+	ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Savings", OnBudget: true})
+	id := ledger.NewID()
+	form := url.Values{
+		"id": {id}, "account_id": {chk}, "date": {"2026-12-06"}, "kind": {"expense"},
+		"amount": {"12"}, "payee": {"Corner Shop"},
+	}
+	if rec := ts.post(t, "/transactions", form); rec.Code != http.StatusOK {
+		t.Fatalf("create: %d %s", rec.Code, rec.Body.String())
+	}
+	for _, path := range []string{"/accounts/" + chk, "/transactions/new?account=" + chk, "/transactions/" + id + "/edit"} {
+		body := ts.do(t, httptest.NewRequest(http.MethodGet, path, nil)).Body.String()
+		for _, want := range []string{
+			`role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="payees-`,
+			`role="listbox" aria-label="Payees" hidden`,
+			`>Transfer to or from</li>`, `data-value="Transfer: Savings" class=`, `>Savings</li>`,
+			`>Payees</li>`, `data-value="Corner Shop" class=`,
+		} {
+			if !strings.Contains(body, want) {
+				t.Errorf("%s: missing %s", path, want)
+			}
+		}
+		if strings.Contains(body, `data-value="Transfer: Checking"`) || strings.Contains(body, "<datalist") {
+			t.Errorf("%s: offers a transfer to its own account, or still has a datalist", path)
+		}
+	}
+}
+
 func TestValidationErrorKeepsForm(t *testing.T) {
 	ts := newTestServer(t)
 	acct, _ := ts.l.CreateAccount(context.Background(), ledger.NewAccount{Name: "Checking", OnBudget: true})
