@@ -64,13 +64,19 @@ document.addEventListener("htmx:after:swap", openDialogs);
 // Payee pickers ([data-picker]): the list opens on focus with every option, narrows
 // to the options containing the typed text, and a click, a tap, or Enter on an
 // option highlighted with the arrow keys fills the input. A name that isn't listed
-// is typed in as usual and becomes a new payee.
+// is typed in as usual and becomes a new payee. The input's aria-controls names the
+// list; a list shared by several pickers moves under the one being opened, and
+// data-exclude leaves one option out (the payee being merged).
 function picker(el) {
   const box = el.closest?.("[data-picker]");
-  return box && { input: box.querySelector("input"), list: box.querySelector("[role=listbox]") };
+  if (!box) return null;
+  const input = box.querySelector("input");
+  return { box, input, list: document.getElementById(input.getAttribute("aria-controls")) };
 }
 function openPicker(p, query) {
+  if (p.list.parentElement !== p.box) p.box.append(p.list);
   const q = query.trim().toLowerCase();
+  const skip = (p.input.dataset.exclude || "").toLowerCase();
   let heading = null;
   let any = false;
   for (const li of p.list.children) {
@@ -79,7 +85,8 @@ function openPicker(p, query) {
       heading.hidden = true;
       continue;
     }
-    li.hidden = !li.dataset.value.toLowerCase().includes(q);
+    const value = li.dataset.value.toLowerCase();
+    li.hidden = !value.includes(q) || value === skip;
     li.removeAttribute("aria-selected");
     if (!li.hidden) {
       any = true;

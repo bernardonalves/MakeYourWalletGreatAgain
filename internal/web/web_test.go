@@ -355,6 +355,12 @@ func TestCategoriesAndPayeesInline(t *testing.T) {
 			amzn = p.ID
 		}
 	}
+	// Every "Merge into" field is a picker over one shared list of the payees.
+	body := ts.do(t, httptest.NewRequest(http.MethodGet, "/payees", nil)).Body.String()
+	if strings.Count(body, `role="listbox"`) != 1 || strings.Count(body, `aria-controls="merge-targets" data-exclude=`) != 2 ||
+		!strings.Contains(body, `data-exclude="AMZN"`) || !strings.Contains(body, `<li role="option" data-value="Amazon" class=`) || strings.Contains(body, "<datalist") {
+		t.Fatalf("merge pickers: %s", body)
+	}
 	rec = ts.post(t, "/payees/"+amzn+"/merge", url.Values{"target": {"nobody"}})
 	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "no payee named") {
 		t.Fatalf("merge into unknown: %d", rec.Code)

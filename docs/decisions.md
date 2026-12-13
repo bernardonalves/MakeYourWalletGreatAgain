@@ -153,7 +153,7 @@ Each entry records a choice, why it was made, and what it costs. Add one when yo
 
 ## 24. The Payee field is a picker in app.js, not a datalist (2026-12-13)
 
-- **Decision:** the Payee field renders its options (other accounts as transfers, then payees) as a hidden ARIA listbox, which `app.js` opens on focus and filters as you type.
+- **Decision:** the Payee field renders its options (other accounts as transfers, then payees) as a hidden ARIA listbox, which `app.js` opens on focus and filters as you type. The Payees page's "Merge into" fields share one such list, so the page doesn't carry a copy of every payee per row.
 - **Why:** with a `<datalist>`, the iPhone app showed no list at all and desktop Safari only showed one while typing, so the owner couldn't pick an account or an existing payee. The picker looks and works the same in every browser and needs no new dependency.
 - **Cost:** about 90 lines of JavaScript to keep, and every form still carries the full payee list in its HTML (as the datalist did).
 

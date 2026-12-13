@@ -20,11 +20,13 @@ templ PayeesBody(payees []ledger.Payee, errMsg string) {
 		if len(payees) == 0 {
 			<p class="text-navy-500">Payees are created when you add transactions.</p>
 		} else {
-			<datalist id="payee-names">
+			// One list for every "Merge into" field: app.js moves it under the field
+			// being typed in and leaves out the payee being merged.
+			<ul id="merge-targets" role="listbox" aria-label="Payees" hidden class={ pickerList }>
 				for _, p := range payees {
-					<option value={ p.Name }></option>
+					<li role="option" data-value={ p.Name } class={ pickerOption }>{ p.Name }</li>
 				}
-			</datalist>
+			</ul>
 			<ul class={ card + " divide-y divide-navy-200 dark:divide-navy-800" }>
 				for _, p := range payees {
 					<li class="px-4 py-2">
@@ -37,7 +39,9 @@ templ PayeesBody(payees []ledger.Payee, errMsg string) {
 						<details class="px-1 text-sm">
 							<summary class="cursor-pointer text-navy-500">More</summary>
 							<form hx-post={ "/payees/" + p.ID + "/merge" } hx-confirm={ "Merge " + p.Name + "? It will be deleted." } hx-target="#payees" hx-swap="outerHTML" class="mt-2 flex gap-2">
-								<input name="target" list="payee-names" placeholder="Merge into..." required autocomplete="off" aria-label="Merge into" class={ input + " py-1.5" }/>
+								<div class="relative min-w-0 flex-1" data-picker>
+									<input name="target" placeholder="Merge into..." required role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="merge-targets" data-exclude={ p.Name } autocomplete="off" aria-label="Merge into" class={ input + " py-1.5" }/>
+								</div>
 								<button class={ subtle }>Merge</button>
 							</form>
 							if p.TransactionCount == 0 {
