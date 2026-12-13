@@ -136,9 +136,11 @@ The migrations in `internal/db/migrations` are the schema. The invariants worth 
 
 ## iPhone shortcut (Cherri)
 
-The "Log to mwga" shortcut is source code in `docs/shortcuts/log-to-mwga.cherri`. `mise run shortcut` compiles it on macOS and signs it with Apple's tooling. The signed file is gitignored; the user guide is [iphone-shortcut.md](iphone-shortcut.md).
+Two shortcuts, as source code in `docs/shortcuts/`. `mise run shortcut` compiles both on macOS and signs them with Apple's tooling. The signed files are gitignored; the user guide is [iphone-shortcut.md](iphone-shortcut.md).
+- **Simple Log to mwga** (`simple-log-to-mwga.cherri`): the Wallet trigger only.
+- **Screenshot Log to mwga** (`screenshot-log-to-mwga.cherri`): the same, plus logging from a screenshot.
 
-It has three ways in ([spec](specs/shortcut-screenshot.md)): the Wallet "Transaction" trigger (input with an `Amount`), a shared image (`#define from sharesheet`), or nothing (the latest screenshot, if taken in the last 15 minutes). A picture goes through Live Text (`extractImageText`). The amount is the first number with two decimals, the payee the next non-empty line, and the date the first `d/m/yyyy`, sent as `yyyy-mm-dd`. Only the picture paths ask for the payee, and they send the date when one was read.
+Screenshot Log to mwga has three ways in ([spec](specs/shortcut-screenshot.md)): the Wallet "Transaction" trigger (input with an `Amount`), a shared image (`#define from sharesheet`), or nothing (the latest screenshot, if taken in the last 15 minutes). A picture goes through Live Text (`extractImageText`). The amount is the first number with two decimals, the payee the next non-empty line, and the date the first `d/m/yyyy`, sent as `yyyy-mm-dd`. Only the picture paths ask for the payee, and they send the date when one was read.
 
 Cherri 2.4.0 behaviours this file works around:
 - **Import questions** (`#question`) can only fill an action's field. Each answer goes into a `text()` action first, then into string interpolation.
@@ -151,7 +153,7 @@ Cherri 2.4.0 behaviours this file works around:
 - **Typed arguments:** `replaceText`'s subject must be text, so pass `"{match}"`. `prompt`'s multiline flag is a text argument (`"false"`). Conditions compare only numbers and dates; for dates use `>` ("is after").
 - **Regexes with braces** go in single quotes. `\u00A0` compiles to the character itself; `\n` stays an escape, which ICU reads as a newline.
 
-To check a change, run `cherri docs/shortcuts/log-to-mwga.cherri --skip-sign` (the file comes first). It writes `Log to mwga_unsigned.shortcut` next to the source, also gitignored. Convert that with `plutil -convert xml1 -o -` and read the actions.
+To check a change, run `cherri docs/shortcuts/<file>.cherri --skip-sign` (the file comes first). It writes `<shortcut name>_unsigned.shortcut` next to the source, also gitignored. Convert that with `plutil -convert xml1 -o -` and read the actions.
 
 ## Glossary
 

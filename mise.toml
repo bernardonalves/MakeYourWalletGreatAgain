@@ -32,8 +32,11 @@ depends = ["generate", "css"]
 run = "go run ./cmd/mwga serve"
 
 [tasks.shortcut]
-description = "Compile and sign the iPhone shortcut (macOS): docs/shortcuts/Log to mwga.shortcut"
-run = "cherri docs/shortcuts/log-to-mwga.cherri"
+description = "Compile and sign the iPhone shortcuts (macOS): docs/shortcuts/Simple Log to mwga.shortcut and Screenshot Log to mwga.shortcut"
+run = [
+  "cherri docs/shortcuts/simple-log-to-mwga.cherri",
+  "cherri docs/shortcuts/screenshot-log-to-mwga.cherri",
+]
 
 [tasks.lint]
 description = "golangci-lint: vet, staticcheck, errcheck, gofmt and more (.golangci.yml)"

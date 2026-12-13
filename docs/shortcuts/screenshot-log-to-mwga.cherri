@@ -1,12 +1,13 @@
 /*
-Log to mwga: pick the account and the category, confirm the amount, and send the
-transaction to mwga. Three ways in:
+Screenshot Log to mwga: pick the account and the category, confirm the amount, and
+send the transaction to mwga. simple-log-to-mwga.cherri does the same for the Wallet
+trigger only. This one has three ways in:
 - A Wallet "Transaction" trigger: the amount and the store come from the payment.
 - Sharing a screenshot of a transaction in Wallet: they are read from the picture.
 - Running it by hand: they are read from the latest screenshot, if it was taken in
   the last 15 minutes; otherwise they are typed in.
 
-Build:  mise run shortcut      (writes "Log to mwga.shortcut", signed, next to this file)
+Build:  mise run shortcut      (writes "Screenshot Log to mwga.shortcut", signed, next to this file)
 Guide:  docs/iphone-shortcut.md
 Spec:   docs/specs/shortcut-screenshot.md
 */
@@ -17,7 +18,7 @@ Spec:   docs/specs/shortcut-screenshot.md
 #include 'actions/photos'
 #include 'actions/text'
 
-#define name Log to mwga
+#define name Screenshot Log to mwga
 #define color green
 #define from sharesheet
 

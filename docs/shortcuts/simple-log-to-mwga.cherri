@@ -1,0 +1,62 @@
+/*
+Simple Log to mwga: pick the account and the category, confirm the amount, and send
+the transaction to mwga. Started by a Wallet "Transaction" automation, the amount
+and the store come from the payment. For logging from a screenshot as well, see
+screenshot-log-to-mwga.cherri.
+
+Build:  mise run shortcut      (writes "Simple Log to mwga.shortcut", signed, next to this file)
+Guide:  docs/iphone-shortcut.md
+*/
+
+#include 'actions/web'
+
+#define name Simple Log to mwga
+#define color green
+
+// Asked once, when the shortcut is imported, so neither ends up in this file.
+#question server "Your mwga address, without a trailing slash" "https://mwga.example.com"
+#question token "Your mwga API token, from: mwga create-token <username> iphone-shortcuts" "mwga_"
+
+// Import questions fill an action's field, so each answer goes into a Text action first.
+const serverURL = text(server)
+const apiToken = text(token)
+
+// Open accounts only.
+const accounts = downloadURL("{serverURL}/api/v1/accounts", {"Authorization": "Bearer {apiToken}"})
+@accountNames: array
+for item in accounts {
+    const accountEntry = getDictionary(@item)
+    const accountName = getValue(accountEntry, "name")
+    @accountNames += accountName
+}
+const account = chooseFromList(@accountNames, "Account")
+
+// Hidden categories are left out, like in the budget.
+const categories = downloadURL("{serverURL}/api/v1/categories?visible=true", {"Authorization": "Bearer {apiToken}"})
+@categoryNames: array
+for item in categories {
+    const categoryEntry = getDictionary(@item)
+    const categoryName = getValue(categoryEntry, "name")
+    @categoryNames += categoryName
+}
+const category = chooseFromList(@categoryNames, "Category")
+
+// Prefilled with what was paid. Card payments are money out, so it is sent negative,
+// and left uncleared until it shows up on the statement.
+const amount = prompt("Amount", "Number", ShortcutInput['Amount'])
+
+const response = jsonRequest("{serverURL}/api/v1/transactions", "POST", {
+    "account": "{account}",
+    "category": "{category}",
+    "amount": "-{amount}",
+    "payee": "{ShortcutInput['Merchant']}",
+    "cleared": false
+}, {"Authorization": "Bearer {apiToken}"})
+
+const result = getDictionary(response)
+const problem = getValue(result, "error")
+if problem {
+    alert("{problem}", "mwga")
+} else {
+    showNotification("Saved {amount} to {account}", "mwga")
+}
