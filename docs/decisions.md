@@ -157,3 +157,9 @@ Each entry records a choice, why it was made, and what it costs. Add one when yo
 - **Why:** with a `<datalist>`, the iPhone app showed no list at all and desktop Safari only showed one while typing, so the owner couldn't pick an account or an existing payee. The picker looks and works the same in every browser and needs no new dependency.
 - **Cost:** about 90 lines of JavaScript to keep, and every form still carries the full payee list in its HTML (as the datalist did).
 
+## 25. The shortcut can log a payment from a Wallet screenshot (2026-12-13)
+
+- **Decision:** besides the Wallet trigger, "Log to mwga" takes a shared image, or the latest screenshot when run by hand within 15 minutes of taking it. It reads the amount, the store and the date with Live Text, then asks the usual questions with the amount and the payee filled in. Spec: [shortcut-screenshot.md](specs/shortcut-screenshot.md).
+- **Why:** the Wallet trigger fires late or not at all (locked phone, slow card providers), and Wallet has no way to share a payment. A screenshot of the payment's screen is the one thing always at hand, and Live Text reads it on the phone.
+- **Cost:** the reading rules follow Wallet's current layout (amount, then store, then a day-first date) and may need changing when Apple changes it. The shortcut shows in every Share sheet, since limiting its input to images could cut off the trigger's data. It needs Photos access to read the latest screenshot.
+

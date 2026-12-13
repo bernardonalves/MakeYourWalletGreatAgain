@@ -8,6 +8,8 @@ How it works:
 2. A Shortcuts automation, which you create once on the iPhone in Part 2, starts the shortcut. It shows a list of your accounts, then a list of your categories, then the amount (already filled in with what you paid, so you can just tap Done).
 3. The shortcut sends the transaction to mwga's API, with the store name as the payee and not yet cleared, and shows a notification.
 
+When the trigger is late or never fires (a locked phone, a slow card provider), log the payment from a screenshot of it instead: see [When the trigger is late](#when-the-trigger-is-late-log-it-from-a-screenshot).
+
 ## Before you start
 
 - **iOS 17 or later**, and the card added to Apple Wallet. The "Transaction" automation trigger only fires for payments made with Wallet cards.
@@ -41,7 +43,8 @@ The shortcut is written as code in [`shortcuts/log-to-mwga.cherri`](shortcuts/lo
    - **Your mwga API token**: the `mwga_...` token from above.
 
    They are stored only in your copy of the shortcut, never in the repository.
-4. Now do Part 2. The import brings only the shortcut: a shortcut file can't carry the automation that runs it after each payment. Without Part 2, nothing starts it when you pay, and run by hand it has no payment to fill in the amount from.
+4. The import also puts **Log to mwga** in the Share sheet, for [logging from a screenshot](#when-the-trigger-is-late-log-it-from-a-screenshot).
+5. Now do Part 2. The import brings only the shortcut: a shortcut file can't carry the automation that runs it after each payment. Without Part 2, nothing starts it when you pay, and run by hand it has no payment to fill in the amount from.
 
 To update it later, delete **Log to mwga** from Shortcuts first, then import the new build; otherwise you get "Log to mwga 2". Your automation from Part 2 then needs to point at the new one.
 
@@ -113,9 +116,11 @@ This lists only open accounts, so closed ones never show up.
 
 Tap the **x** in a field to remove anything you inserted by mistake. Then tap **Done**.
 
+Built this way, the shortcut covers the Wallet trigger only. Logging from a screenshot is in the imported build.
+
 ### Try it
 
-Tap the shortcut once. Pick an account and a category, type an amount, tap **Done**. You should get "Saved ..." and see the transaction (negative, with today's date) in that account in mwga. Run by hand, there is no store name, so the payee is empty; that's fine.
+Tap the shortcut once. Pick an account and a category, type an amount and a payee, tap **Done**. You should get "Saved ..." and see the transaction (negative, with today's date) in that account in mwga. If you took a screenshot in the last 15 minutes, the shortcut reads it first (see below), so the amount and payee may already be filled in.
 
 ## Part 2: run it when you tap your card
 
@@ -127,6 +132,25 @@ Tap the shortcut once. Pick an account and a category, type an amount, tap **Don
 
 Pay with one of those cards, and the account, category and amount prompts appear right after the payment. Many people are saying it's the fastest way to track spending. Ever.
 
+## When the trigger is late: log it from a screenshot
+
+The Wallet trigger sometimes fires minutes or hours late, or not at all, for example while the phone is locked. The payment is still in Wallet, so log it from there:
+
+1. In Wallet, tap the card, then the payment. Its screen shows the amount, the store and the date.
+2. Take a screenshot (side button and volume up).
+3. Send it to the shortcut, either way:
+   - Tap the screenshot's thumbnail, then **Share**, then **Log to mwga** (at the bottom of the list, below Copy).
+   - Or dismiss the screenshot and run **Log to mwga** from the Home Screen, the Action button or Back Tap within 15 minutes. It reads your latest screenshot; an older one is ignored, so it never fills in an unrelated picture.
+4. Pick the account and the category. Amount and Payee are filled in from the picture; fix them if they were misread, then tap **Done**.
+5. The notification says "Saved ... on 2026-12-12": the transaction gets the payment's date, not today's.
+
+How it reads the screenshot, all on the iPhone with Live Text (the picture never leaves the phone):
+- **Amount:** the first number with two decimals, like `3,40`, `12.30` or `1.234,56`, whatever the currency sign.
+- **Payee:** the next line under the amount, the store's name.
+- **Date:** the first date written day first, like `12/12/2026`. With none on screen, mwga uses today.
+
+The first time it reads a screenshot, iOS asks to let Log to mwga access Photos; allow it. Screenshots stay in Photos; delete them when you like.
+
 ## When something goes wrong
 
 | What you see | Why | Fix |
@@ -137,6 +161,9 @@ Pay with one of those cards, and the account, category and amount prompts appear
 | `mwga: category "X" matches more than one category ...` | Two groups have a category with that name | Rename one of them in mwga |
 | The account or category list is empty | The `Authorization` header is missing in step 3 or 4 | Check `Bearer ` plus the token, with the space |
 | A refund was logged as money out | The shortcut always records money out | Edit the transaction in mwga and switch it to Income |
+| Amount or Payee is empty after sharing a screenshot | The screenshot isn't a Wallet payment screen, or Live Text couldn't read it | Type them in, or take the screenshot again with the payment's screen fully open |
+| Run by hand, it doesn't read the screenshot | The screenshot is more than 15 minutes old, or Photos access was denied | Share it instead, or allow Photos in Settings > Privacy & Security > Photos |
+| `mwga: ...date...` | The date on screen was read as something that isn't a real day | Fix the date in mwga after saving, or share the screenshot again |
 | The account's cards say they don't add up to the account | The shortcut doesn't record which mwga card paid, so only the account balance moved | Edit the transaction in mwga and pick its card |
 
 To stop a token from working, for example if you lose the phone:

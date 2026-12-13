@@ -67,6 +67,6 @@ Here: `mise run shortcut` compiles and signs it. The three rules were checked wi
 ## Implementation order
 
 1. ~~Get a sample Wallet transaction screenshot and set the payee rule.~~ Done 2026-12-13.
-2. Change `log-to-mwga.cherri` and build it.
+2. ~~Change `log-to-mwga.cherri` and build it.~~ Done 2026-12-13.
 3. The owner runs the five tests on the iPhone.
-4. Docs: the "When the trigger is late" section in `docs/iphone-shortcut.md`, and decision 25.
+4. ~~Docs: the "When the trigger is late" section in `docs/iphone-shortcut.md`, and decision 25.~~ Done 2026-12-13.
