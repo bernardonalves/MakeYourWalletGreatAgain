@@ -2,26 +2,80 @@
 
 Tap your card, and mwga asks three quick questions: which account, which category, how much. Then the transaction is in. No typing the store name, no opening the app. Tremendous.
 
-How it works:
+## The three shortcuts
 
-1. You pay with a card in Apple Wallet.
-2. A Shortcuts automation, which you create once on the iPhone in Part 2, starts the shortcut. It shows a list of your accounts, then a list of your categories, then the amount (already filled in with what you paid, so you can just tap Done).
-3. The shortcut sends the transaction to mwga's API, with the store name as the payee and not yet cleared, and shows a notification.
-
-## The shortcuts
-
-| Shortcut | Source | What it does |
+| Shortcut | Source | Job |
 |---|---|---|
-| **Simple Log to mwga** | [`shortcuts/simple-log-to-mwga.cherri`](shortcuts/simple-log-to-mwga.cherri) | The Wallet trigger only: account, category, amount, done. The trigger can also sit in [a shortcut of its own](#or-keep-the-trigger-in-a-shortcut-of-its-own). |
-| **Screenshot Log to mwga** | [`shortcuts/screenshot-log-to-mwga.cherri`](shortcuts/screenshot-log-to-mwga.cherri) | The same, plus logging a payment from a screenshot of it in Wallet when the trigger is late or never fires (a locked phone, a slow card provider): see [When the trigger is late](#when-the-trigger-is-late-log-it-from-a-screenshot-screenshot-log-to-mwga). It shows in the Share sheet and needs Photos access. |
+| **Tap Card Automation** | [`shortcuts/tap-card-automation.cherri`](shortcuts/tap-card-automation.cherri) | Holds the Wallet trigger. On each payment it hands the payment to Simple Log to mwga. Asks nothing. iOS 27. |
+| **Simple Log to mwga** | [`shortcuts/simple-log-to-mwga.cherri`](shortcuts/simple-log-to-mwga.cherri) | Asks the account, the category and the amount (filled in), and saves the payment in mwga. |
+| **Screenshot Log to mwga** | [`shortcuts/screenshot-log-to-mwga.cherri`](shortcuts/screenshot-log-to-mwga.cherri) | Everything Simple Log to mwga does, plus logging a payment from a screenshot of it in Wallet, for when the trigger is late or never fires. |
 
-| **Tap Card Automation** | [`shortcuts/tap-card-automation.cherri`](shortcuts/tap-card-automation.cherri) | Optional. Holds the Wallet trigger and hands each payment to Simple Log to mwga, so that one can be re-imported without losing the trigger: see [Or keep the trigger in a shortcut of its own](#or-keep-the-trigger-in-a-shortcut-of-its-own). |
+How they fit together:
 
-Pick Simple or Screenshot Log to mwga; the rest of this guide works for both. Their names differ, so both can be installed, but only one shortcut may have the Wallet trigger (Part 2), or every payment is logged twice: one of the two, or Tap Card Automation.
+```
+Pay with a Wallet card
+  -> Tap Card Automation            (holds the trigger)
+       -> Simple Log to mwga        (or Screenshot Log to mwga)
+            -> asks Account, Category, Amount
+            -> saves it in mwga, shows "Saved 3,40 to Checking"
+
+The trigger was late, or never fired:
+  screenshot of the payment in Wallet
+    -> Share -> Screenshot Log to mwga
+         -> asks Account, Category, Amount, Payee (read from the picture)
+         -> saves it in mwga with the payment's date
+```
+
+**Which ones to install:**
+- **Recommended, on iOS 27:** Tap Card Automation, plus Simple Log to mwga or Screenshot Log to mwga. Tap Card Automation runs Simple Log to mwga; point it at Screenshot Log to mwga if you install that one instead.
+- **Simplest:** only Simple Log to mwga or Screenshot Log to mwga, with the trigger on it. On iOS 27, updating it then means adding the trigger again, because deleting a shortcut deletes its trigger.
+
+**Only one shortcut may have the Wallet trigger**, or every payment is logged twice.
+
+## How each shortcut works
+
+### Tap Card Automation
+
+1. **Starts:** when you pay with one of the cards picked in its Transaction trigger.
+2. **Builds one line of text** from the payment: `Transaction: <name> - Merchant: <store> - Amount: <amount>`, for example `Transaction: Normal Batalha - Merchant: Normal Batalha - Amount: 3,40 EUR`.
+3. **Stores it** as "Last Transaction" (Store Content, an iOS 27 action), so the last payment stays around.
+4. **Runs Simple Log to mwga** with that text as its input.
+
+It talks to nothing else and asks nothing. Since it holds the trigger, the mwga shortcut behind it can be deleted and re-imported freely. The trigger itself isn't in the file: Cherri can't write it, so it is added on the iPhone after importing (Part 2).
+
+### Simple Log to mwga
+
+1. **Finds the payment** in its input:
+   - **From the trigger:** the payment itself, with its amount and store.
+   - **From Tap Card Automation:** its line of text. The amount is the first number with two decimals after `Amount:`, the store what sits between `Merchant: ` and ` - Amount:`.
+   - **Run by hand:** nothing; you type the amount, and the payee stays empty.
+2. **Asks the account,** from mwga's open accounts (`GET /api/v1/accounts`).
+3. **Asks the category,** from the categories the budget shows (`GET /api/v1/categories?visible=true`).
+4. **Asks the amount,** filled in with what was paid. Tap Done, or fix it.
+5. **Saves it** with `POST /api/v1/transactions`: that account and category, the amount as money out (negative), the store as payee, not cleared, dated today by the server.
+6. **Shows** "Saved 3,40 to Checking", or an alert with mwga's error.
+
+### Screenshot Log to mwga
+
+It works like Simple Log to mwga, with more places to find the payment. It checks its input in this order and uses the first that fits:
+
+1. **The trigger's payment.**
+2. **Tap Card Automation's text,** read the same way.
+3. **A shared picture:** a screenshot of the payment's screen in Wallet, sent through the Share sheet.
+4. **Nothing** (run from the Home Screen, the Action button or Back Tap): your latest screenshot, if it was taken in the last 15 minutes. An older one is ignored, so an unrelated picture never fills in a payment.
+
+A picture is read with Live Text, on the iPhone; it never leaves the phone:
+- **Amount:** the first number with two decimals, like `3,40`, `12.30` or `1.234,56`, whatever the currency sign.
+- **Payee:** the line under the amount, the store's name.
+- **Date:** the first date written day first, like `12/12/2026`.
+
+Then it asks the account, the category and the amount, and also the **payee** whenever the store didn't come from the trigger or its text, since a picture can be misread. It saves the same way, plus the payment's date when one was read; otherwise mwga uses today. The notification then says "Saved 3,40 to Checking on 2026-12-12".
+
+It appears in the Share sheet, and the first time it reads a screenshot iOS asks to let it access Photos.
 
 ## Before you start
 
-- **iOS 17 or later**, and the card added to Apple Wallet. The "Transaction" automation trigger only fires for payments made with Wallet cards.
+- **iOS 17 or later**, and the card added to Apple Wallet. The "Transaction" trigger only fires for payments made with Wallet cards. **Tap Card Automation needs iOS 27**, for its Store Content action.
 - **mwga reachable from the iPhone over HTTPS**, for example `https://mwga.example.com`. If it sits behind your WireGuard tunnel, the tunnel must be on when you pay, or the shortcut can't connect.
 - **An API token.** Create one on the server; it is shown only once:
 
@@ -29,14 +83,14 @@ Pick Simple or Screenshot Log to mwga; the rest of this guide works for both. Th
   docker exec mwga /mwga create-token <username> iphone-shortcuts
   ```
 
-  It looks like `mwga_...`. Keep it handy: the shortcut asks for it.
-- **Unique category names.** The shortcut sends the category by name. If two groups both have a category with the same name, rename one of them, or mwga answers "matches more than one category".
+  It looks like `mwga_...`. Keep it handy: the mwga shortcuts ask for it.
+- **Unique category names.** The shortcuts send the category by name. If two groups both have a category with the same name, rename one of them, or mwga answers "matches more than one category".
 
-## Part 1: get the shortcut
+## Part 1: get the shortcuts
 
-Both shortcuts are written as code in [`shortcuts/`](shortcuts/) and compiled with [Cherri](https://github.com/electrikmilk/cherri). Importing the compiled file is the fast way. Building Simple Log to mwga by tapping through the Shortcuts app also works, and is below.
+All three are written as code in [`shortcuts/`](shortcuts/) and compiled with [Cherri](https://github.com/electrikmilk/cherri). Importing the compiled files is the fast way. Simple Log to mwga can also be built by tapping through the Shortcuts app, below.
 
-### The fast way: import it
+### The fast way: import them
 
 1. On a Mac with this repository, build the signed shortcuts (Cherri is pinned in `mise.toml`, and signing needs macOS):
 
@@ -45,21 +99,22 @@ Both shortcuts are written as code in [`shortcuts/`](shortcuts/) and compiled wi
    mise run shortcut
    ```
 
-   This writes `docs/shortcuts/Simple Log to mwga.shortcut`, `Screenshot Log to mwga.shortcut` and `Tap Card Automation.shortcut`.
-2. AirDrop the one you picked to the iPhone (or put it in iCloud Drive and open it from Files). Tap **Add Shortcut**.
-3. Shortcuts asks two questions. Answer them:
+   This writes `Tap Card Automation.shortcut`, `Simple Log to mwga.shortcut` and `Screenshot Log to mwga.shortcut` in `docs/shortcuts/`.
+2. AirDrop the ones you picked to the iPhone (or put them in iCloud Drive and open them from Files). Tap **Add Shortcut** for each.
+3. Simple and Screenshot Log to mwga ask two questions. Answer them:
    - **Your mwga address**: like `https://mwga.example.com`, without a trailing slash.
    - **Your mwga API token**: the `mwga_...` token from above.
 
-   They are stored only in your copy of the shortcut, never in the repository.
-4. **Screenshot Log to mwga** only: the import also puts it in the Share sheet, for [logging from a screenshot](#when-the-trigger-is-late-log-it-from-a-screenshot-screenshot-log-to-mwga).
-5. Now do Part 2. The import brings only the shortcut: a shortcut file can't carry the automation that runs it after each payment. Without Part 2, nothing starts it when you pay, and run by hand it has no payment to fill in the amount from.
+   They are stored only in your copy of the shortcut, never in the repository. Tap Card Automation asks nothing.
+4. Now do Part 2. A shortcut file can't carry the Wallet trigger, so without Part 2 nothing starts them when you pay.
 
-To update it later, delete the old copy from Shortcuts first (including a **Log to mwga** from before the split into two), then import the new build; otherwise you get "Screenshot Log to mwga 2". Your automation from Part 2 then needs to point at the new one.
+**Updating** Simple or Screenshot Log to mwga: delete the old copy from Shortcuts first (also a **Log to mwga** or **Log Expense** from before), then import the new build; otherwise you get "Simple Log to mwga 2". Then open Tap Card Automation and check that its **Run Shortcut** still points at it. Leave Tap Card Automation itself alone; deleting it deletes the trigger.
 
-### The manual way: build it in the app
+### The manual way: build Simple Log to mwga in the app
 
-This builds **Simple Log to mwga**. Open the **Shortcuts** app, go to the **Shortcuts** tab, tap **+**, and name the shortcut **Simple Log to mwga**. Add the actions below in order. Use the search field at the bottom ("Search for apps and actions") to find each one.
+Open the **Shortcuts** app, go to the **Shortcuts** tab, tap **+**, and name the shortcut **Simple Log to mwga**. Add the actions below in order. Use the search field at the bottom ("Search for apps and actions") to find each one.
+
+This version reads the payment straight from the trigger. It doesn't understand Tap Card Automation's text, so put the trigger on it directly (Part 2), or import the build instead.
 
 #### 1. Server address
 
@@ -96,7 +151,7 @@ This lists only open accounts, so closed ones never show up.
 #### 5. Confirm the amount
 
 1. Add **Ask for Input**. Input type: **Number**. Prompt: `Amount`.
-2. Tap **Default Answer**, choose **Shortcut Input**, then tap the inserted **Shortcut Input** and pick **Amount**. When the automation runs, this fills in what you paid; you only change it if you want.
+2. Tap **Default Answer**, choose **Shortcut Input**, then tap the inserted **Shortcut Input** and pick **Amount**. When the trigger runs it, this fills in what you paid; you only change it if you want.
 3. Add **Calculate**: **Provided Input**, operation **multiply**, number **-1**. Card payments are money going out, and mwga stores money out as negative amounts.
 
 #### 6. Send it to mwga
@@ -125,80 +180,77 @@ This lists only open accounts, so closed ones never show up.
 
 Tap the **x** in a field to remove anything you inserted by mistake. Then tap **Done**.
 
-Logging from a screenshot is only in the imported **Screenshot Log to mwga**.
-
 ### Try it
 
-Tap the shortcut once. Pick an account and a category, type an amount, tap **Done**. You should get "Saved ..." and see the transaction (negative, with today's date) in that account in mwga.
-- **Simple Log to mwga:** run by hand, there is no store name, so the payee is empty; that's fine.
-- **Screenshot Log to mwga:** it also asks for the payee. If you took a screenshot in the last 15 minutes, it reads that first ([see below](#when-the-trigger-is-late-log-it-from-a-screenshot-screenshot-log-to-mwga)), so the amount and payee may already be filled in.
+Run the mwga shortcut once by hand. Pick an account and a category, type an amount, tap **Done**. You should get "Saved ..." and see the transaction (negative, with today's date) in that account in mwga.
+- **Simple Log to mwga:** with no payment, the payee stays empty; that's fine.
+- **Screenshot Log to mwga:** it also asks for the payee. If you took a screenshot in the last 15 minutes, it reads that first, so the amount and payee may already be filled in.
+- **Tap Card Automation:** run by hand it has no payment either, so Simple Log to mwga opens with an empty amount.
 
 ## Part 2: run it when you tap your card
 
+Give the trigger to Tap Card Automation if you installed it, otherwise to the mwga shortcut. Only one shortcut may have it.
+
+### On iOS 27
+
+The trigger goes inside the shortcut:
+1. In Shortcuts, open **Tap Card Automation** (or the mwga shortcut) in the editor.
+2. Open the action library (the search field at the bottom) and pick the **Automation** category.
+3. Tap **Transaction**. It goes to the very top of the shortcut.
+4. Pick the cards you pay with, and leave the rest on "Any". If it offers to run immediately or ask first, choose immediately.
+5. Check that the toggle at the top of the shortcut is on, then tap **Done**.
+
+### On iOS 26 and earlier
+
+Tap Card Automation's Store Content action doesn't exist there, so attach the automation straight to the mwga shortcut:
 1. In Shortcuts, open the **Automation** tab and tap **+** (or **New Automation**).
 2. Choose **Transaction**.
 3. Under **Card or Pass**, pick the cards that should trigger it. You can also narrow it down by **Categories** or **Merchants**, or leave those on "Any".
-4. Choose **Run Immediately**, so it doesn't ask "Run Simple Log to mwga?" every time. Turn **Notify When Run** off; the shortcut shows its own notification.
-5. Tap **Next** and pick the shortcut you imported: **Simple Log to mwga** or **Screenshot Log to mwga**, not both.
+4. Choose **Run Immediately**, so it doesn't ask before every run. Turn **Notify When Run** off; the shortcut shows its own notification.
+5. Tap **Next** and pick **Simple Log to mwga** or **Screenshot Log to mwga**.
 
-Pay with one of those cards, and the account, category and amount prompts appear right after the payment. Many people are saying it's the fastest way to track spending. Ever.
+Here the automation lives outside the shortcut, so updating the shortcut only means picking it again in the automation.
 
-### Or keep the trigger in a shortcut of its own
+Pay with one of those cards, and the account, category and amount questions appear right after the payment. Many people are saying it's the fastest way to track spending. Ever.
 
-On iOS 27 the trigger lives inside the shortcut, so deleting a shortcut to import a new build deletes its trigger too. **Tap Card Automation** holds the trigger instead and hands each payment to the mwga shortcut, which then updates freely. Both mwga shortcuts understand what it sends: "Transaction: ... - Merchant: ... - Amount: ...".
+### Building Tap Card Automation in the app instead
 
-To import it:
-1. AirDrop `docs/shortcuts/Tap Card Automation.shortcut` to the iPhone and tap **Add Shortcut**. It has no questions.
-2. Open it, and from the action library's **Automation** category add the **Transaction** trigger, with your cards. Cherri can't write that trigger into the file.
-3. It runs **Simple Log to mwga**. To use Screenshot Log to mwga, or a copy under another name, change its **Run Shortcut** action.
-4. Remove the trigger from the mwga shortcut, if it has one.
-
-Once imported, leave Tap Card Automation alone when updating the mwga shortcut; deleting it deletes the trigger.
-
-To build it in the Shortcuts app instead:
-1. Make a new shortcut and add the **Transaction** trigger to it.
-2. Add **Text**: `Transaction: ` **Shortcut Input > Name**, ` - Merchant: ` **Shortcut Input > Merchant**, ` - Amount: ` **Shortcut Input > Amount**. Keep `Merchant: ` and ` - Amount: ` exactly as written; that's how the mwga shortcut finds the store and the amount.
+1. Make a new shortcut, name it **Tap Card Automation**, and add the **Transaction** trigger to it (iOS 27, above).
+2. Add **Text**: `Transaction: ` **Shortcut Input > Name**, ` - Merchant: ` **Shortcut Input > Merchant**, ` - Amount: ` **Shortcut Input > Amount**. Keep `Merchant: ` and ` - Amount: ` exactly as written; that's how the mwga shortcuts find the store and the amount.
 3. Optional: **Store Content** with the key `Last Transaction`, to keep the last payment around.
 4. Add **Run Shortcut**: **Simple Log to mwga** (or **Screenshot Log to mwga**), with the Text as its input.
 
-If you rename the mwga shortcut, or a new import arrives under its own name, point **Run Shortcut** at it again.
+## When the trigger is late: log it from a screenshot
 
-## When the trigger is late: log it from a screenshot (Screenshot Log to mwga)
-
-The Wallet trigger sometimes fires minutes or hours late, or not at all, for example while the phone is locked. The payment is still in Wallet, so log it from there:
+This needs **Screenshot Log to mwga**. The Wallet trigger sometimes fires minutes or hours late, or not at all, for example while the phone is locked. The payment is still in Wallet, so log it from there:
 
 1. In Wallet, tap the card, then the payment. Its screen shows the amount, the store and the date.
 2. Take a screenshot (side button and volume up).
 3. Send it to the shortcut, either way:
    - Tap the screenshot's thumbnail, then **Share**, then **Screenshot Log to mwga** (at the bottom of the list, below Copy).
-   - Or dismiss the screenshot and run **Screenshot Log to mwga** from the Home Screen, the Action button or Back Tap within 15 minutes. It reads your latest screenshot; an older one is ignored, so it never fills in an unrelated picture.
+   - Or dismiss the screenshot and run **Screenshot Log to mwga** from the Home Screen, the Action button or Back Tap within 15 minutes.
 4. Pick the account and the category. Amount and Payee are filled in from the picture; fix them if they were misread, then tap **Done**.
 5. The notification says "Saved ... on 2026-12-12": the transaction gets the payment's date, not today's.
 
-How it reads the screenshot, all on the iPhone with Live Text (the picture never leaves the phone):
-- **Amount:** the first number with two decimals, like `3,40`, `12.30` or `1.234,56`, whatever the currency sign.
-- **Payee:** the next line under the amount, the store's name.
-- **Date:** the first date written day first, like `12/12/2026`. With none on screen, mwga uses today.
-
-The first time it reads a screenshot, iOS asks to let Screenshot Log to mwga access Photos; allow it. Screenshots stay in Photos; delete them when you like.
+Screenshots stay in Photos; delete them when you like.
 
 ## When something goes wrong
 
 | What you see | Why | Fix |
 |---|---|---|
-| "Could not connect to the server" | The iPhone can't reach mwga | Turn on WireGuard, check the address in step 1 (https, no trailing slash) |
-| `mwga: invalid or revoked token` | The token in step 2 is wrong or was revoked | Create a new one with `create-token` and paste it again |
+| "Could not connect to the server" | The iPhone can't reach mwga | Turn on WireGuard, check the address you gave at import (https, no trailing slash) |
+| `mwga: invalid or revoked token` | The token is wrong or was revoked | Create a new one with `create-token`, then re-import the mwga shortcut (or paste it into its Text action) |
 | `mwga: unknown account ...` | The account was renamed or closed since the list loaded | Run the shortcut again |
 | `mwga: category "X" matches more than one category ...` | Two groups have a category with that name | Rename one of them in mwga |
-| The account or category list is empty | The `Authorization` header is missing in step 3 or 4 | Check `Bearer ` plus the token, with the space |
-| A refund was logged as money out | The shortcut always records money out | Edit the transaction in mwga and switch it to Income |
+| The account or category list is empty | The `Authorization` header is missing (manual build, step 3 or 4) | Check `Bearer ` plus the token, with the space |
+| A refund was logged as money out | The shortcuts always record money out | Edit the transaction in mwga and switch it to Income |
+| Every payment is logged twice | More than one shortcut has the Wallet trigger | Keep the trigger on only one of them |
+| Run from Tap Card Automation, the amount and payee are empty | Its Text doesn't contain `Merchant: ... - Amount: ...`, or it runs a manually built Simple Log to mwga | Rebuild the Text as above, or import the Simple Log to mwga build |
+| "Couldn't find shortcut" from Tap Card Automation | Its **Run Shortcut** points at a shortcut that was deleted or renamed | Pick the mwga shortcut in it again |
 | Amount or Payee is empty after sharing a screenshot | The screenshot isn't a Wallet payment screen, or Live Text couldn't read it | Type them in, or take the screenshot again with the payment's screen fully open |
 | Run by hand, it doesn't read the screenshot | The screenshot is more than 15 minutes old, or Photos access was denied | Share it instead, or allow Photos in Settings > Privacy & Security > Photos |
-| `mwga: ...date...` | The date on screen was read as something that isn't a real day | Fix the date in mwga after saving, or share the screenshot again |
-| Every payment is logged twice | Both shortcuts have the Wallet trigger | Keep the trigger on only one of them |
-| Run from the trigger's own shortcut, the amount and payee are empty | Its Text doesn't contain `Merchant: ... - Amount: ...` | Rebuild the Text as in [Or keep the trigger in a shortcut of its own](#or-keep-the-trigger-in-a-shortcut-of-its-own) |
-| "Couldn't find shortcut" from the trigger's own shortcut | Its **Run Shortcut** points at a name that no longer exists | Pick the mwga shortcut in it again |
-| The account's cards say they don't add up to the account | The shortcut doesn't record which mwga card paid, so only the account balance moved | Edit the transaction in mwga and pick its card |
+| `mwga: ...date...` | The date on screen was read as something that isn't a real day | Share the screenshot again, or fix the date in mwga after saving |
+| The account's cards say they don't add up to the account | The shortcuts don't record which mwga card paid, so only the account balance moved | Edit the transaction in mwga and pick its card |
 
 To stop a token from working, for example if you lose the phone:
 
