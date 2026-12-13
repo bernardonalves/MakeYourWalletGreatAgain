@@ -140,7 +140,9 @@ Two shortcuts, as source code in `docs/shortcuts/`. `mise run shortcut` compiles
 - **Simple Log to mwga** (`simple-log-to-mwga.cherri`): the Wallet trigger only.
 - **Screenshot Log to mwga** (`screenshot-log-to-mwga.cherri`): the same, plus logging from a screenshot.
 
-Screenshot Log to mwga has three ways in ([spec](specs/shortcut-screenshot.md)): the Wallet "Transaction" trigger (input with an `Amount`), a shared image (`#define from sharesheet`), or nothing (the latest screenshot, if taken in the last 15 minutes). A picture goes through Live Text (`extractImageText`). The amount is the first number with two decimals, the payee the next non-empty line, and the date the first `d/m/yyyy`, sent as `yyyy-mm-dd`. Only the picture paths ask for the payee, and they send the date when one was read.
+Both also take the line of text a separate trigger-holding shortcut passes ("Transaction: ... - Merchant: ... - Amount: ..."): the payee is what sits between `Merchant: ` and ` - Amount:`, and the amount is the first two-decimal number after `Amount:`. On iOS 27 the trigger lives inside a shortcut, so keeping it in a separate one lets the mwga shortcut be deleted and re-imported without losing it.
+
+Screenshot Log to mwga checks its input in this order ([spec](specs/shortcut-screenshot.md)): the Wallet "Transaction" trigger (input with an `Amount`), that text (input containing `Amount:`), a shared image (`#define from sharesheet`), or nothing (the latest screenshot, if taken in the last 15 minutes). A picture goes through Live Text (`extractImageText`). The amount is the first number with two decimals, the payee the next non-empty line, and the date the first `d/m/yyyy`, sent as `yyyy-mm-dd`. Only the picture paths ask for the payee, and they send the date when one was read.
 
 Cherri 2.4.0 behaviours this file works around:
 - **Import questions** (`#question`) can only fill an action's field. Each answer goes into a `text()` action first, then into string interpolation.

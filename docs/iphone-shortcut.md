@@ -12,7 +12,7 @@ How it works:
 
 | Shortcut | Source | What it does |
 |---|---|---|
-| **Simple Log to mwga** | [`shortcuts/simple-log-to-mwga.cherri`](shortcuts/simple-log-to-mwga.cherri) | The Wallet trigger only: account, category, amount, done. |
+| **Simple Log to mwga** | [`shortcuts/simple-log-to-mwga.cherri`](shortcuts/simple-log-to-mwga.cherri) | The Wallet trigger only: account, category, amount, done. The trigger can also sit in [a shortcut of its own](#or-keep-the-trigger-in-a-shortcut-of-its-own). |
 | **Screenshot Log to mwga** | [`shortcuts/screenshot-log-to-mwga.cherri`](shortcuts/screenshot-log-to-mwga.cherri) | The same, plus logging a payment from a screenshot of it in Wallet when the trigger is late or never fires (a locked phone, a slow card provider): see [When the trigger is late](#when-the-trigger-is-late-log-it-from-a-screenshot-screenshot-log-to-mwga). It shows in the Share sheet and needs Photos access. |
 
 Pick one; the rest of this guide works for both. Their names differ, so both can be installed, but give the Wallet trigger (Part 2) to only one of them, or every payment is logged twice.
@@ -141,6 +141,24 @@ Tap the shortcut once. Pick an account and a category, type an amount, tap **Don
 
 Pay with one of those cards, and the account, category and amount prompts appear right after the payment. Many people are saying it's the fastest way to track spending. Ever.
 
+### Or keep the trigger in a shortcut of its own
+
+On iOS 27 the trigger lives inside the shortcut, so deleting a shortcut to import a new build deletes its trigger too. A tiny shortcut can hold the trigger instead and hand each payment to the mwga shortcut, which then updates freely. Both mwga shortcuts understand what it sends. In Cherri:
+
+```
+storeValue("Last Transaction", "Transaction: {ShortcutInput['Name']} - Merchant: {ShortcutInput['Merchant']} - Amount: {ShortcutInput['Amount']}")
+const LastTransaction = getStoredValue("Last Transaction")
+run("Simple Log to mwga", LastTransaction)
+```
+
+To build it in the Shortcuts app:
+1. Make a new shortcut and add the **Transaction** trigger to it.
+2. Add **Text**: `Transaction: ` **Shortcut Input > Name**, ` - Merchant: ` **Shortcut Input > Merchant**, ` - Amount: ` **Shortcut Input > Amount**. Keep `Merchant: ` and ` - Amount: ` exactly as written; that's how the mwga shortcut finds the store and the amount.
+3. Optional: **Store Content** with the key `Last Transaction`, to keep the last payment around.
+4. Add **Run Shortcut**: **Simple Log to mwga** (or **Screenshot Log to mwga**), with the Text as its input.
+
+If you rename the mwga shortcut, or a new import arrives under its own name, point **Run Shortcut** at it again.
+
 ## When the trigger is late: log it from a screenshot (Screenshot Log to mwga)
 
 The Wallet trigger sometimes fires minutes or hours late, or not at all, for example while the phone is locked. The payment is still in Wallet, so log it from there:
@@ -174,6 +192,8 @@ The first time it reads a screenshot, iOS asks to let Screenshot Log to mwga acc
 | Run by hand, it doesn't read the screenshot | The screenshot is more than 15 minutes old, or Photos access was denied | Share it instead, or allow Photos in Settings > Privacy & Security > Photos |
 | `mwga: ...date...` | The date on screen was read as something that isn't a real day | Fix the date in mwga after saving, or share the screenshot again |
 | Every payment is logged twice | Both shortcuts have the Wallet trigger | Keep the trigger on only one of them |
+| Run from the trigger's own shortcut, the amount and payee are empty | Its Text doesn't contain `Merchant: ... - Amount: ...` | Rebuild the Text as in [Or keep the trigger in a shortcut of its own](#or-keep-the-trigger-in-a-shortcut-of-its-own) |
+| "Couldn't find shortcut" from the trigger's own shortcut | Its **Run Shortcut** points at a name that no longer exists | Pick the mwga shortcut in it again |
 | The account's cards say they don't add up to the account | The shortcut doesn't record which mwga card paid, so only the account balance moved | Edit the transaction in mwga and pick its card |
 
 To stop a token from working, for example if you lose the phone:

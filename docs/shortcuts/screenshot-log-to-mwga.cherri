@@ -1,8 +1,10 @@
 /*
 Screenshot Log to mwga: pick the account and the category, confirm the amount, and
 send the transaction to mwga. simple-log-to-mwga.cherri does the same for the Wallet
-trigger only. This one has three ways in:
+trigger only. This one has four ways in:
 - A Wallet "Transaction" trigger: the amount and the store come from the payment.
+- Run by another shortcut that holds the trigger: they come from its text,
+  "Transaction: ... - Merchant: ... - Amount: ...".
 - Sharing a screenshot of a transaction in Wallet: they are read from the picture.
 - Running it by hand: they are read from the latest screenshot, if it was taken in
   the last 15 minutes; otherwise they are typed in.
@@ -30,29 +32,49 @@ Spec:   docs/specs/shortcut-screenshot.md
 const serverURL = text(server)
 const apiToken = text(token)
 
-// Where the payment comes from. The Wallet trigger hands over an Amount; anything
+// Where the payment comes from. The Wallet trigger hands over an Amount, and a
+// shortcut that holds the trigger hands over a line of text with "Amount:". Anything
 // else is a picture, shared or taken from the latest screenshot.
 @walletAmount = ShortcutInput['Amount']
 @amountDefault = ""
+@payee = ""
 @payeeDefault = ""
 @paymentDate = ""
 @pictureText = ""
+const handedOver = "{ShortcutInput}"
+const amountParts = matchText('Amount:.*', handedOver)
 if @walletAmount {
     @amountDefault = "{walletAmount}"
+    @payee = "{ShortcutInput['Merchant']}"
 } else {
-    if ShortcutInput {
-        @pictureText = extractImageText(ShortcutInput)
+    if amountParts {
+        // "Transaction: Normal Batalha - Merchant: Normal Batalha - Amount: 3,40 EUR"
+        const amountPart = getFirstItem(amountParts)
+        const textAmounts = matchText('\d{1,3}(?:[.,\s\u00A0\u202F]\d{3})*[.,]\d{2}', "{amountPart}")
+        if textAmounts {
+            @amountDefault = getFirstItem(textAmounts)
+        }
+        const merchantParts = matchText('Merchant: .*? - Amount:', handedOver)
+        if merchantParts {
+            const merchantPart = getFirstItem(merchantParts)
+            const merchant = replaceText('^Merchant: (.*?) - Amount:$', '$1', "{merchantPart}", true, true)
+            @payee = trimWhitespace(merchant)
+        }
     } else {
-        // Run by hand: only a screenshot from the last 15 minutes counts, so an old,
-        // unrelated one never fills in a payment.
-        const screenshots = getLatestScreenshots(1)
-        const latest = getFirstItem(screenshots)
-        const takenDetail = getImageDetail(latest, "Date Taken")
-        const taken = date(takenDetail)
-        const now = currentDate()
-        const cutoff = adjustDate(now, "Subtract", qty(15, "min"))
-        if taken > cutoff {
-            @pictureText = extractImageText(latest)
+        if ShortcutInput {
+            @pictureText = extractImageText(ShortcutInput)
+        } else {
+            // Run by hand: only a screenshot from the last 15 minutes counts, so an
+            // old, unrelated one never fills in a payment.
+            const screenshots = getLatestScreenshots(1)
+            const latest = getFirstItem(screenshots)
+            const takenDetail = getImageDetail(latest, "Date Taken")
+            const taken = date(takenDetail)
+            const now = currentDate()
+            const cutoff = adjustDate(now, "Subtract", qty(15, "min"))
+            if taken > cutoff {
+                @pictureText = extractImageText(latest)
+            }
         }
     }
 }
@@ -103,11 +125,9 @@ const category = chooseFromList(@categoryNames, "Category")
 // negative, and left uncleared until it shows up on the statement.
 const amount = prompt("Amount", "Number", @amountDefault)
 
-// The trigger's store name is right; one read from a picture may not be, so it is asked.
-@payee = ""
-if @walletAmount {
-    @payee = "{ShortcutInput['Merchant']}"
-} else {
+// The store name from the trigger or its text is right; one read from a picture may
+// not be, so it is asked.
+if !@payee {
     @payee = prompt("Payee", "Text", @payeeDefault, "false")
 }
 
