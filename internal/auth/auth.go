@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -35,8 +36,16 @@ var (
 	ErrNoSuchUser         = errors.New("no such user")
 )
 
-// Compared against when the username doesn't exist, so failed logins take the same time.
-var dummyHash, _ = bcrypt.GenerateFromPassword([]byte("dummy"), bcrypt.DefaultCost)
+// PasswordCost is the bcrypt cost of new password hashes. Tests lower it to
+// bcrypt.MinCost, about 60 times faster; nothing else changes it.
+var PasswordCost = bcrypt.DefaultCost
+
+// dummyHash is compared against when the username doesn't exist, so failed logins
+// take the same time. Made on first use, at the same cost as real hashes.
+var dummyHash = sync.OnceValue(func() []byte {
+	h, _ := bcrypt.GenerateFromPassword([]byte("dummy"), PasswordCost)
+	return h
+})
 
 type User struct {
 	ID       int64
@@ -64,7 +73,7 @@ func (s *Service) CreateUser(ctx context.Context, username, password string) err
 	if username == "" || password == "" {
 		return errors.New("username and password are required")
 	}
-	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), PasswordCost)
 	if err != nil {
 		return err
 	}
@@ -88,7 +97,7 @@ func (s *Service) CreateUser(ctx context.Context, username, password string) err
 func (s *Service) Login(ctx context.Context, username, password string) (string, time.Time, error) {
 	u, err := s.q.GetUserByUsername(ctx, strings.TrimSpace(username))
 	if errors.Is(err, sql.ErrNoRows) {
-		_ = bcrypt.CompareHashAndPassword(dummyHash, []byte(password))
+		_ = bcrypt.CompareHashAndPassword(dummyHash(), []byte(password))
 		return "", time.Time{}, ErrInvalidCredentials
 	}
 	if err != nil {
@@ -145,7 +154,7 @@ func (s *Service) ChangePassword(ctx context.Context, userID int64, keep, curren
 	if next == "" {
 		return ErrEmptyPassword
 	}
-	newHash, err := bcrypt.GenerateFromPassword([]byte(next), bcrypt.DefaultCost)
+	newHash, err := bcrypt.GenerateFromPassword([]byte(next), PasswordCost)
 	if err != nil {
 		return err
 	}
@@ -295,7 +304,7 @@ func (s *Service) ResetPassword(ctx context.Context, userID int64) (string, erro
 		return "", err
 	}
 	password := randomPassword()
-	newHash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	newHash, err := bcrypt.GenerateFromPassword([]byte(password), PasswordCost)
 	if err != nil {
 		return "", err
 	}
