@@ -164,3 +164,9 @@ Each entry records a choice, why it was made, and what it costs. Add one when yo
 - **Two files:** the original stays as "Simple Log to mwga" (`simple-log-to-mwga.cherri`) for the trigger alone, without the Share sheet entry or Photos access. A third, "Tap Card Automation" (`tap-card-automation.cherri`), only holds the Wallet trigger and runs Simple Log to mwga with the payment as text, so updating the mwga shortcut on iOS 27 doesn't delete the trigger. Only one shortcut should carry the Wallet trigger, or each payment is logged twice.
 - **Cost:** the reading rules follow Wallet's current layout (amount, then store, then a day-first date) and may need changing when Apple changes it. The shortcut shows in every Share sheet, since limiting its input to images could cut off the trigger's data. It needs Photos access to read the latest screenshot.
 
+## 26. Users create and revoke their own API tokens in the web app (2026-12-14)
+
+- **Decision:** Settings > API tokens creates and revokes the logged-in user's own tokens. Creating asks for the current password and shows the token once, with a Copy button; revoking asks for a confirm only. The CLI commands stay. Spec: [api-tokens-in-web.md](specs/api-tokens-in-web.md).
+- **Why:** setting up the iPhone Shortcut shouldn't need someone with server access. The password check is there because a token outlives the session and a password change.
+- **Cost:** none in the schema. The admin still can't manage other users' tokens; deactivating a user stops them.
+

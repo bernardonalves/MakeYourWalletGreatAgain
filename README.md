@@ -27,7 +27,7 @@ So we did something nobody thought was possible. One server. A very strong serve
 - **Import from Actual:** brings over accounts, categories, payees, transactions, budgets and rollovers, then checks every balance and every budget month against Actual. It has to say "0 mismatches". Perfect import, totally perfect.
 - **One account at a time, from Actual's CSV:** export an account from its menu in Actual, then pick the file on the New account page, or in an account's settings to add what's new. Already there? Skipped. No duplicates. We don't do duplicates.
 - **On your iPhone:** install it from Safari's "Add to Home Screen". Bottom tabs: Accounts, Budget, Home, Add, Statistics. Settings is a button on Home. Home is the logo and one of the great quotes, a different one every time. Beautiful.
-- **Apple Shortcuts:** a JSON API with tokens, so you can add a transaction without even opening the app. Tap your card, pick the account and category, done: [here's how](docs/iphone-shortcut.md). Trigger running late? Screenshot the payment in Wallet and share it; the shortcut reads the amount, the store and the date right off the picture. Incredible.
+- **Apple Shortcuts:** a JSON API with tokens, which everyone makes for themselves in Settings, no server access needed. Add a transaction without even opening the app. Tap your card, pick the account and category, done: [here's how](docs/iphone-shortcut.md). Trigger running late? Screenshot the payment in Wallet and share it; the shortcut reads the amount, the store and the date right off the picture. Incredible.
 - **Embezzle and Bestow:** one tap blurs every amount on the screen. For when people are looking at your phone. And they are always looking, believe me. Bestow brings them back.
 - **Light and Dark:** both very beautiful, and it follows your phone until you choose.
 
@@ -59,7 +59,7 @@ Built from scratch. Literally `FROM scratch`. No operating system, no shell, not
 ```sh
 docker run -d --name mwga -p 8080:8080 -v mwga-data:/data git.example.com/example/mwga:latest
 docker exec -it mwga /mwga create-user <username>
-docker exec mwga /mwga create-token <username> iphone-shortcuts   # for the JSON API
+docker exec mwga /mwga create-token <username> iphone-shortcuts   # optional: users can also make their own in Settings > API tokens
 docker exec mwga /mwga rename-user <old> <new>                     # any user, the admin included
 
 # Optional, into an empty database only; it must end with "0 mismatches":

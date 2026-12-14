@@ -77,13 +77,11 @@ It appears in the Share sheet, and the first time it reads a screenshot iOS asks
 
 - **iOS 17 or later**, and the card added to Apple Wallet. The "Transaction" trigger only fires for payments made with Wallet cards. **Tap Card Automation needs iOS 27**, for its Store Content action.
 - **mwga reachable from the iPhone over HTTPS**, for example `https://mwga.example.com`. If it sits behind your WireGuard tunnel, the tunnel must be on when you pay, or the shortcut can't connect.
-- **An API token.** Create one on the server; it is shown only once:
+- **An API token.** In mwga, open **Settings > API tokens**, type a name like `iphone-shortcuts` and your password, and tap **Create token**. It is shown only once: tap **Copy**, and paste it when the mwga shortcut asks for it. It looks like `mwga_...`. With access to the server, this does the same:
 
   ```sh
   docker exec mwga /mwga create-token <username> iphone-shortcuts
   ```
-
-  It looks like `mwga_...`. Keep it handy: the mwga shortcuts ask for it.
 - **Unique category names.** The shortcuts send the category by name. If two groups both have a category with the same name, rename one of them, or mwga answers "matches more than one category".
 
 ## Part 1: get the shortcuts
@@ -239,7 +237,7 @@ Screenshots stay in Photos; delete them when you like.
 | What you see | Why | Fix |
 |---|---|---|
 | "Could not connect to the server" | The iPhone can't reach mwga | Turn on WireGuard, check the address you gave at import (https, no trailing slash) |
-| `mwga: invalid or revoked token` | The token is wrong or was revoked | Create a new one with `create-token`, then re-import the mwga shortcut (or paste it into its Text action) |
+| `mwga: invalid or revoked token` | The token is wrong or was revoked | Create a new one in Settings > API tokens, then re-import the mwga shortcut (or paste it into its Text action) |
 | `mwga: unknown account ...` | The account was renamed or closed since the list loaded | Run the shortcut again |
 | `mwga: category "X" matches more than one category ...` | Two groups have a category with that name | Rename one of them in mwga |
 | The account or category list is empty | The `Authorization` header is missing (manual build, step 3 or 4) | Check `Bearer ` plus the token, with the space |
@@ -252,7 +250,7 @@ Screenshots stay in Photos; delete them when you like.
 | `mwga: ...date...` | The date on screen was read as something that isn't a real day | Share the screenshot again, or fix the date in mwga after saving |
 | The account's cards say they don't add up to the account | The shortcuts don't record which mwga card paid, so only the account balance moved | Edit the transaction in mwga and pick its card |
 
-To stop a token from working, for example if you lose the phone:
+To stop a token from working, for example if you lose the phone, tap **Revoke** next to it in **Settings > API tokens**. With access to the server, this does the same:
 
 ```sh
 docker exec mwga /mwga revoke-token <username> iphone-shortcuts
