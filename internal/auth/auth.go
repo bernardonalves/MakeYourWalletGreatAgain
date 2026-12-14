@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"golang.org/x/crypto/bcrypt"
 
@@ -23,6 +24,9 @@ var (
 	ErrNoSession          = errors.New("no valid session")
 	ErrInvalidToken       = errors.New("invalid API token")
 	ErrTokenNotFound      = errors.New("no API token with that name")
+	ErrTokenNameEmpty     = errors.New("the token name is empty")
+	ErrTokenNameTooLong   = fmt.Errorf("the token name is longer than %d characters", maxTokenName)
+	ErrTokenExists        = errors.New("there is already a token with that name")
 	ErrWrongPassword      = errors.New("the current password is wrong")
 	ErrEmptyPassword      = errors.New("the new password is empty")
 	ErrUserExists         = errors.New("there is already a user with that name")
@@ -160,12 +164,17 @@ type APIToken struct {
 	LastUsedAt string // "" if never used
 }
 
+const maxTokenName = 64
+
 // CreateAPIToken makes a token for the user and returns it. Only its hash is stored,
 // so it can't be shown again.
 func (s *Service) CreateAPIToken(ctx context.Context, userID int64, name string) (string, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
-		return "", errors.New("token name is required")
+		return "", ErrTokenNameEmpty
+	}
+	if utf8.RuneCountInString(name) > maxTokenName {
+		return "", ErrTokenNameTooLong
 	}
 	token := "mwga_" + randomToken()
 	err := s.q.CreateAPIToken(ctx, gen.CreateAPITokenParams{
@@ -175,12 +184,26 @@ func (s *Service) CreateAPIToken(ctx context.Context, userID int64, name string)
 		CreatedAt: s.timestamp(s.now()),
 	})
 	if isUnique(err) {
-		return "", fmt.Errorf("there is already a token named %q for this user", name)
+		return "", ErrTokenExists
 	}
 	if err != nil {
 		return "", err
 	}
 	return token, nil
+}
+
+// CreateAPITokenWithPassword is CreateAPIToken for the web app: the user's current
+// password must check out first, since a token outlasts the session and a password
+// change.
+func (s *Service) CreateAPITokenWithPassword(ctx context.Context, userID int64, password, name string) (string, error) {
+	stored, err := s.q.GetUserPasswordHash(ctx, userID)
+	if err != nil {
+		return "", err
+	}
+	if bcrypt.CompareHashAndPassword([]byte(stored), []byte(password)) != nil {
+		return "", ErrWrongPassword
+	}
+	return s.CreateAPIToken(ctx, userID, name)
 }
 
 func (s *Service) RevokeAPIToken(ctx context.Context, userID int64, name string) error {

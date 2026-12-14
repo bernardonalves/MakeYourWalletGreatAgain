@@ -70,7 +70,7 @@ func TestAPITokens(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.CreateAPIToken(ctx, me.ID, "iphone"); err == nil || !strings.Contains(err.Error(), "already a token") {
+	if _, err := s.CreateAPIToken(ctx, me.ID, " iphone "); !errors.Is(err, ErrTokenExists) {
 		t.Fatalf("duplicate name: %v", err)
 	}
 	hers, err := s.CreateAPIToken(ctx, her.ID, "iphone")
@@ -102,6 +102,37 @@ func TestAPITokens(t *testing.T) {
 	}
 	if _, err := s.CheckAPIToken(ctx, hers); err != nil {
 		t.Fatal("revoking my token revoked hers")
+	}
+}
+
+func TestCreateAPITokenWithPassword(t *testing.T) {
+	ctx := context.Background()
+	s := New(db.OpenTest(t))
+	s.CreateUser(ctx, "me", "pw")
+	me, _ := s.UserByName(ctx, "me")
+
+	for name, c := range map[string]struct {
+		password, token string
+		want            error
+	}{
+		"wrong password": {"nope", "phone", ErrWrongPassword},
+		"empty name":     {"pw", "   ", ErrTokenNameEmpty},
+		"long name":      {"pw", strings.Repeat("x", 65), ErrTokenNameTooLong},
+	} {
+		if _, err := s.CreateAPITokenWithPassword(ctx, me.ID, c.password, c.token); !errors.Is(err, c.want) {
+			t.Errorf("%s: %v, want %v", name, err, c.want)
+		}
+	}
+	if list, _ := s.ListAPITokens(ctx, me.ID); len(list) != 0 {
+		t.Fatalf("a failed create left tokens: %+v", list)
+	}
+
+	token, err := s.CreateAPITokenWithPassword(ctx, me.ID, "pw", strings.Repeat("x", 64))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u, err := s.CheckAPIToken(ctx, token); err != nil || u.ID != me.ID {
+		t.Fatalf("new token's owner: %+v %v", u, err)
 	}
 }
 
