@@ -46,7 +46,7 @@ tea api /repos/<owner>/<repo>/actions/jobs/<job>/logs > job.log
 
 ## Release
 
-1. Check that Lint and Test are green for the commit on `master`.
+1. Check that CI is green for the commit on `master`. A commit that only changed docs has no CI run of its own; the last code commit's run counts.
 2. Actions tab, **Release**, **Run workflow**, enter the version (`v1.2.3`, one higher than the last tag).
 3. Check the result: the release page lists the image, and `docker pull git.example.com/example/mwga:<version without v>` works.
 

@@ -84,7 +84,7 @@ Environment: `MWGA_DB` (default `./mwga.db`), `MWGA_ADDR` (default `127.0.0.1:80
 
 The workflows live in `.gitea/workflows`:
 
-- `lint.yml` and `test.yml` run on every push to `master` and on every pull request. Every single one.
+- `ci.yml` lints, checks the generated files and runs the tests, in one job, on every push to `master` and every pull request. Every single one, except the ones that only touch docs.
 - `release.yml` runs when you say so: Actions tab, "Release", enter a version like `v0.1.0`. It pushes `git.example.com/example/mwga:<version>` and `:latest` for linux/amd64 and linux/arm64, then creates the `v0.1.0` tag and a Gitea release with everything that changed since the last one. Lint and Test already ran on the push, so it doesn't waste time doing them twice. A beautiful release.
 
 Setup, one time:

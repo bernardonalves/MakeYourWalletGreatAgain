@@ -170,3 +170,12 @@ Each entry records a choice, why it was made, and what it costs. Add one when yo
 - **Why:** setting up the iPhone Shortcut shouldn't need someone with server access. The password check is there because a token outlives the session and a password change.
 - **Cost:** none in the schema. The admin still can't manage other users' tokens; deactivating a user stops them.
 
+## 27. One CI job, skipped for docs-only changes, with fast password hashing in tests (2026-12-14)
+
+- **Decision:**
+  - lint, the generated-files check and the tests run as steps of one job (`ci.yml`), the last two even when lint fails;
+  - a push or pull request that only changes `docs/**` or Markdown files runs no CI;
+  - tests set `auth.PasswordCost` to bcrypt's minimum cost in each package's `TestMain`; production keeps the default.
+- **Why:** each job took about 4.5 minutes on the Raspberry Pi. Most of it was compiling the dependencies from scratch, which the two jobs did twice at the same time, and bcrypt at the default cost was about 90% of the web tests' CPU time.
+- **Cost:** one CI status instead of two. A docs change gets no CI, which never checked docs anyway. Tests no longer run bcrypt at production cost; nothing depends on that.
+

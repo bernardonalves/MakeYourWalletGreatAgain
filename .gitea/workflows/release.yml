@@ -2,7 +2,7 @@ name: Release
 
 # Run by hand from the repository's Actions tab: pushes a multi-arch image to this
 # Gitea's container registry, then creates the git tag and the Gitea release.
-# Lint and Test run on every push, so they are not repeated here.
+# CI (ci.yml) runs on every push, so lint and tests are not repeated here.
 on:
   workflow_dispatch:
     inputs:
