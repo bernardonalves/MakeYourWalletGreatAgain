@@ -158,3 +158,16 @@ document.addEventListener("keydown", (e) => {
     closePicker(p);
   }
 });
+
+// data-copy buttons copy the text of the element they name (a new API token), and say
+// so. Without the Clipboard API (plain http) the text is still there to select.
+document.addEventListener("click", async (e) => {
+  const button = e.target.closest("[data-copy]");
+  if (!button) return;
+  try {
+    await navigator.clipboard.writeText(document.getElementById(button.dataset.copy).textContent);
+    button.textContent = "Copied";
+  } catch {
+    button.textContent = "Select it to copy";
+  }
+});

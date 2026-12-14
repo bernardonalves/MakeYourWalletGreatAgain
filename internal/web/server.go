@@ -99,6 +99,8 @@ func (s *Server) Handler() http.Handler {
 			r.Get("/settings/password", s.passwordPage)
 			r.Post("/settings/password", s.changePassword)
 			r.Get("/settings/tokens", s.tokens)
+			r.Post("/settings/tokens", s.createToken)
+			r.Post("/settings/tokens/revoke", s.revokeToken)
 			r.Group(func(r chi.Router) {
 				r.Use(s.requireAdmin)
 				r.Get("/people", s.people)

@@ -3,20 +3,71 @@ package web
 import (
 	"errors"
 	"net/http"
+	"strings"
 
 	"mwga/internal/auth"
 	"mwga/internal/web/views"
 )
 
-// tokens lists the logged-in user's API tokens.
+// tokens is Settings > API tokens: the logged-in user's own tokens.
 func (s *Server) tokens(w http.ResponseWriter, r *http.Request) {
-	u, _ := r.Context().Value(userKey{}).(auth.User)
+	s.renderTokens(w, r, http.StatusOK, views.TokensPage{}, false)
+}
+
+// renderTokens fills in the user's tokens and renders the page, or only #tokens after
+// a create or a revoke. Every render is no-store, so a new token isn't cached.
+func (s *Server) renderTokens(w http.ResponseWriter, r *http.Request, status int, p views.TokensPage, body bool) {
+	u := currentUser(r)
 	tokens, err := s.auth.ListAPITokens(r.Context(), u.ID)
 	if err != nil {
 		s.serverError(w, r, err)
 		return
 	}
-	s.render(w, r, http.StatusOK, views.Tokens(u.Username, tokens))
+	p.Username, p.Tokens = u.Username, tokens
+	if body {
+		s.render(w, r, status, views.TokensBody(p))
+		return
+	}
+	s.render(w, r, status, views.Tokens(p))
+}
+
+// createToken makes a token for the logged-in user once their password checks out,
+// and shows it this one time.
+func (s *Server) createToken(w http.ResponseWriter, r *http.Request) {
+	name := strings.TrimSpace(r.FormValue("name"))
+	token, err := s.auth.CreateAPITokenWithPassword(r.Context(), currentUser(r).ID, r.FormValue("password"), name)
+	p := views.TokensPage{Name: name}
+	switch {
+	case err == nil:
+		s.renderTokens(w, r, http.StatusOK, views.TokensPage{New: &views.NewToken{Name: name, Token: token}}, true)
+		return
+	case errors.Is(err, auth.ErrWrongPassword):
+		p.FormError = "The current password is wrong."
+	case errors.Is(err, auth.ErrTokenNameEmpty):
+		p.FormError = "Type a name for the token."
+	case errors.Is(err, auth.ErrTokenNameTooLong):
+		p.FormError = "Keep the name to 64 characters."
+	case errors.Is(err, auth.ErrTokenExists):
+		p.FormError = "You already have a token named " + name + "."
+	default:
+		s.serverError(w, r, err)
+		return
+	}
+	s.renderTokens(w, r, http.StatusUnprocessableEntity, p, true)
+}
+
+// revokeToken deletes one of the logged-in user's tokens, by name.
+func (s *Server) revokeToken(w http.ResponseWriter, r *http.Request) {
+	name := r.FormValue("name")
+	err := s.auth.RevokeAPIToken(r.Context(), currentUser(r).ID, name)
+	switch {
+	case errors.Is(err, auth.ErrTokenNotFound):
+		s.renderTokens(w, r, http.StatusUnprocessableEntity, views.TokensPage{Error: "You have no token named " + name + "."}, true)
+	case err != nil:
+		s.serverError(w, r, err)
+	default:
+		s.renderTokens(w, r, http.StatusOK, views.TokensPage{}, true)
+	}
 }
 
 func (s *Server) passwordPage(w http.ResponseWriter, r *http.Request) {

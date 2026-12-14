@@ -2,32 +2,80 @@ package views
 
 import "mwga/internal/auth"
 
-// Tokens lists the logged-in user's API tokens. Creating and revoking them stays on
-// the command line, which shows a new token once.
-templ Tokens(username string, tokens []auth.APIToken) {
+// TokensPage is Settings > API tokens: the user's own tokens, a form to create one,
+// and a token just created, shown once.
+type TokensPage struct {
+	Username  string
+	Tokens    []auth.APIToken
+	New       *NewToken // the token just created
+	Name      string    // the name typed in the form, kept after an error
+	FormError string    // about the create form
+	Error     string    // about a revoke
+}
+
+// NewToken is a token just created. This is the only time it is shown: only its hash
+// is stored.
+type NewToken struct {
+	Name  string
+	Token string
+}
+
+templ Tokens(p TokensPage) {
 	@Layout("API tokens", true) {
 		<h1 class="mb-1 text-xl font-semibold">API tokens</h1>
-		<p class="mb-4 text-sm text-navy-500">Tokens let apps like the iPhone Shortcut add transactions as you.</p>
-		if len(tokens) == 0 {
+		<p class="mb-4 text-sm text-navy-500">Tokens let apps like the iPhone Shortcut add transactions as you. Anyone holding one can, so keep it private, and revoke it if a phone is lost.</p>
+		@TokensBody(p)
+	}
+}
+
+// TokensBody is swapped as a whole after creating or revoking a token.
+templ TokensBody(p TokensPage) {
+	<div id="tokens" class="space-y-4">
+		if p.New != nil {
+			<div role="status" class="space-y-2 rounded-lg bg-emerald-50 px-3 py-3 text-sm text-emerald-900 ring-1 ring-emerald-200 dark:bg-emerald-950 dark:text-emerald-200 dark:ring-emerald-900">
+				<p>New token <strong>{ p.New.Name }</strong>. Copy it now; it won't be shown again.</p>
+				<div class="flex items-center gap-2">
+					<code id="new-token" class="min-w-0 flex-1 rounded bg-white px-2 py-1.5 font-mono break-all select-all dark:bg-navy-900">{ p.New.Token }</code>
+					<button type="button" data-copy="new-token" class={ subtle + " bg-white dark:bg-navy-900" }>Copy</button>
+				</div>
+			</div>
+		}
+		@ErrorBanner(p.Error)
+		if len(p.Tokens) == 0 {
 			<p class={ card + " p-4 text-navy-500" }>You have no API tokens.</p>
 		} else {
 			<ul class={ card + " divide-y divide-navy-200 dark:divide-navy-800" }>
-				for _, t := range tokens {
-					<li class="px-4 py-3">
-						<p class="font-medium">{ t.Name }</p>
-						<p class="text-sm text-navy-500">
-							Created { shortTime(t.CreatedAt) } - last used { lastUsed(t.LastUsedAt) }
-						</p>
+				for _, t := range p.Tokens {
+					<li class="flex items-center gap-3 px-4 py-3">
+						<div class="min-w-0 flex-1">
+							<p class="truncate font-medium">{ t.Name }</p>
+							<p class="text-sm text-navy-500">
+								Created { shortTime(t.CreatedAt) } - last used { lastUsed(t.LastUsedAt) }
+							</p>
+						</div>
+						<form hx-post="/settings/tokens/revoke" hx-confirm={ "Revoke " + t.Name + "? Anything using it stops working." } hx-target="#tokens" hx-swap="outerHTML" hx-disable="find button">
+							<input type="hidden" name="name" value={ t.Name }/>
+							<button class={ danger }>Revoke</button>
+						</form>
 					</li>
 				}
 			</ul>
 		}
-		<div class={ card + " mt-6 space-y-2 p-4 text-sm" }>
-			<p>Create or revoke a token on the server:</p>
-			<div class="overflow-x-auto rounded-lg bg-navy-100 p-3 font-mono whitespace-nowrap dark:bg-navy-800">
-				<code class="block">mwga create-token { username } &lt;name&gt;</code>
-				<code class="block">mwga revoke-token { username } &lt;name&gt;</code>
+		<form hx-post="/settings/tokens" hx-target="#tokens" hx-swap="outerHTML" hx-disable="find button" class={ card + " space-y-4 p-4" }>
+			<h2 class="font-semibold">Create a token</h2>
+			@ErrorBanner(p.FormError)
+			<div>
+				<label for="token-name" class={ label }>Name</label>
+				<input id="token-name" name="name" value={ p.Name } placeholder="iphone-shortcuts" required maxlength="64" autocomplete="off" class={ input }/>
 			</div>
-		</div>
-	}
+			<div>
+				<label for="token-password" class={ label }>Current password</label>
+				<input id="token-password" name="password" type="password" required autocomplete="current-password" class={ input }/>
+			</div>
+			<button type="submit" class={ button + " w-full" }>Create token</button>
+		</form>
+		<p class="text-sm text-navy-500">
+			With access to the server, <code class="font-mono">mwga create-token { p.Username } &lt;name&gt;</code> and <code class="font-mono">mwga revoke-token { p.Username } &lt;name&gt;</code> do the same.
+		</p>
+	</div>
 }
