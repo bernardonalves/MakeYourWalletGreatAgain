@@ -31,6 +31,8 @@ commands:
   create-token <user> <name>  create an API token for a user and print it once
   revoke-token <user> <name>  delete one of a user's API tokens
   import-actual <export.zip>  import an Actual Budget export into an empty database
+  delete-account <name>       show what deleting a closed off-budget account removes;
+                              add --yes to back up the database and delete it
 
 environment:
   MWGA_DB    database file (default ./mwga.db)
@@ -119,6 +121,8 @@ func run(ctx context.Context, args []string) error {
 			return err
 		}
 		fmt.Printf("token %q revoked\n", name)
+	case "delete-account":
+		return deleteAccount(ctx, conn, env("MWGA_DB", "mwga.db"), args, os.Stdout)
 	case "import-actual":
 		path, err := arg()
 		if err != nil {
