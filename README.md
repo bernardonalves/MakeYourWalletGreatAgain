@@ -61,6 +61,7 @@ docker run -d --name mwga -p 8080:8080 -v mwga-data:/data git.example.com/exampl
 docker exec -it mwga /mwga create-user <username>
 docker exec mwga /mwga create-token <username> iphone-shortcuts   # optional: users can also make their own in Settings > API tokens
 docker exec mwga /mwga rename-user <old> <new>                     # any user, the admin included
+docker exec mwga /mwga delete-account <name>                       # a closed off-budget account, for good: see docs/operations.md
 
 # Optional, into an empty database only; it must end with "0 mismatches":
 docker cp actual-export.zip mwga:/data/actual-export.zip

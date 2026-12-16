@@ -20,7 +20,7 @@ internal/db/gen (sqlc) --> SQLite (modernc, WAL)
 
 | Package | Owns |
 |---|---|
-| `cmd/mwga` | Subcommands (`serve`, `create-user`, `rename-user`, `create-token`, `revoke-token`, `import-actual`, `version`) and the HTTP server lifecycle. `main.version` is set at build time. |
+| `cmd/mwga` | Subcommands (`serve`, `create-user`, `rename-user`, `create-token`, `revoke-token`, `import-actual`, `delete-account`, `version`) and the HTTP server lifecycle. `main.version` is set at build time. |
 | `internal/db` | Opening SQLite (WAL, `foreign_keys`, `busy_timeout`, `BEGIN IMMEDIATE`) and running the embedded goose migrations on every start. `migrations/` is the schema; `queries/` is sqlc input; `gen/` is sqlc output. |
 | `internal/ledger` | Accounts, cards, transactions, transfers, categories, payees, amount parsing and formatting. All transaction rules live here. |
 | `internal/budget` | The tracking budget: per month and category, budgeted, spent, carried in and balance; budget actions (copy, averages, zero, fill) and rollover settings. |
@@ -43,6 +43,7 @@ The migrations in `internal/db/migrations` are the schema. The invariants worth 
 - **Dates** are `TEXT` `YYYY-MM-DD`; months are `YYYY-MM`.
 - **IDs** are `TEXT` UUIDs. Imported rows keep Actual's ids; new rows use UUIDv7 (`ledger.NewID`).
 - **Transfers** are two transaction rows whose `transfer_id` points at each other. `transfer_id` is `UNIQUE` and its foreign key is `DEFERRABLE INITIALLY DEFERRED`, so both legs are inserted, updated or deleted in one transaction. A transfer row has no payee (`CHECK`).
+- **Deleting an account** (`mwga delete-account`, `ledger.DeleteAccount`) is for closed off-budget accounts only. The other side of each of its transfers stays in its account as a plain transaction paid to a payee named after the deleted account, so no other balance, card balance or budget figure changes. The command writes a `VACUUM INTO` backup first (`db.Backup`).
 - **Off-budget transactions never have a category.** The ledger clears it, and triggers (migration `00003`) make the database refuse it.
 - **Account balances are computed on read** (`SUM(amount)`); nothing derived is stored.
 - **Card balances are stored** (`cards.balance`), never recomputed from transactions. A card belongs to one account for good, and a transaction's card must belong to the transaction's account (triggers, migration `00004`). Deleting a card clears it from its transactions (`ON DELETE SET NULL`).

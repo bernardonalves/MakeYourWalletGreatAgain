@@ -14,6 +14,20 @@ docker start mwga
 
 To restore, stop mwga and copy the files back into the volume.
 
+## Delete an old account
+
+`delete-account` permanently deletes a closed off-budget account, with its cards and transactions. Without `--yes` it only shows what would go:
+
+```sh
+docker exec mwga /mwga delete-account "Old Broker"
+docker exec mwga /mwga delete-account "Old Broker" --yes
+```
+
+- **Transfers:** the other side of each transfer stays in its account, as a plain transaction paid to "Old Broker", so other balances and the budget don't change.
+- **Money left:** accounts closed in mwga hold nothing, but ones imported closed from Actual can; the preview says how much goes with it.
+- **Backup:** with `--yes` it first writes `mwga.db.before-delete-<name>-<date>-<time>` next to the database, while mwga keeps running. To undo, stop mwga and put that file back as `mwga.db` (removing `mwga.db-wal` and `mwga.db-shm`). Delete the backup once you're sure.
+- **Refused:** open accounts and on-budget accounts.
+
 ## Upgrade
 
 1. Back up (above).

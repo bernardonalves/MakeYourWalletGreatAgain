@@ -179,3 +179,9 @@ Each entry records a choice, why it was made, and what it costs. Add one when yo
 - **Why:** each job took about 4.5 minutes on the Raspberry Pi. Most of it was compiling the dependencies from scratch, which the two jobs did twice at the same time, and bcrypt at the default cost was about 90% of the web tests' CPU time.
 - **Cost:** one CI status instead of two. A docs change gets no CI, which never checked docs anyway. Tests no longer run bcrypt at production cost; nothing depends on that.
 
+## 28. Closed off-budget accounts can be deleted for good, from the command line (2026-12-16)
+
+- **Decision:** `mwga delete-account <name>` previews; with `--yes` it writes a `VACUUM INTO` backup and deletes the account, its cards and its transactions in one database transaction. The other side of each transfer stays as a plain transaction paid to a payee named after the account. Spec: [delete-closed-account.md](specs/delete-closed-account.md).
+- **Why:** old accounts (an Actual import's closed broker or savings accounts) clutter the database for good. Keeping the other sides means no other balance or budget figure changes.
+- **Cost:** no undo but the backup file. No web button: it is rare, irreversible, and for whoever runs the server. A closed account imported from Actual can still hold money; the preview shows the amount instead of refusing.
+
