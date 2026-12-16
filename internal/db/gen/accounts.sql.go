@@ -7,7 +7,19 @@ package gen
 
 import (
 	"context"
+	"database/sql"
 )
+
+const countAccountTransactions = `-- name: CountAccountTransactions :one
+SELECT COUNT(*) FROM transactions WHERE account_id = ?
+`
+
+func (q *Queries) CountAccountTransactions(ctx context.Context, accountID string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countAccountTransactions, accountID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
 
 const countAccounts = `-- name: CountAccounts :one
 SELECT COUNT(*) FROM accounts
@@ -40,6 +52,48 @@ func (q *Queries) CreateAccount(ctx context.Context, arg CreateAccountParams) er
 		arg.Closed,
 		arg.SortOrder,
 	)
+	return err
+}
+
+const deleteAccount = `-- name: DeleteAccount :exec
+DELETE FROM accounts WHERE id = ?
+`
+
+func (q *Queries) DeleteAccount(ctx context.Context, id string) error {
+	_, err := q.db.ExecContext(ctx, deleteAccount, id)
+	return err
+}
+
+const deleteAccountCards = `-- name: DeleteAccountCards :exec
+DELETE FROM cards WHERE account_id = ?
+`
+
+func (q *Queries) DeleteAccountCards(ctx context.Context, accountID string) error {
+	_, err := q.db.ExecContext(ctx, deleteAccountCards, accountID)
+	return err
+}
+
+const deleteAccountTransactions = `-- name: DeleteAccountTransactions :exec
+DELETE FROM transactions WHERE account_id = ?
+`
+
+func (q *Queries) DeleteAccountTransactions(ctx context.Context, accountID string) error {
+	_, err := q.db.ExecContext(ctx, deleteAccountTransactions, accountID)
+	return err
+}
+
+const detachTransfer = `-- name: DetachTransfer :exec
+UPDATE transactions SET transfer_id = NULL, payee_id = ? WHERE id = ?
+`
+
+type DetachTransferParams struct {
+	PayeeID sql.NullString
+	ID      string
+}
+
+// Turns a transfer leg into a plain transaction paid to payee_id.
+func (q *Queries) DetachTransfer(ctx context.Context, arg DetachTransferParams) error {
+	_, err := q.db.ExecContext(ctx, detachTransfer, arg.PayeeID, arg.ID)
 	return err
 }
 
@@ -93,6 +147,40 @@ func (q *Queries) GetAccountByName(ctx context.Context, name string) (Account, e
 		&i.SortOrder,
 	)
 	return i, err
+}
+
+const listAccountTransfers = `-- name: ListAccountTransfers :many
+SELECT id, CAST(transfer_id AS TEXT) AS other_id
+FROM transactions WHERE account_id = ? AND transfer_id IS NOT NULL
+`
+
+type ListAccountTransfersRow struct {
+	ID      string
+	OtherID string
+}
+
+// The account's transfer legs and the other leg of each, in another account.
+func (q *Queries) ListAccountTransfers(ctx context.Context, accountID string) ([]ListAccountTransfersRow, error) {
+	rows, err := q.db.QueryContext(ctx, listAccountTransfers, accountID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListAccountTransfersRow
+	for rows.Next() {
+		var i ListAccountTransfersRow
+		if err := rows.Scan(&i.ID, &i.OtherID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listAccountsWithBalances = `-- name: ListAccountsWithBalances :many

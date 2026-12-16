@@ -48,3 +48,10 @@ func migrate(ctx context.Context, conn *sql.DB) error {
 	}
 	return nil
 }
+
+// Backup writes a consistent copy of the whole database to path, which must not
+// exist yet. It works while other connections, such as a running server, write.
+func Backup(ctx context.Context, conn *sql.DB, path string) error {
+	_, err := conn.ExecContext(ctx, "VACUUM INTO ?", path)
+	return err
+}

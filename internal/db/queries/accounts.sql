@@ -32,3 +32,24 @@ UPDATE accounts SET name = ? WHERE id = ?;
 
 -- name: SetAccountClosed :exec
 UPDATE accounts SET closed = ? WHERE id = ?;
+
+-- name: CountAccountTransactions :one
+SELECT COUNT(*) FROM transactions WHERE account_id = ?;
+
+-- name: ListAccountTransfers :many
+-- The account's transfer legs and the other leg of each, in another account.
+SELECT id, CAST(transfer_id AS TEXT) AS other_id
+FROM transactions WHERE account_id = ? AND transfer_id IS NOT NULL;
+
+-- name: DetachTransfer :exec
+-- Turns a transfer leg into a plain transaction paid to payee_id.
+UPDATE transactions SET transfer_id = NULL, payee_id = ? WHERE id = ?;
+
+-- name: DeleteAccountTransactions :exec
+DELETE FROM transactions WHERE account_id = ?;
+
+-- name: DeleteAccountCards :exec
+DELETE FROM cards WHERE account_id = ?;
+
+-- name: DeleteAccount :exec
+DELETE FROM accounts WHERE id = ?;

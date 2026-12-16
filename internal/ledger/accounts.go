@@ -140,3 +140,81 @@ func (l *Ledger) ReopenAccount(ctx context.Context, id string) error {
 	}
 	return l.q().SetAccountClosed(ctx, gen.SetAccountClosedParams{Closed: 0, ID: id})
 }
+
+// Deletion is what deleting an account removes, or removed.
+type Deletion struct {
+	Account      Account
+	Cards        int
+	Transactions int
+	// Transfers to other accounts. Their other side stays, as a plain transaction
+	// paid to a payee named after the deleted account.
+	Transfers int
+}
+
+// AccountDeletion says what DeleteAccount would remove, without changing anything.
+func (l *Ledger) AccountDeletion(ctx context.Context, id string) (Deletion, error) {
+	return deletion(ctx, l.q(), id)
+}
+
+// DeleteAccount permanently deletes a closed off-budget account with its cards and
+// transactions. Closing required a zero balance, and off-budget transactions have no
+// category, so the budget doesn't change; the other side of each transfer stays in
+// its account as a plain transaction, so no other balance changes either.
+func (l *Ledger) DeleteAccount(ctx context.Context, id string) (Deletion, error) {
+	var d Deletion
+	err := l.inTx(ctx, func(q *gen.Queries) error {
+		var err error
+		if d, err = deletion(ctx, q, id); err != nil {
+			return err
+		}
+		transfers, err := q.ListAccountTransfers(ctx, id)
+		if err != nil {
+			return err
+		}
+		if len(transfers) > 0 {
+			payeeID, err := findOrCreatePayee(ctx, q, d.Account.Name)
+			if err != nil {
+				return err
+			}
+			for _, t := range transfers {
+				if err := q.DetachTransfer(ctx, gen.DetachTransferParams{PayeeID: nullString(payeeID), ID: t.OtherID}); err != nil {
+					return err
+				}
+			}
+		}
+		if err := q.DeleteAccountTransactions(ctx, id); err != nil {
+			return err
+		}
+		if err := q.DeleteAccountCards(ctx, id); err != nil {
+			return err
+		}
+		return q.DeleteAccount(ctx, id)
+	})
+	return d, err
+}
+
+func deletion(ctx context.Context, q *gen.Queries, id string) (Deletion, error) {
+	a, err := loadAccount(ctx, q, id)
+	if err != nil {
+		return Deletion{}, err
+	}
+	if !a.Closed {
+		return Deletion{}, invalid("account", "%s is open; close it first", a.Name)
+	}
+	if a.OnBudget {
+		return Deletion{}, invalid("account", "%s is on budget; only off-budget accounts can be deleted", a.Name)
+	}
+	cards, err := q.ListAccountCards(ctx, id)
+	if err != nil {
+		return Deletion{}, err
+	}
+	n, err := q.CountAccountTransactions(ctx, id)
+	if err != nil {
+		return Deletion{}, err
+	}
+	transfers, err := q.ListAccountTransfers(ctx, id)
+	if err != nil {
+		return Deletion{}, err
+	}
+	return Deletion{Account: a, Cards: len(cards), Transactions: int(n), Transfers: len(transfers)}, nil
+}

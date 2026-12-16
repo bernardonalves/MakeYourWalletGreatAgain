@@ -149,3 +149,27 @@ func TestMigrationGivesEverythingToTheFirstUser(t *testing.T) {
 		t.Fatalf("up again: %v", err)
 	}
 }
+
+func TestBackup(t *testing.T) {
+	ctx := context.Background()
+	conn := OpenTest(t)
+	if _, err := conn.Exec(`INSERT INTO accounts (id, name, sort_order) VALUES ('a', 'Checking', 1)`); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "copy.db")
+	if err := Backup(ctx, conn, path); err != nil {
+		t.Fatal(err)
+	}
+	if err := Backup(ctx, conn, path); err == nil {
+		t.Fatal("backing up over an existing file worked")
+	}
+	copied, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer copied.Close()
+	var name string
+	if err := copied.QueryRow(`SELECT name FROM accounts WHERE id = 'a'`).Scan(&name); err != nil || name != "Checking" {
+		t.Fatalf("copy: %q %v", name, err)
+	}
+}
