@@ -1,6 +1,8 @@
 /mwga
 /mwga.db
 /mwga.db-*
+# Backups written by "mwga delete-account", next to the database.
+/mwga.db.*
 .DS_Store
 coverage.out
 coverage.filtered.out
