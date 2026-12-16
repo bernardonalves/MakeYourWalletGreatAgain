@@ -32,7 +32,9 @@ func newTestServer(t *testing.T) testServer {
 	if err := a.CreateUser(context.Background(), "me", "pw"); err != nil {
 		t.Fatal(err)
 	}
-	ts := testServer{h: New(ledger.New(conn), a, budget.New(conn), stats.New(conn)).Handler(), l: ledger.New(conn), b: budget.New(conn), a: a}
+	srv := New(ledger.New(conn), a, budget.New(conn), stats.New(conn))
+	srv.Version = "v9.9.9-test"
+	ts := testServer{h: srv.Handler(), l: ledger.New(conn), b: budget.New(conn), a: a}
 
 	rec := ts.post(t, "/login", url.Values{"username": {"me"}, "password": {"pw"}})
 	if rec.Code != http.StatusSeeOther {
@@ -758,5 +760,17 @@ func TestBudgetingSwitch(t *testing.T) {
 	ts.post(t, "/budget/2026-01/budgeting", url.Values{"on": {"1"}})
 	if body := get("/budget/2026-01"); !strings.Contains(body, `name="amount" value="100.00"`) {
 		t.Fatal("budget amount not back after turning budgeting on")
+	}
+}
+
+func TestVersionUnderProfile(t *testing.T) {
+	ts := newTestServer(t)
+	// The sidebar on every page, and the profile card on the phone's Settings page.
+	body := ts.do(t, httptest.NewRequest(http.MethodGet, "/settings", nil)).Body.String()
+	if n := strings.Count(body, ">mwga v9.9.9-test</p>"); n != 2 {
+		t.Fatalf("version shown %d times on Settings, want 2", n)
+	}
+	if !strings.Contains(ts.do(t, httptest.NewRequest(http.MethodGet, "/budget/2026-12", nil)).Body.String(), ">mwga v9.9.9-test</p>") {
+		t.Fatal("no version in the sidebar")
 	}
 }

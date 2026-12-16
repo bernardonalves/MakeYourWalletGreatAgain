@@ -21,16 +21,19 @@ templ Settings(username string, admin bool) {
 			@settingsLink("/settings/password", "Change password")
 			@settingsLink("/settings/tokens", "API tokens")
 		</ul>
-		<div class={ card + " flex items-center gap-3 p-4" }>
-			<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" class="size-8 shrink-0 text-navy-400" aria-hidden="true">
-				<circle cx="12" cy="12" r="10"></circle>
-				<circle cx="12" cy="10" r="3.25"></circle>
-				<path d="M5.5 19c1.5-2.4 3.8-3.6 6.5-3.6s5 1.2 6.5 3.6" stroke-linecap="round"></path>
-			</svg>
-			<span class="min-w-0 flex-1 truncate">{ username }</span>
-			<form method="post" action="/logout">
-				<button class={ subtle }>Log out</button>
-			</form>
+		<div class={ card }>
+			<div class="flex items-center gap-3 p-4">
+				<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" class="size-8 shrink-0 text-navy-400" aria-hidden="true">
+					<circle cx="12" cy="12" r="10"></circle>
+					<circle cx="12" cy="10" r="3.25"></circle>
+					<path d="M5.5 19c1.5-2.4 3.8-3.6 6.5-3.6s5 1.2 6.5 3.6" stroke-linecap="round"></path>
+				</svg>
+				<span class="min-w-0 flex-1 truncate">{ username }</span>
+				<form method="post" action="/logout">
+					<button class={ subtle }>Log out</button>
+				</form>
+			</div>
+			@version("border-t border-navy-200 px-4 py-2 text-xs text-navy-500 dark:border-navy-800")
 		</div>
 	}
 }

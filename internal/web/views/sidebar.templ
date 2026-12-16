@@ -15,6 +15,7 @@ type Sidebar struct {
 	Admin    bool // only the admin sees People
 	Path     string
 	Accounts []ledger.Account // open accounts only
+	Version  string           // the running build, shown under the profile
 }
 
 type sidebarKey struct{}
@@ -87,7 +88,7 @@ templ sidebar(s *Sidebar) {
 		<div class="grid grid-cols-2 gap-2 border-t border-navy-800 px-3 py-3">
 			@displayToggles(toggleButton)
 		</div>
-		<div class="flex items-center gap-3 border-t border-navy-800 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+		<div class={ "flex items-center gap-3 border-t border-navy-800 px-4 py-3", templ.KV("pb-[max(0.75rem,env(safe-area-inset-bottom))]", s.Version == "") }>
 			<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" class="size-8 shrink-0 text-navy-400" aria-hidden="true">
 				<circle cx="12" cy="12" r="10"></circle>
 				<circle cx="12" cy="10" r="3.25"></circle>
@@ -98,7 +99,16 @@ templ sidebar(s *Sidebar) {
 				<button class="rounded-md px-2 py-1 text-sm text-navy-300 hover:bg-navy-800 hover:text-white">Log out</button>
 			</form>
 		</div>
+		@version("border-t border-navy-800 px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] text-xs text-navy-500")
 	</div>
+}
+
+// version is the line under the profile with the build this instance runs, like
+// "mwga v0.2.2" ("mwga dev" for a local build).
+templ version(class string) {
+	if s := sidebarFrom(ctx); s != nil && s.Version != "" {
+		<p class={ class }>mwga { s.Version }</p>
+	}
 }
 
 // displayToggles switches light/dark mode and hides amounts; app.js handles the clicks.

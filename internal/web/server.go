@@ -35,6 +35,8 @@ type Server struct {
 	stats  *stats.Stats
 	// Dev drops the Secure cookie flag so login works over plain http://localhost.
 	Dev bool
+	// Version is the build shown under the profile ("v0.2.2", or "dev" locally).
+	Version string
 }
 
 func New(l *ledger.Ledger, a *auth.Service, b *budget.Budget, st *stats.Stats) *Server {
@@ -275,7 +277,7 @@ func (s *Server) pageContext(r *http.Request) context.Context {
 		slog.Error("sidebar accounts", "err", err)
 		return ctx
 	}
-	return views.WithSidebar(ctx, &views.Sidebar{Username: u.Username, Admin: u.Admin, Path: r.URL.Path, Accounts: views.OpenAccounts(accounts)})
+	return views.WithSidebar(ctx, &views.Sidebar{Username: u.Username, Admin: u.Admin, Path: r.URL.Path, Accounts: views.OpenAccounts(accounts), Version: s.Version})
 }
 
 // sidebarAccounts is the sidebar's account list as an out-of-band update, sent
