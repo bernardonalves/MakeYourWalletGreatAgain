@@ -556,7 +556,7 @@ func sidebar(s *Sidebar) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = version("border-t border-navy-800 px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] text-xs text-navy-500").Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = version("border-t border-navy-800 px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] text-right text-xs text-navy-500").Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

@@ -295,7 +295,7 @@ func Settings(username string, admin bool) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = version("border-t border-navy-200 px-4 py-2 text-xs text-navy-500 dark:border-navy-800").Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = version("border-t border-navy-200 px-4 py-2 text-right text-xs text-navy-500 dark:border-navy-800").Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
