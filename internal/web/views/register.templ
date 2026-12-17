@@ -92,17 +92,15 @@ templ RegisterBody(p RegisterPage) {
 						<span class="absolute top-2 right-2 size-2 rounded-full bg-amber-500" title="The cards don't add up to the account balance"></span>
 					}
 				</button>
-			}
-			<button type="button" data-dialog="account-settings" class={ tile + " " + tileOutline }>
-				@iconSettings()
-				<span>Account<br/>Settings</span>
-			</button>
-			if !p.Account.Closed {
 				<a href={ templ.URL("/accounts/" + p.Account.ID + "/reconcile") } class={ tile + " " + tileOutline }>
 					@iconLock()
 					<span>Reconcile</span>
 				</a>
 			}
+			<button type="button" data-dialog="account-settings" class={ tile + " " + tileOutline }>
+				@iconSettings()
+				<span>Account<br/>Settings</span>
+			</button>
 		</div>
 		if !p.Account.Closed {
 			<div class="hidden cards-open:block">
