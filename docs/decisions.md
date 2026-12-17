@@ -202,3 +202,11 @@ Each entry records a choice, why it was made, and what it costs. Add one when yo
   - a transfer between two budgets takes a category on each side, entered from each side's register;
   - the budget picked is per browser, so a link opened on another device can show another budget (the Combined view names its budget in the URL).
 
+## 31. Import an Actual budget into an empty mwga budget (2026-12-17)
+
+- **Decision:** an Actual export can be imported into any empty open budget, from Settings > Budgets (admin) or `import-actual --budget`, next to existing data. Off-budget accounts and payees are shared; a payee whose name mwga already has is merged into it; an account name already used refuses the import. Spec: [import-actual-into-budget.md](specs/import-actual-into-budget.md).
+- **Why:** with several budgets (decision 30), the owner can bring each Actual budget file into its own mwga budget.
+- **Cost:**
+  - Actual starts every budget file with the same category ids, so a group, category or payee whose id is taken gets a new id, and the import keeps a map from Actual's ids for the budget check. Only account and transaction ids tell that an export was imported before;
+  - merging into a budget that already has data, and updating an earlier import from a newer export, are not supported: the target must be empty.
+

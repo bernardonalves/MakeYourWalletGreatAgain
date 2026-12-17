@@ -120,11 +120,15 @@ The migrations in `internal/db/migrations` are the schema. The invariants worth 
 
 ## Importer
 
-`import-actual` copies alive rows from Actual's `db.sqlite`.
+`import-actual` copies alive rows from Actual's `db.sqlite` into an empty budget: the Default budget of an empty database (`actual.Import`), or with `--budget <name>` or Settings > Budgets > **Import from Actual** (`/budgets/{id}/import`, admin only, for budgets with no accounts and no groups) any empty budget next to existing data (`actual.ImportInto`, [spec](specs/import-actual-into-budget.md)).
+- **Where things go:** on-budget accounts and every group into the target budget; off-budget accounts off budget; payees shared, and a payee whose name mwga already has is merged into it.
+- **Ids:** rows keep Actual's ids. Actual starts every budget file with the same category ids, so a group, category or payee whose id mwga already uses gets a new one (`dataset.renamed`, applied on write and in the budget check). An account or transaction id already in mwga means the export was imported before: refused.
+- **Refusals** (`actual.Refusal`): a budget that is closed or not empty, an account name already used, an export imported before, an export mwga can't read. They come before anything is written; the web shows them on the form with 422.
 - **Payees and categories** are resolved through Actual's `payee_mapping` and `category_mapping`, the same way Actual's own views do.
 - **Data shape:** it refuses to import split transactions or duplicate names. Transfers are re-linked into pairs, and off-budget categories are cleared.
 - **Budgets:** it imports budget amounts and converts Actual's per-month rollover flags into change points. It reports rollovers that stop only because Actual never saved later months.
-- **Checks:** it ends with a per-account balance comparison and a budget comparison for every category and month, recomputed from Actual's tables with Actual's rules. Both must print `0 mismatches`.
+- **Checks:** it ends with a per-account balance comparison for the imported accounts and a budget comparison for every category and month of the target budget, recomputed from Actual's tables with Actual's rules. Both must print `0 mismatches`; the web shows a green notice or the differences.
+- **Tests** build small exports with `importer/actual/actualtest`.
 
 **Actual CSV import** ([spec](specs/actual-csv-import.md)) brings in one account at any time, from the CSV that Actual's account menu exports. It runs from the New account page (`POST /accounts/import`, creating the account) or from Account Settings (`POST /accounts/{id}/import`).
 - **Parsing:** `actualcsv.Parse` reads columns by name, drops the byte order mark and Actual's `'` formula guard, skips split parents and keeps their parts, and refuses a file with more than one account.

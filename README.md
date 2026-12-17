@@ -26,7 +26,7 @@ So we did something nobody thought was possible. One server. A very strong serve
 - **Statistics:** every month as a beautiful Sankey. Income flows into your groups, your groups into categories, and what's left is Saved. Look at everyone, at shared money, or at one person. Many people are saying it's the most beautiful chart they've ever seen.
 - **Tracking budget:** budgeted, spent and balance for every category, every month. Rollover that actually rolls over, not like the other guys, where it quietly stopped after a year. Don't want to budget? Turn it off and just see what you spend in every category. Your choice. Total freedom.
 - **Edit everything in place:** tap a transaction, a budget amount, a category, and change it right there. No running around between pages. Very efficient.
-- **Import from Actual:** brings over accounts, categories, payees, transactions, budgets and rollovers, then checks every balance and every budget month against Actual. It has to say "0 mismatches". Perfect import, totally perfect.
+- **Import from Actual:** brings over accounts, categories, payees, transactions, budgets and rollovers, then checks every balance and every budget month against Actual. It has to say "0 mismatches". Got more than one Actual budget? Make a budget in mwga for each and import them one by one, from Settings > Budgets. Perfect import, totally perfect.
 - **One account at a time, from Actual's CSV:** export an account from its menu in Actual, then pick the file on the New account page, or in an account's settings to add what's new. Already there? Skipped. No duplicates. We don't do duplicates.
 - **On your iPhone:** install it from Safari's "Add to Home Screen". Bottom tabs: Accounts, Budget, Home, Add, Statistics. Settings is a button on Home. Home is the logo and one of the great quotes, a different one every time. Beautiful.
 - **Apple Shortcuts:** a JSON API with tokens, which everyone makes for themselves in Settings, no server access needed. Add a transaction without even opening the app. Tap your card, pick the account and category, done: [here's how](docs/iphone-shortcut.md). Trigger running late? Screenshot the payment in Wallet and share it; the shortcut reads the amount, the store and the date right off the picture. Incredible.
@@ -65,7 +65,7 @@ docker exec mwga /mwga create-token <username> iphone-shortcuts   # optional: us
 docker exec mwga /mwga rename-user <old> <new>                     # any user, the admin included
 docker exec mwga /mwga delete-account <name>                       # a closed off-budget account, for good: see docs/operations.md
 
-# Optional, into an empty database only; it must end with "0 mismatches":
+# Optional, into an empty database (or add --budget <name> for an empty budget); it must end with "0 mismatches":
 docker cp actual-export.zip mwga:/data/actual-export.zip
 docker exec mwga /mwga import-actual /data/actual-export.zip
 ```
@@ -77,7 +77,7 @@ Put it behind a TLS proxy that forwards the `Host` header. Set `TZ` (for example
 ```sh
 mise exec -- go build -o mwga ./cmd/mwga     # cross-compile with GOOS=linux GOARCH=amd64 (pure Go, no C compiler)
 ./mwga create-user <username>
-./mwga import-actual <actual-export.zip>
+./mwga import-actual <actual-export.zip>   # an empty database; --budget <name> for an empty budget
 ./mwga serve
 ```
 

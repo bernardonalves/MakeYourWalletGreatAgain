@@ -15,7 +15,7 @@ Out of scope:
 4. An import that can't be done changes nothing and says why:
    - the budget isn't empty;
    - an account name is already used in mwga (the names are listed);
-   - the export is already imported (its ids are in mwga).
+   - the export is already imported (its account or transaction ids are in mwga).
 5. `mise run lint`, `mise run check-generated` and `mise run coverage` pass, and importing the owner's export into a new budget on a copy of their database prints 0 mismatches and leaves the Default budget's months identical.
 
 ## Decisions
@@ -27,7 +27,7 @@ Out of scope:
 | Where things go | On-budget accounts, groups, categories, amounts and rollovers: the target budget. Off-budget accounts: off budget, shared like the others. Payees: shared. | The way budgets split the data |
 | Payees | An Actual payee whose name (any case) is already in mwga is merged into it: its transactions use mwga's payee. Others are added. The result lists the merges. | Payee names are unique in mwga, and "Amazon" is the same shop in both |
 | Account names | A name already used by any mwga account (any case) refuses the import, listing every clash. | Account names are unique in the instance, and guessing a new name would hide the clash |
-| Ids | Imported rows keep Actual's ids, as today. If any of them is already in mwga, the export was imported before: refused. | Importing the same budget twice would duplicate every transaction |
+| Ids | Imported rows keep Actual's ids, as today. An account or transaction id already in mwga means the export was imported before: refused. A group, category or payee id already in mwga gets a new id. (Built this way after the owner's second export shared 2 group and 5 category ids with the first: Actual starts every budget file with the same category ids.) | Importing the same budget twice would duplicate every transaction |
 | Who and added by | Shared, and no added by, as today's import. | Actual has neither |
 | The budget's budgeting setting | Left as it is. | Actual's file doesn't say how the owner wants it shown in mwga |
 | Checks | The balance check covers the imported accounts only; the budget check covers the target budget. Same report as today. | Other accounts aren't in the export |
