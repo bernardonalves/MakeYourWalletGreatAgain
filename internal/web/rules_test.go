@@ -63,6 +63,9 @@ func TestRulesPages(t *testing.T) {
 	if tx, _ := ts.l.Transaction(ctx, old); tx.PayeeName != "Continente" || tx.CategoryID != groceries {
 		t.Fatalf("applied: %q %q", tx.PayeeName, tx.CategoryID)
 	}
+	if b := getAs(ts, ts.cookie, "/rules/"+id+"?done=applied&n=1").Body.String(); !strings.Contains(b, "Applied to 1 transaction.") || !strings.Contains(b, "No existing transaction would change") {
+		t.Fatalf("after applying: %s", b)
+	}
 
 	// Make a rule from a transaction's editor.
 	other, _, _ := ts.l.CreateTransaction(ctx, ledger.TxInput{AccountID: chk, Date: "2026-12-03", Amount: -5, PayeeName: "Cafe", CategoryID: groceries})

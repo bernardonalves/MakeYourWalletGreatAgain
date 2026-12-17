@@ -81,7 +81,10 @@ func (s *Server) editRule(w http.ResponseWriter, r *http.Request) {
 	case "saved":
 		p.Notice = "Saved. New transactions get it from now on."
 	case "applied":
-		p.Notice = "Applied to " + r.URL.Query().Get("n") + " transactions."
+		p.Notice = "Applied to 1 transaction."
+		if n := r.URL.Query().Get("n"); n != "1" {
+			p.Notice = "Applied to " + n + " transactions."
+		}
 	}
 	s.renderRule(w, r, http.StatusOK, p)
 }

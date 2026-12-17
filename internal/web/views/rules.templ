@@ -122,7 +122,7 @@ templ RuleEditor(p RulePage) {
 			<section class={ card + " space-y-3 p-4" }>
 				<div class="flex flex-wrap items-center gap-2 text-sm">
 					<span class="font-medium">If</span>
-					<select name="match" aria-label="Match" class={ input + " w-auto py-1.5" }>
+					<select name="match" aria-label="Match" class="rounded-lg border border-navy-300 bg-white px-2 py-1.5 text-base dark:border-navy-700 dark:bg-navy-900">
 						<option value="all" selected?={ !p.Form.MatchAny }>all</option>
 						<option value="any" selected?={ p.Form.MatchAny }>any</option>
 					</select>
@@ -187,12 +187,13 @@ func groupLabel(b BudgetCategories, g ledger.CategoryGroup, many bool) string {
 
 // RuleConditions is one row per condition, swapped as a whole when a field changes
 // or a row is added or removed (POST /rules/form). Every row sends field, op, value
-// and account, so the four lists stay in step.
+// and account, so the four lists stay in step. A row is one line on wide screens;
+// on phones the text (or the account) goes under the field and operator.
 templ RuleConditions(f RuleForm, o RuleOptions) {
 	<div id="rule-conditions" class="space-y-2">
 		for i, c := range f.Conditions {
-			<div class="flex flex-wrap items-center gap-2">
-				<select name="field" aria-label="Field" hx-post="/rules/form" hx-include="closest form" hx-target="#rule-conditions" hx-swap="outerHTML" class={ input + " w-auto py-1.5" }>
+			<div class="grid grid-cols-[1fr_1fr_auto] items-center gap-2 sm:grid-cols-[9rem_9rem_1fr_auto]">
+				<select name="field" aria-label="Field" hx-post="/rules/form" hx-include="closest form" hx-target="#rule-conditions" hx-swap="outerHTML" class={ input + " py-2" }>
 					<option value="payee" selected?={ c.Field == "payee" }>Payee</option>
 					<option value="notes" selected?={ c.Field == "notes" }>Notes</option>
 					<option value="account" selected?={ c.Field == "account" }>Account</option>
@@ -200,19 +201,19 @@ templ RuleConditions(f RuleForm, o RuleOptions) {
 				if c.Field == "account" {
 					<input type="hidden" name="op" value="is"/>
 					<input type="hidden" name="value" value=""/>
-					<span class="text-sm">is</span>
-					<select name="account" aria-label="Account" class={ input + " w-auto min-w-0 flex-1 py-1.5" }>
+					<span class="px-1 text-sm">is</span>
+					<select name="account" aria-label="Account" class={ input + " order-1 col-span-3 py-2 sm:order-none sm:col-span-1" }>
 						for _, a := range o.Accounts {
 							<option value={ a.ID } selected?={ a.ID == c.AccountID }>{ a.Name }</option>
 						}
 					</select>
 				} else {
-					<select name="op" aria-label="Operator" class={ input + " w-auto py-1.5" }>
+					<select name="op" aria-label="Operator" class={ input + " py-2" }>
 						<option value="contains" selected?={ c.Op == "contains" }>contains</option>
 						<option value="is" selected?={ c.Op == "is" }>is</option>
 						<option value="starts_with" selected?={ c.Op == "starts_with" }>starts with</option>
 					</select>
-					<input name="value" value={ c.Value } aria-label="Text" autocomplete="off" class={ input + " w-auto min-w-0 flex-1 py-1.5" }/>
+					<input name="value" value={ c.Value } aria-label="Text" autocomplete="off" class={ input + " order-1 col-span-3 py-2 sm:order-none sm:col-span-1" }/>
 					<input type="hidden" name="account" value=""/>
 				}
 				if len(f.Conditions) > 1 {
