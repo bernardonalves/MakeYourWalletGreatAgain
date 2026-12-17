@@ -192,3 +192,61 @@ func TestVisibleCategories(t *testing.T) {
 		t.Fatalf("visible categories: %v", got)
 	}
 }
+
+// Categories come from the account's budget; without one, from the Default budget,
+// which is what Shortcuts from before budgets ask for. Transactions look the
+// category up in their account's budget.
+func TestCategoriesPerBudget(t *testing.T) {
+	x := setup(t)
+	ctx := context.Background()
+	side, _ := x.l.CreateBudget(ctx, "Side")
+	x.l.CreateAccount(ctx, ledger.NewAccount{Name: "Side bank", BudgetID: side})
+	x.l.CreateAccount(ctx, ledger.NewAccount{Name: "Broker"})
+	food, _ := x.l.CreateCategoryGroup(ctx, ledger.DefaultBudget, "Food", false)
+	x.l.CreateCategory(ctx, food, "Groceries")
+	sideFood, _ := x.l.CreateCategoryGroup(ctx, side, "Food", false)
+	x.l.CreateCategory(ctx, sideFood, "Groceries")
+	x.l.CreateCategory(ctx, sideFood, "Tools")
+
+	list := func(path string) (int, []string) {
+		req := httptest.NewRequest("GET", path, nil)
+		req.Header.Set("Authorization", "Bearer "+x.token)
+		rec := httptest.NewRecorder()
+		x.h.ServeHTTP(rec, req)
+		var out []struct{ Name string }
+		json.Unmarshal(rec.Body.Bytes(), &out)
+		var n []string
+		for _, c := range out {
+			n = append(n, c.Name)
+		}
+		return rec.Code, n
+	}
+	for path, want := range map[string]string{
+		"/categories":                     "Groceries",
+		"/categories?account=Checking":    "Groceries",
+		"/categories?account=side%20bank": "Groceries,Tools",
+		"/categories?account=Broker":      "",
+	} {
+		if code, got := list(path); code != http.StatusOK || strings.Join(got, ",") != want {
+			t.Errorf("%s: %d %v, want %q", path, code, got, want)
+		}
+	}
+	if code, _ := list("/categories?account=nope"); code != http.StatusUnprocessableEntity {
+		t.Errorf("unknown account: %d", code)
+	}
+
+	code, out := x.call(t, "POST", "/transactions", `{"account":"Side bank","amount":-5,"category":"Tools"}`, x.token)
+	if code != http.StatusCreated || out["category"] == "" {
+		t.Fatalf("Tools in Side: %d %v", code, out)
+	}
+	if code, out := x.call(t, "POST", "/transactions", `{"account":"Checking","amount":-5,"category":"Tools"}`, x.token); code != http.StatusUnprocessableEntity {
+		t.Fatalf("Side's category for a Default account: %d %v", code, out)
+	}
+	req := httptest.NewRequest("GET", "/accounts", nil)
+	req.Header.Set("Authorization", "Bearer "+x.token)
+	rec := httptest.NewRecorder()
+	x.h.ServeHTTP(rec, req)
+	if !strings.Contains(rec.Body.String(), `"name":"Side bank","on_budget":true,"budget":"Side"`) || strings.Contains(rec.Body.String(), `"name":"Broker","on_budget":false,"budget"`) {
+		t.Fatalf("accounts: %s", rec.Body.String())
+	}
+}

@@ -183,3 +183,22 @@ document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
   document.querySelectorAll("details[data-dropdown][open]").forEach((d) => (d.open = false));
 });
+
+// Copy categories ([data-copy-tree]): All ticks every category, a group ticks its
+// categories, and each category keeps its group and All in step. Only the category
+// boxes are sent.
+document.addEventListener("change", (e) => {
+  const tree = e.target.closest("[data-copy-tree]");
+  if (!tree) return;
+  const cats = [...tree.querySelectorAll("input[name=category]")];
+  if (e.target.matches("[data-check-all]")) {
+    cats.forEach((c) => (c.checked = e.target.checked));
+  } else if (e.target.dataset.checkGroup) {
+    cats.filter((c) => c.dataset.group === e.target.dataset.checkGroup).forEach((c) => (c.checked = e.target.checked));
+  }
+  tree.querySelectorAll("[data-check-group]").forEach((g) => {
+    const mine = cats.filter((c) => c.dataset.group === g.dataset.checkGroup);
+    g.checked = mine.length > 0 && mine.every((c) => c.checked);
+  });
+  tree.querySelector("[data-check-all]").checked = cats.length > 0 && cats.every((c) => c.checked);
+});

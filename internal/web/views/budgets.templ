@@ -23,3 +23,128 @@ templ BudgetPicker(current ledger.Budget, budgets []ledger.Budget, back string) 
 func budgetVals(id string) string {
 	return `{"budget":"` + id + `"}`
 }
+
+// BudgetsPage is Settings > Budgets, for the admin: the open budgets (rename,
+// reorder, close, copy categories), the closed ones (reopen), and adding one.
+type BudgetsPage struct {
+	Budgets []ledger.Budget // open first, then closed
+	Notice  string          // after copying categories
+	Error   string
+}
+
+templ Budgets(p BudgetsPage) {
+	@Layout("Budgets", true) {
+		<h1 class="mb-1 text-xl font-semibold">Budgets</h1>
+		<p class="mb-4 text-sm text-navy-500">Each budget has its own accounts, categories and monthly amounts. Everyone sees every budget; off-budget accounts and payees are shared.</p>
+		@BudgetsBody(p)
+	}
+}
+
+// BudgetsBody is swapped as a whole after every change.
+templ BudgetsBody(p BudgetsPage) {
+	<div id="budgets" class="space-y-4">
+		if p.Notice != "" {
+			<p role="status" class="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-900 ring-1 ring-emerald-200 dark:bg-emerald-950 dark:text-emerald-200 dark:ring-emerald-900">{ p.Notice }</p>
+		}
+		@ErrorBanner(p.Error)
+		<ul class={ card + " divide-y divide-navy-200 dark:divide-navy-800" }>
+			for _, b := range p.Budgets {
+				if !b.Closed {
+					<li class="space-y-2 px-4 py-3">
+						<div class="flex items-center gap-2">
+							<form hx-post={ "/budgets/" + b.ID } hx-trigger="change" hx-target="#budgets" hx-swap="outerHTML" class="min-w-0 flex-1">
+								<input name="name" value={ b.Name } required aria-label="Budget name" class="w-full rounded-lg border border-transparent bg-transparent px-1 py-1 font-medium hover:border-navy-300 focus:border-navy-300 dark:hover:border-navy-700"/>
+							</form>
+							<button type="button" hx-post={ "/budgets/" + b.ID + "/move" } hx-vals={ `{"dir":"up"}` } hx-target="#budgets" hx-swap="outerHTML" aria-label="Move up" class="rounded px-2 py-1 text-navy-500">&uarr;</button>
+							<button type="button" hx-post={ "/budgets/" + b.ID + "/move" } hx-vals={ `{"dir":"down"}` } hx-target="#budgets" hx-swap="outerHTML" aria-label="Move down" class="rounded px-2 py-1 text-navy-500">&darr;</button>
+						</div>
+						<div class="flex flex-wrap gap-2 px-1">
+							<a href={ templ.URL("/budgets/" + b.ID + "/copy") } class={ subtle }>Copy categories</a>
+							<button type="button" hx-post={ "/budgets/" + b.ID + "/close" } hx-confirm={ "Close " + b.Name + "? It leaves the menus; nothing in it is deleted, and it can be reopened." } hx-target="#budgets" hx-swap="outerHTML" class={ subtle }>Close</button>
+						</div>
+					</li>
+				}
+			}
+		</ul>
+		if closed := closedBudgets(p.Budgets); len(closed) > 0 {
+			<h2 class="px-1 text-sm font-medium text-navy-500">Closed</h2>
+			<ul class={ card + " divide-y divide-navy-200 dark:divide-navy-800" }>
+				for _, b := range closed {
+					<li class="flex items-center justify-between gap-2 px-4 py-3">
+						<span class="truncate text-navy-500">{ b.Name }</span>
+						<button type="button" hx-post={ "/budgets/" + b.ID + "/reopen" } hx-target="#budgets" hx-swap="outerHTML" class={ subtle }>Reopen</button>
+					</li>
+				}
+			</ul>
+		}
+		<form hx-post="/budgets" hx-target="#budgets" hx-swap="outerHTML" hx-disable="find button" class="flex gap-2">
+			<input name="name" placeholder="New budget" required aria-label="New budget name" class={ input }/>
+			<button class={ button }>Add</button>
+		</form>
+	</div>
+}
+
+func closedBudgets(budgets []ledger.Budget) []ledger.Budget {
+	var out []ledger.Budget
+	for _, b := range budgets {
+		if b.Closed {
+			out = append(out, b)
+		}
+	}
+	return out
+}
+
+// CopyPage picks another budget's categories to copy into one budget: All, a group
+// (which ticks its categories, see app.js) or single categories.
+type CopyPage struct {
+	To      ledger.Budget
+	From    ledger.Budget
+	Sources []ledger.Budget // every other budget, closed ones too
+	Groups  []ledger.CategoryGroup
+	Error   string
+}
+
+templ CopyCategories(p CopyPage) {
+	@Layout("Copy categories", true) {
+		<h1 class="mb-1 text-xl font-semibold">Copy categories into { p.To.Name }</h1>
+		<p class="mb-4 text-sm text-navy-500">Names, order and hidden categories are copied; amounts are not. Groups and categories { p.To.Name } already has are kept, not duplicated.</p>
+		@ErrorBanner(p.Error)
+		if len(p.Sources) == 0 {
+			<p class={ card + " p-4 text-navy-500" }>There is no other budget to copy from.</p>
+		} else {
+			<nav aria-label="Copy from" class="mb-4 flex flex-wrap items-center gap-2">
+				<span class="text-sm text-navy-500">From</span>
+				for _, s := range p.Sources {
+					<a href={ templ.URL("/budgets/" + p.To.ID + "/copy?from=" + s.ID) } aria-current={ ariaCurrent(s.ID == p.From.ID) } class={ whoPill(s.ID == p.From.ID) }>{ s.Name }</a>
+				}
+			</nav>
+			<form method="post" action={ templ.SafeURL("/budgets/" + p.To.ID + "/copy") } data-copy-tree class="space-y-4">
+				<input type="hidden" name="from" value={ p.From.ID }/>
+				<div class={ card + " p-2" }>
+					<label class="flex cursor-pointer items-center gap-2 rounded px-2 py-2 font-medium hover:bg-navy-100 dark:hover:bg-navy-800">
+						<input type="checkbox" data-check-all class="size-4 accent-navy-700 dark:accent-navy-400"/>
+						All
+					</label>
+					for _, g := range p.Groups {
+						<div class="border-t border-navy-200 pt-1 dark:border-navy-800">
+							<label class="flex cursor-pointer items-center gap-2 rounded px-2 py-2 font-medium hover:bg-navy-100 dark:hover:bg-navy-800">
+								<input type="checkbox" data-check-group={ g.ID } class="size-4 accent-navy-700 dark:accent-navy-400"/>
+								{ hiddenLabel(g.Name, g.Hidden) }
+							</label>
+							for _, c := range g.Categories {
+								<label class="flex cursor-pointer items-center gap-2 rounded py-1.5 pr-2 pl-8 hover:bg-navy-100 dark:hover:bg-navy-800">
+									<input type="checkbox" name="category" value={ c.ID } data-group={ g.ID } class="size-4 accent-navy-700 dark:accent-navy-400"/>
+									{ hiddenLabel(c.Name, c.Hidden) }
+								</label>
+							}
+						</div>
+					}
+				</div>
+				<div class="flex gap-2">
+					<button class={ button + " flex-1" }>Copy</button>
+					<a href="/budgets" class={ subtle + " flex items-center" }>Cancel</a>
+				</div>
+			</form>
+		}
+	}
+}

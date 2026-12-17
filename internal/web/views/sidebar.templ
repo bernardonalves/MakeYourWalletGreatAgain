@@ -72,6 +72,7 @@ templ sidebar(s *Sidebar) {
 					<a href="/payees" class={ subItem(strings.HasPrefix(s.Path, "/payees")) }>Payees</a>
 					if s.Admin {
 						<a href="/people" class={ subItem(s.Path == "/people") }>People</a>
+						<a href="/budgets" class={ subItem(strings.HasPrefix(s.Path, "/budgets")) }>Budgets</a>
 					}
 					<a href="/settings/password" class={ subItem(s.Path == "/settings/password") }>Password</a>
 					<a href="/settings/tokens" class={ subItem(s.Path == "/settings/tokens") }>API tokens</a>
@@ -308,7 +309,7 @@ func accountItem(active bool) string {
 }
 
 func settingsActive(path string) bool {
-	return strings.HasPrefix(path, "/settings") || strings.HasPrefix(path, "/categories") || strings.HasPrefix(path, "/payees") || path == "/people"
+	return strings.HasPrefix(path, "/settings") || strings.HasPrefix(path, "/categories") || strings.HasPrefix(path, "/payees") || path == "/people" || strings.HasPrefix(path, "/budgets")
 }
 
 func tabColor(active bool) string {

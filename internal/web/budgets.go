@@ -2,10 +2,14 @@ package web
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 
+	"github.com/go-chi/chi/v5"
+
 	"mwga/internal/ledger"
+	"mwga/internal/web/views"
 )
 
 // budgetCookie remembers, per browser, which budget the Budget, Statistics and
@@ -70,4 +74,135 @@ func (s *Server) pickBudget(w http.ResponseWriter, r *http.Request) {
 		back = "/budget"
 	}
 	http.Redirect(w, r, back, http.StatusSeeOther)
+}
+
+// budgets is Settings > Budgets, for the admin.
+func (s *Server) budgets(w http.ResponseWriter, r *http.Request) {
+	all, err := s.ledger.Budgets(r.Context())
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	s.render(w, r, http.StatusOK, views.Budgets(views.BudgetsPage{Budgets: all}))
+}
+
+// budgetsChanged re-renders #budgets after a change, with a validation error at the top.
+func (s *Server) budgetsChanged(w http.ResponseWriter, r *http.Request, err error) {
+	status, msg := http.StatusOK, validationMsg(err)
+	if msg != "" {
+		status = http.StatusUnprocessableEntity
+	} else if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	all, err := s.ledger.Budgets(r.Context())
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	s.render(w, r, status, views.BudgetsBody(views.BudgetsPage{Budgets: all, Error: msg}))
+}
+
+func (s *Server) createBudget(w http.ResponseWriter, r *http.Request) {
+	_, err := s.ledger.CreateBudget(r.Context(), r.FormValue("name"))
+	s.budgetsChanged(w, r, err)
+}
+
+func (s *Server) renameBudget(w http.ResponseWriter, r *http.Request) {
+	s.budgetsChanged(w, r, s.ledger.RenameBudget(r.Context(), chi.URLParam(r, "id"), r.FormValue("name")))
+}
+
+func (s *Server) moveBudget(w http.ResponseWriter, r *http.Request) {
+	s.budgetsChanged(w, r, s.ledger.MoveBudget(r.Context(), chi.URLParam(r, "id"), r.FormValue("dir") == "up"))
+}
+
+func (s *Server) closeBudget(w http.ResponseWriter, r *http.Request) {
+	s.budgetsChanged(w, r, s.ledger.CloseBudget(r.Context(), chi.URLParam(r, "id")))
+}
+
+func (s *Server) reopenBudget(w http.ResponseWriter, r *http.Request) {
+	s.budgetsChanged(w, r, s.ledger.ReopenBudget(r.Context(), chi.URLParam(r, "id")))
+}
+
+// copyPage picks another budget's categories to copy into {id}; ?from= picks the
+// budget to copy from (the first other one if missing).
+func (s *Server) copyPage(w http.ResponseWriter, r *http.Request) {
+	p, err := s.copyPageFor(r, r.URL.Query().Get("from"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.render(w, r, http.StatusOK, views.CopyCategories(p))
+}
+
+func (s *Server) copyPageFor(r *http.Request, from string) (views.CopyPage, error) {
+	ctx := r.Context()
+	to, err := s.ledger.Budget(ctx, chi.URLParam(r, "id"))
+	if err != nil {
+		return views.CopyPage{}, err
+	}
+	all, err := s.ledger.Budgets(ctx)
+	if err != nil {
+		return views.CopyPage{}, err
+	}
+	p := views.CopyPage{To: to}
+	for _, b := range all {
+		if b.ID != to.ID {
+			p.Sources = append(p.Sources, b)
+			if b.ID == from || (from == "" && p.From.ID == "") {
+				p.From = b
+			}
+		}
+	}
+	if p.From.ID != "" {
+		p.Groups, err = s.ledger.CategoryGroups(ctx, p.From.ID)
+	}
+	return p, err
+}
+
+// copyCategories copies the ticked categories and goes back to Settings > Budgets,
+// saying what was added and what was already there.
+func (s *Server) copyCategories(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	to, from := chi.URLParam(r, "id"), r.FormValue("from")
+	res, err := s.ledger.CopyCategories(ctx, from, to, r.Form["category"])
+	if msg := validationMsg(err); msg != "" || (err == nil && len(r.Form["category"]) == 0) {
+		if msg == "" {
+			msg = "Tick the categories to copy."
+		}
+		p, perr := s.copyPageFor(r, from)
+		if perr != nil {
+			s.fail(w, r, perr)
+			return
+		}
+		p.Error = msg
+		s.render(w, r, http.StatusUnprocessableEntity, views.CopyCategories(p))
+		return
+	}
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	all, err := s.ledger.Budgets(ctx)
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	s.render(w, r, http.StatusOK, views.Budgets(views.BudgetsPage{Budgets: all, Notice: copyNotice(res)}))
+}
+
+func copyNotice(res ledger.CopyResult) string {
+	msg := fmt.Sprintf("Copied %d %s and %d %s.", res.Groups, plural(res.Groups, "group", "groups"), res.Categories, plural(res.Categories, "category", "categories"))
+	if skipped := res.SkippedGroups + res.SkippedCategories; skipped > 0 {
+		msg += fmt.Sprintf(" Already there: %d %s and %d %s.", res.SkippedGroups, plural(res.SkippedGroups, "group", "groups"),
+			res.SkippedCategories, plural(res.SkippedCategories, "category", "categories"))
+	}
+	return msg
+}
+
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return one
+	}
+	return many
 }

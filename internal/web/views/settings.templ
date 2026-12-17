@@ -10,6 +10,7 @@ templ Settings(username string, admin bool) {
 			@settingsLink("/payees", "Payees")
 			if admin {
 				@settingsLink("/people", "People")
+				@settingsLink("/budgets", "Budgets")
 			}
 		</ul>
 		<h2 class="mb-2 px-1 text-sm font-medium text-navy-500">Display</h2>
