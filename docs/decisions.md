@@ -187,7 +187,7 @@ Each entry records a choice, why it was made, and what it costs. Add one when yo
 
 ## 29. A combined view of every on-budget account (2026-12-17)
 
-- **Decision:** `/accounts/on-budget` lists every on-budget account's transactions with who and category filters in the URL, reusing the register's rows and inline editor. `Who` moves from `stats` to `ledger` so both can use it. Spec: [combined-view.md](specs/combined-view.md).
+- **Decision:** `/accounts/on-budget` lists every on-budget account's transactions with three checkbox filters in the URL (who, group, category; group and category add up), reusing the register's rows and inline editor. `Who` moves from `stats` to `ledger` so both can use it. Spec: [combined-view.md](specs/combined-view.md).
 - **Why:** the owner wants to see across accounts by person and category without opening each account or the Budget page.
-- **Cost:** two queries repeat the same filter clause (sqlc has no fragments). The first pushed URL in the app made `HX-Request-Type: full` requests (history restores) render whole pages, through `partial(r)`.
+- **Cost:** two queries repeat the same filter clause (sqlc has no fragments). The id lists are JSON arrays read with `json_each`: `sqlc.slice` bound LIMIT and OFFSET swapped, and `LIMIT x, y` broke sqlc's parser. The first pushed URL in the app made `HX-Request-Type: full` requests (history restores) render whole pages, through `partial(r)`.
 
