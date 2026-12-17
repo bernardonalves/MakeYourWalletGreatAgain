@@ -220,3 +220,13 @@ Each entry records a choice, why it was made, and what it costs. Add one when yo
   - there is no partial reconciliation or statement date: an account matches as a whole, up to now;
   - the triggers block deletes, so `delete-account` unlocks the account's rows first.
 
+## 33. Rules run on the server, in list order (2026-12-17)
+
+- **Decision:** rules rename the payee and set the category of new transactions from every entry point (the form, the Add page, the API, CSV imports), inside the database transaction that saves them. Renames run first, then the rest, each in list order; for each field the first rule that sets it wins; a category picked by hand always wins. Rules don't run on edits, transfers, starting balances or `import-actual`. Spec: [phase-3.md](specs/phase-3.md).
+- **Why:** the Shortcuts send Wallet's merchant names ("CONTINENTE BATALHA 1234"); a rule turns them into one payee and a category without the phone choosing one. Actual runs rules on each device and ranks them by a specificity score with stages; an ordered list reads like mail filters and needs no explaining.
+- **Cost:**
+  - only two actions (payee, category) and three condition fields (payee, notes, account) for now;
+  - no automatic category learning: Make a rule turns a transaction into a rule in one tap instead;
+  - a rule's category belongs to one budget, and the rule sets nothing in other budgets' accounts;
+  - payees, categories and accounts a rule uses can't be deleted without changing the rule first (accounts deleted with `delete-account` take their rules along).
+

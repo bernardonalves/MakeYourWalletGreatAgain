@@ -50,7 +50,7 @@ It talks to nothing else and asks nothing. Since it holds the trigger, the mwga 
    - **From Tap Card Automation:** its line of text. The amount is the first number with two decimals after `Amount:`, the store what sits between `Merchant: ` and ` - Amount:`.
    - **Run by hand:** nothing; you type the amount, and the payee stays empty.
 2. **Asks the account,** from mwga's open accounts (`GET /api/v1/accounts`).
-3. **Asks the category,** from the categories of that account's budget that the budget shows (`GET /api/v1/categories?visible=true&account=<account>`).
+3. **Asks the category,** from the categories of that account's budget that the budget shows (`GET /api/v1/categories?visible=true&account=<account>`). The first choice, **Let rules decide**, sends no category, so mwga's rules (Settings > Rules) pick it, and rename a payee like "CONTINENTE BATALHA 1234" while they're at it. Rules run either way; a category you pick wins over them.
 4. **Asks the amount,** filled in with what was paid. Tap Done, or fix it.
 5. **Saves it** with `POST /api/v1/transactions`: that account and category, the amount as money out (negative), the store as payee, not cleared, dated today by the server.
 6. **Shows** "Saved 3,40 to Checking", or an alert with mwga's error.
@@ -141,8 +141,8 @@ This lists only open accounts, so closed ones never show up.
 1. Add **Get Contents of URL**. URL: `Server` followed by `/api/v1/categories?visible=true&account=` and the `Account` variable (through **URL Encode** first, for names with spaces). Method **GET**, and the same `Authorization` header as in step 3.
 2. Add **Repeat with Each** over **Contents of URL**.
 3. Inside, add **Get Dictionary Value**: "Get **Value** for **name** in **Repeat Item**".
-4. After **End Repeat**, add **Choose from List** with **Repeat Results**, prompt `Category`.
-5. Add **Set Variable**. Name it `Category`.
+4. After **End Repeat**, add **Choose from List** with **Repeat Results**, prompt `Category`. To offer **Let rules decide**, put a **List** with that one item before the request and add the Repeat Results to it, and after the choice add **If** Chosen Item **is** `Let rules decide`: **Set Variable** `Category` to empty text; **Otherwise**: to the Chosen Item.
+5. Without that option, add **Set Variable**. Name it `Category`.
 
 `?visible=true` leaves out hidden categories, the same ones the budget hides. `account=` gives that account's budget's categories; without it you get the Default budget's.
 

@@ -48,7 +48,7 @@ Rules are shown as sentences: `If payee contains "continente" -> payee Continent
 ### When rules run
 
 - **On every new transaction:** the web form, the Add page, the API and CSV imports. Not on edits, transfers, starting balances or `import-actual`, whose data Actual already ran its rules on.
-- **Order:** rules that rename the payee run first, then the rest, each in list order. Later rules see the renamed payee. For each field, the first rule that sets it wins.
+- **Order:** rules that rename the payee run first, then the rest, each in list order. Later rules see the renamed payee. For each field, the first rule that sets it wins. (Built: a rule whose category belongs to another budget sets nothing on that transaction, so a later matching rule still can.)
 - **What they change:**
   - **The payee:** always renamed when a rename rule matches, since renaming is the point.
   - **The category:** set only when none was picked, and only on an on-budget account in the category's budget. A category you pick always wins.
