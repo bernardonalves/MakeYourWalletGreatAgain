@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"slices"
 
+	"mwga/internal/ledger"
 	"mwga/internal/stats"
 	"mwga/internal/web/views"
 )
@@ -24,7 +25,7 @@ func (s *Server) statsMonth(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	who := stats.ParseWho(r.URL.Query().Get("who"))
+	who := ledger.ParseWho(r.URL.Query().Get("who"))
 	m, err := s.stats.Month(ctx, month, who)
 	if err != nil {
 		s.serverError(w, r, err)
@@ -36,10 +37,10 @@ func (s *Server) statsMonth(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The switch offers active users, and anyone with transactions this month.
-	choices := []views.WhoChoice{{Label: "Everyone", Who: stats.All}, {Label: "Shared", Who: stats.Shared}}
+	choices := []views.WhoChoice{{Label: "Everyone", Who: ledger.All}, {Label: "Shared", Who: ledger.Shared}}
 	for _, u := range users {
-		if u.Active || slices.Contains(m.Users, u.ID) || stats.Who(u.ID) == who {
-			choices = append(choices, views.WhoChoice{Label: u.Username, Who: stats.Who(u.ID)})
+		if u.Active || slices.Contains(m.Users, u.ID) || ledger.Who(u.ID) == who {
+			choices = append(choices, views.WhoChoice{Label: u.Username, Who: ledger.Who(u.ID)})
 		}
 	}
 	s.render(w, r, http.StatusOK, views.Stats(views.StatsPage{

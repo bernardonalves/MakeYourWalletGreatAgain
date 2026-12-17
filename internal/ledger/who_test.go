@@ -84,3 +84,16 @@ func TestAddedBy(t *testing.T) {
 		t.Fatalf("starting balance without a user: %q", tx.CreatedByName)
 	}
 }
+
+func TestParseWho(t *testing.T) {
+	for in, want := range map[string]Who{"": All, "all": All, "shared": Shared, "7": 7, "0": All, "-3": All, "x": All} {
+		if got := ParseWho(in); got != want {
+			t.Errorf("ParseWho(%q) = %d, want %d", in, got, want)
+		}
+	}
+	for _, w := range []Who{All, Shared, 7} {
+		if ParseWho(w.String()) != w {
+			t.Errorf("%d doesn't round-trip through %q", w, w.String())
+		}
+	}
+}

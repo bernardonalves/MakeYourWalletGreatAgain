@@ -84,7 +84,7 @@ func setup(t *testing.T) world {
 func TestMonthPerWho(t *testing.T) {
 	w := setup(t)
 	ctx := context.Background()
-	month := func(who Who) Month {
+	month := func(who ledger.Who) Month {
 		t.Helper()
 		m, err := w.s.Month(ctx, "2026-12", who)
 		if err != nil {
@@ -93,7 +93,7 @@ func TestMonthPerWho(t *testing.T) {
 		return m
 	}
 
-	all := month(All)
+	all := month(ledger.All)
 	if all.Income != 400000 || all.Spent != 136000 || all.Saved != 264000 || all.Uncategorized != 2 || !slices.Equal(all.Users, []int64{1, 2}) {
 		t.Fatalf("everyone: income %d spent %d saved %d uncategorized %d users %v", all.Income, all.Spent, all.Saved, all.Uncategorized, all.Users)
 	}
@@ -104,7 +104,7 @@ func TestMonthPerWho(t *testing.T) {
 		t.Fatalf("food: %+v", food)
 	}
 
-	shared, me, her := month(Shared), month(1), month(2)
+	shared, me, her := month(ledger.Shared), month(1), month(2)
 	for name, got := range map[string][2]int64{
 		"shared": {shared.Income, shared.Spent}, "me": {me.Income, me.Spent}, "her": {her.Income, her.Spent},
 	} {
@@ -127,18 +127,5 @@ func TestMonthPerWho(t *testing.T) {
 	}
 	if v.IncomeReceived != all.Income || -v.ExpenseSpent != all.Spent || v.Saved != all.Saved || v.Uncategorized != all.Uncategorized {
 		t.Fatalf("budget page: income %d spent %d saved %d uncategorized %d", v.IncomeReceived, -v.ExpenseSpent, v.Saved, v.Uncategorized)
-	}
-}
-
-func TestParseWho(t *testing.T) {
-	for in, want := range map[string]Who{"": All, "all": All, "shared": Shared, "7": 7, "0": All, "-3": All, "x": All} {
-		if got := ParseWho(in); got != want {
-			t.Errorf("ParseWho(%q) = %d, want %d", in, got, want)
-		}
-	}
-	for _, w := range []Who{All, Shared, 7} {
-		if ParseWho(w.String()) != w {
-			t.Errorf("%d doesn't round-trip through %q", w, w.String())
-		}
 	}
 }

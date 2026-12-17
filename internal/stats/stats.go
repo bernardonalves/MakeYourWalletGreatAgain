@@ -6,51 +6,11 @@ package stats
 import (
 	"context"
 	"database/sql"
-	"strconv"
 
 	"mwga/internal/budget"
 	"mwga/internal/db/gen"
+	"mwga/internal/ledger"
 )
-
-// Who picks whose money a month shows: All, Shared (no who) or a user id.
-type Who int64
-
-const (
-	All    Who = -1
-	Shared Who = 0
-)
-
-// ParseWho reads the ?who= value: "shared", a user id, or anything else for All.
-func ParseWho(s string) Who {
-	if s == "shared" {
-		return Shared
-	}
-	if id, err := strconv.ParseInt(s, 10, 64); err == nil && id > 0 {
-		return Who(id)
-	}
-	return All
-}
-
-// String is the ?who= value that selects w.
-func (w Who) String() string {
-	switch w {
-	case All:
-		return "all"
-	case Shared:
-		return "shared"
-	}
-	return strconv.FormatInt(int64(w), 10)
-}
-
-func (w Who) includes(forUser sql.NullInt64) bool {
-	switch w {
-	case All:
-		return true
-	case Shared:
-		return !forUser.Valid
-	}
-	return forUser.Valid && forUser.Int64 == int64(w)
-}
 
 // Category is one expense category's net spending: payments minus refunds, positive
 // when money went out.
@@ -80,7 +40,7 @@ type Stats struct{ db *sql.DB }
 func New(conn *sql.DB) *Stats { return &Stats{db: conn} }
 
 // Month adds up one month for who.
-func (s *Stats) Month(ctx context.Context, month string, who Who) (Month, error) {
+func (s *Stats) Month(ctx context.Context, month string, who ledger.Who) (Month, error) {
 	m := Month{Month: month}
 	q := gen.New(s.db)
 	start, end := budget.Bounds(month)
@@ -95,7 +55,7 @@ func (s *Stats) Month(ctx context.Context, month string, who Who) (Month, error)
 			seen[f.ForUserID.Int64] = true
 			m.Users = append(m.Users, f.ForUserID.Int64)
 		}
-		if who.includes(f.ForUserID) {
+		if who.Includes(f.ForUserID) {
 			byCategory[f.CategoryID] += f.Amount
 		}
 	}
@@ -133,7 +93,7 @@ func (s *Stats) Month(ctx context.Context, month string, who Who) (Month, error)
 		return m, err
 	}
 	for _, c := range counts {
-		if who.includes(c.ForUserID) {
+		if who.Includes(c.ForUserID) {
 			m.Uncategorized += c.N
 		}
 	}

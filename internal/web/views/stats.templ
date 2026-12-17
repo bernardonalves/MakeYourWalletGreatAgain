@@ -2,18 +2,19 @@ package views
 
 import (
 	"mwga/internal/budget"
+	"mwga/internal/ledger"
 	"mwga/internal/stats"
 )
 
 type WhoChoice struct {
 	Label string
-	Who   stats.Who
+	Who   ledger.Who
 }
 
 type StatsPage struct {
 	Month   stats.Month
 	Sankey  stats.Sankey
-	Who     stats.Who
+	Who     ledger.Who
 	Choices []WhoChoice
 	Current string // this month, for the "This month" link
 }

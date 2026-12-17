@@ -151,8 +151,8 @@ func shorten(s string, n int) string {
 	return s
 }
 
-func statsURL(month string, who stats.Who) string {
-	if who == stats.All {
+func statsURL(month string, who ledger.Who) string {
+	if who == ledger.All {
 		return "/stats/" + month
 	}
 	return "/stats/" + month + "?who=" + who.String()
