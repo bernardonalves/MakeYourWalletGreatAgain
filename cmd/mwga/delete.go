@@ -50,6 +50,9 @@ func deleteAccount(ctx context.Context, conn *sql.DB, dbPath string, args []stri
 		if d.Locked > 0 {
 			fmt.Fprintf(out, "%d of its transactions are locked by a reconciliation; they go too.\n", d.Locked)
 		}
+		if d.Rules > 0 {
+			fmt.Fprintf(out, "%s matching on it in Rules go too.\n", plural(d.Rules, "rule"))
+		}
 		// Accounts closed in mwga hold nothing, but ones imported closed from Actual can.
 		if a.Balance != 0 {
 			fmt.Fprintf(out, "It still holds %s, which goes with it.\n", ledger.FormatAmount(a.Balance))

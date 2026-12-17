@@ -163,6 +163,7 @@ type Deletion struct {
 	// paid to a payee named after the deleted account.
 	Transfers int
 	Locked    int // transactions locked by a reconciliation; they go too
+	Rules     int // rules with a condition on the account; they go too
 }
 
 // AccountDeletion says what DeleteAccount would remove, without changing anything.
@@ -197,6 +198,9 @@ func (l *Ledger) DeleteAccount(ctx context.Context, id string) (Deletion, error)
 			}
 		}
 		if err := q.UnlockAccountTransactions(ctx, id); err != nil {
+			return err
+		}
+		if err := q.DeleteRulesOnAccount(ctx, nullString(id)); err != nil {
 			return err
 		}
 		if err := q.DeleteAccountTransactions(ctx, id); err != nil {
@@ -237,5 +241,9 @@ func deletion(ctx context.Context, q *gen.Queries, id string) (Deletion, error) 
 	if err != nil {
 		return Deletion{}, err
 	}
-	return Deletion{Account: a, Cards: len(cards), Transactions: int(n), Transfers: len(transfers), Locked: int(locked)}, nil
+	rules, err := q.CountRulesOnAccount(ctx, nullString(id))
+	if err != nil {
+		return Deletion{}, err
+	}
+	return Deletion{Account: a, Cards: len(cards), Transactions: int(n), Transfers: len(transfers), Locked: int(locked), Rules: int(rules)}, nil
 }

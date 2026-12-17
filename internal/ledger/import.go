@@ -90,6 +90,10 @@ func (l *Ledger) importRows(ctx context.Context, q *gen.Queries, a Account, user
 		}
 	}
 	missing := map[string]bool{}
+	rules, err := loadRules(ctx, q)
+	if err != nil {
+		return res, err
+	}
 
 	// Same-day rows keep the file's order: the register sorts by sort_order descending.
 	base := l.sortOrder()
@@ -105,16 +109,21 @@ func (l *Ledger) importRows(ctx context.Context, q *gen.Queries, a Account, user
 		}
 		category := ""
 		if a.OnBudget && r.Category != "" {
-			if id, ok := byName[strings.ToLower(r.Group)+"\x00"+strings.ToLower(r.Category)]; ok {
-				category = id
-			} else if r.Group != "" {
+			category = byName[strings.ToLower(r.Group)+"\x00"+strings.ToLower(r.Category)]
+		}
+		payee := r.Payee
+		if !r.StartingBalance {
+			payee, category = applyRules(rules, r.Payee, r.Notes, a, category)
+		}
+		if a.OnBudget && r.Category != "" && category == "" {
+			if r.Group != "" {
 				missing[r.Group+": "+r.Category] = true
 			} else {
 				missing[r.Category] = true
 			}
 		}
 		payeeID := ""
-		if name := strings.TrimSpace(r.Payee); name != "" {
+		if name := strings.TrimSpace(payee); name != "" {
 			if payeeID, err = findOrCreatePayee(ctx, q, name); err != nil {
 				return res, err
 			}

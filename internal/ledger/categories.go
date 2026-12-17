@@ -254,6 +254,11 @@ func (l *Ledger) DeleteCategory(ctx context.Context, id string) error {
 	if n > 0 {
 		return invalid("category", "%q is used by %d transactions; hide it instead", c.Name, n)
 	}
+	if r, err := l.q().CountRulesForCategory(ctx, nullString(id)); err != nil {
+		return err
+	} else if r > 0 {
+		return invalid("category", "%q is used by %s; change or delete them in Rules first", c.Name, rulesCount(r))
+	}
 	// Deleting budget amounts would silently change past months' totals.
 	b, err := l.q().CountNonZeroBudgetAmounts(ctx, id)
 	if err != nil {

@@ -66,6 +66,10 @@ func (l *Ledger) MergePayee(ctx context.Context, fromID, toID string) error {
 		if err != nil {
 			return err
 		}
+		// Rules renaming to the merged payee rename to the one kept.
+		if err := q.RepointRulePayee(ctx, gen.RepointRulePayeeParams{ToID: nullString(toID), FromID: nullString(fromID)}); err != nil {
+			return err
+		}
 		return q.DeletePayee(ctx, fromID)
 	})
 }
@@ -77,6 +81,13 @@ func (l *Ledger) DeletePayee(ctx context.Context, id string) error {
 	}
 	if p.TransactionCount > 0 {
 		return invalid("payee", "%q is used by %d transactions; merge it instead", p.Name, p.TransactionCount)
+	}
+	n, err := l.q().CountRulesForPayee(ctx, nullString(id))
+	if err != nil {
+		return err
+	}
+	if n > 0 {
+		return invalid("payee", "%q is used by %s; change or delete them in Rules first", p.Name, rulesCount(n))
 	}
 	return l.q().DeletePayee(ctx, id)
 }

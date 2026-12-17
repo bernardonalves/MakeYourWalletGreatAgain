@@ -118,6 +118,42 @@ func TestLockedTransactionsDontChange(t *testing.T) {
 	}
 }
 
+func TestRulesShape(t *testing.T) {
+	conn := OpenTest(t)
+	ctx := context.Background()
+	for _, q := range []string{
+		`INSERT INTO accounts (id, name, budget_id, sort_order) VALUES ('a', 'Checking', 'default', 1)`,
+		`INSERT INTO payees (id, name) VALUES ('p', 'Shop')`,
+		`INSERT INTO rules (id, set_payee_id, sort_order) VALUES ('r', 'p', 1)`,
+		`INSERT INTO rule_conditions (id, rule_id, field, op, value, position) VALUES ('c1', 'r', 'payee', 'contains', 'shop', 0)`,
+		`INSERT INTO rule_conditions (id, rule_id, field, op, account_id, position) VALUES ('c2', 'r', 'account', 'is', 'a', 1)`,
+	} {
+		if _, err := conn.ExecContext(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, q := range map[string]string{
+		"no action":             `INSERT INTO rules (id, sort_order) VALUES ('r2', 2)`,
+		"unknown payee":         `INSERT INTO rules (id, set_payee_id, sort_order) VALUES ('r2', 'nope', 2)`,
+		"unknown field":         `INSERT INTO rule_conditions (id, rule_id, field, op, position) VALUES ('c3', 'r', 'amount', 'is', 2)`,
+		"account without one":   `INSERT INTO rule_conditions (id, rule_id, field, op, position) VALUES ('c3', 'r', 'account', 'is', 2)`,
+		"account, contains":     `INSERT INTO rule_conditions (id, rule_id, field, op, account_id, position) VALUES ('c3', 'r', 'account', 'contains', 'a', 2)`,
+		"payee with an account": `INSERT INTO rule_conditions (id, rule_id, field, op, account_id, position) VALUES ('c3', 'r', 'payee', 'is', 'a', 2)`,
+		"a payee in use":        `DELETE FROM payees WHERE id = 'p'`,
+	} {
+		if _, err := conn.ExecContext(ctx, q); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	if _, err := conn.ExecContext(ctx, `DELETE FROM rules WHERE id = 'r'`); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := conn.QueryRowContext(ctx, `SELECT COUNT(*) FROM rule_conditions`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("conditions left after deleting the rule: %d %v", n, err)
+	}
+}
+
 func TestMigrationGivesEverythingToTheFirstUser(t *testing.T) {
 	ctx := context.Background()
 	conn, err := sql.Open("sqlite", "file:"+filepath.Join(t.TempDir(), "m.db")+"?_pragma=foreign_keys(1)")

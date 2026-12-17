@@ -84,6 +84,24 @@ type Rollover struct {
 	Enabled    int64
 }
 
+type Rule struct {
+	ID            string
+	MatchAny      int64
+	SetPayeeID    sql.NullString
+	SetCategoryID sql.NullString
+	SortOrder     float64
+}
+
+type RuleCondition struct {
+	ID        string
+	RuleID    string
+	Field     string
+	Op        string
+	Value     string
+	AccountID sql.NullString
+	Position  int64
+}
+
 type Session struct {
 	TokenHash []byte
 	UserID    int64

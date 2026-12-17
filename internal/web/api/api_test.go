@@ -250,3 +250,17 @@ func TestCategoriesPerBudget(t *testing.T) {
 		t.Fatalf("accounts: %s", rec.Body.String())
 	}
 }
+
+func TestRulesRunOnAPITransactions(t *testing.T) {
+	x := setup(t)
+	ctx := context.Background()
+	g, _ := x.l.CreateCategoryGroup(ctx, ledger.DefaultBudget, "Food", false)
+	groceries, _ := x.l.CreateCategory(ctx, g, "Groceries")
+	if _, err := x.l.CreateRule(ctx, ledger.RuleInput{Conditions: []ledger.Condition{{Field: "payee", Op: "contains", Value: "continente"}}, SetPayee: "Continente", SetCategoryID: groceries}); err != nil {
+		t.Fatal(err)
+	}
+	code, out := x.call(t, "POST", "/transactions", `{"account":"Checking","amount":-3.4,"payee":"CONTINENTE BATALHA"}`, x.token)
+	if code != http.StatusCreated || out["payee"] != "Continente" || out["category"] != "Groceries" {
+		t.Fatalf("%d %v", code, out)
+	}
+}

@@ -232,6 +232,15 @@ func (l *Ledger) CreateTransaction(ctx context.Context, in TxInput) (id string, 
 		} else if !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
+		if in.TransferAccountID == "" {
+			if a, err := loadAccount(ctx, q, in.AccountID); err == nil {
+				rules, err := loadRules(ctx, q)
+				if err != nil {
+					return err
+				}
+				in.PayeeName, in.CategoryID = applyRules(rules, in.PayeeName, in.Notes, a, in.CategoryID)
+			}
+		}
 		v, err := validate(ctx, q, in)
 		if err != nil {
 			return err
