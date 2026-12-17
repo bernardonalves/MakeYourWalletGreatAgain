@@ -18,7 +18,8 @@ So we did something nobody thought was possible. One server. A very strong serve
 
 ## Tremendous features
 
-- **Accounts:** on budget, off budget, transfers between them, reconciled and cleared flags. Off-budget accounts don't get categories. The database refuses. Strong database.
+- **Accounts:** on budget, off budget, transfers between them, cleared flags. Off-budget accounts don't get categories. The database refuses. Strong database.
+- **Reconcile:** type what each card's app (or the bank) shows. If mwga agrees, every transaction gets cleared and locked, and a locked transaction stays exactly as it was until you unlock it. Nobody can touch it. Not even you. Very secure, the most secure.
 - **Your household, your people:** the main account adds everyone else, with a password that shows up once, and can reset it, rename them or switch them off. Say who every transaction was for, or Shared. And mwga remembers who typed it in, even when it came from the Shortcut. Total transparency.
 - **Cards:** every account can have its cards, and every card has its balance. Pay with a card and its balance goes down, all by itself. If the cards don't add up to the account, mwga tells you to look for the missing transaction. Nothing gets past us.
 - **Several budgets:** a household budget, a side-business budget, as many as you like, each with its own accounts and categories. Copy categories from one to another with a few ticks. Everything you have today lands in Default. Nobody has ever seen budgets like these.

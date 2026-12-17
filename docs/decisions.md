@@ -210,3 +210,13 @@ Each entry records a choice, why it was made, and what it costs. Add one when yo
   - Actual starts every budget file with the same category ids, so a group, category or payee whose id is taken gets a new id, and the import keeps a map from Actual's ids for the budget check. Only account and transaction ids tell that an export was imported before;
   - merging into a budget that already has data, and updating an earlier import from a newer export, are not supported: the target must be empty.
 
+## 32. Reconcile per card, and a lock that holds (2026-12-17)
+
+- **Decision:** Reconcile asks for each card's balance (or the account's without cards) and compares it with mwga, cleared or not. A match clears and locks every transaction of the account; one card off locks nothing. A locked transaction can't be edited, cleared or deleted until it is unlocked, by tapping its lock; the ledger and triggers enforce it. Spec: [phase-3.md](specs/phase-3.md).
+- **Why:** the owner checks card apps and the bank, not statements with a cleared total, and wants a checked balance to stay checked. Actual only warns before editing a reconciled transaction.
+- **Cost:**
+  - reconciled transactions imported from Actual are now locked too;
+  - a correction to an old locked transaction is two steps (unlock, edit);
+  - there is no partial reconciliation or statement date: an account matches as a whole, up to now;
+  - the triggers block deletes, so `delete-account` unlocks the account's rows first.
+

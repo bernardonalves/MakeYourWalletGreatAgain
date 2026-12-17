@@ -91,13 +91,13 @@ Rules are shown as sentences: `If payee contains "continente" -> payee Continent
    - with cards: every amount equals that card's balance in mwga, and the cards add up to the account balance;
    - without cards: the amount equals the account balance, cleared or not.
 4. **A match:** every unlocked transaction of the account becomes cleared and locked. The account header shows "Reconciled 17 Dec 2026 at 1,234.56".
-5. **No match:** nothing changes. The form comes back (422) with, for each card or the account, what you typed, what mwga has and the difference. Every card can match while the account still doesn't, when transactions have no card (the cards' amber dot today); then it says how many have no card.
+5. **No match:** nothing changes. The form comes back (422) with, for each card or the account, what you typed, what mwga has and the difference. Every card can match while the account still doesn't, when transactions have no card (the cards' amber dot today); then it shows both totals and says a transaction has no card. (Built this way rather than counting transactions without a card: older ones without a card, from before cards, would make the count misleading.)
 
 ### Locked transactions
 
 - **The lock** sits before the date, in both layouts. Tapping it asks "Unlock this transaction? You can edit it again; the next Reconcile locks it again." and unlocks it (`POST /transactions/{id}/unlock`); it stays cleared.
 - **Until it is unlocked:**
-  - the row doesn't open the editor;
+  - tapping the row shows "This transaction is locked" with **Unlock and edit** instead of the editor (built: it tells you why, and saves a tap);
   - its cleared check shows but doesn't change;
   - it can't be deleted.
 - **Refused in the ledger:** editing, clearing or deleting a locked transaction ("this transaction is locked; unlock it first", 422). Triggers refuse changing its amount, account, date or cleared flag, or deleting it.
@@ -117,7 +117,9 @@ Rules are shown as sentences: `If payee contains "continente" -> payee Continent
 | History | A `reconciliations` row per match: date, balance, how many were locked, who | Shows the last one now; a history page can come later |
 | Accounts | Any open account, on or off budget | Statements exist for both |
 
-## Schema (migration `00008`)
+## Schema (migrations `00008` and `00009`)
+
+Reconciliation was built first, so `reconciliations` and the triggers are migration `00008`, and the rules tables will be `00009`.
 
 ```sql
 CREATE TABLE rules (
