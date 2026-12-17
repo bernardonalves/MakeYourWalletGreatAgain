@@ -83,6 +83,41 @@ func TestCardsStayInTheirAccount(t *testing.T) {
 	}
 }
 
+func TestLockedTransactionsDontChange(t *testing.T) {
+	conn := OpenTest(t)
+	ctx := context.Background()
+	for _, q := range []string{
+		`INSERT INTO accounts (id, name, budget_id, sort_order) VALUES ('a', 'Checking', 'default', 1), ('b', 'Savings', 'default', 2)`,
+		`INSERT INTO payees (id, name) VALUES ('p', 'Shop')`,
+		`INSERT INTO transactions (id, account_id, date, amount, sort_order, cleared, reconciled) VALUES ('t1', 'a', '2026-01-01', -1, 1, 1, 1)`,
+	} {
+		if _, err := conn.ExecContext(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, q := range map[string]string{
+		"amount":  `UPDATE transactions SET amount = -2 WHERE id = 't1'`,
+		"account": `UPDATE transactions SET account_id = 'b' WHERE id = 't1'`,
+		"date":    `UPDATE transactions SET date = '2026-01-02' WHERE id = 't1'`,
+		"cleared": `UPDATE transactions SET cleared = 0 WHERE id = 't1'`,
+		"delete":  `DELETE FROM transactions WHERE id = 't1'`,
+	} {
+		if _, err := conn.ExecContext(ctx, q); err == nil || !strings.Contains(err.Error(), "locked; unlock it first") {
+			t.Errorf("%s: got %v", name, err)
+		}
+	}
+	// Housekeeping still works, and unlocking in the same statement is allowed.
+	for _, q := range []string{
+		`UPDATE transactions SET payee_id = 'p', notes = 'x' WHERE id = 't1'`,
+		`UPDATE transactions SET reconciled = 0, amount = -3 WHERE id = 't1'`,
+		`DELETE FROM transactions WHERE id = 't1'`,
+	} {
+		if _, err := conn.ExecContext(ctx, q); err != nil {
+			t.Errorf("%s: %v", q, err)
+		}
+	}
+}
+
 func TestMigrationGivesEverythingToTheFirstUser(t *testing.T) {
 	ctx := context.Background()
 	conn, err := sql.Open("sqlite", "file:"+filepath.Join(t.TempDir(), "m.db")+"?_pragma=foreign_keys(1)")
@@ -276,7 +311,7 @@ func TestMigrationPutsEverythingInTheDefaultBudget(t *testing.T) {
 	// rows removed first: Down can't keep two groups named Food).
 	exec(`DELETE FROM transactions WHERE id = 't2'`, `DELETE FROM accounts WHERE id = 's'`, `DELETE FROM categories WHERE id = 'c2'`,
 		`DELETE FROM category_groups WHERE id = 'g2'`, `DELETE FROM budgets WHERE id = 'b2'`)
-	if _, err := p.Down(ctx); err != nil {
+	if _, err := p.DownTo(ctx, 6); err != nil {
 		t.Fatal(err)
 	}
 	if got := one(`SELECT value FROM settings WHERE key = 'budgeting'`); got != "off" {

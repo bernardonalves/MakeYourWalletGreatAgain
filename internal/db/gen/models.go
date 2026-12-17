@@ -69,6 +69,15 @@ type Payee struct {
 	Name string
 }
 
+type Reconciliation struct {
+	ID           string
+	AccountID    string
+	ReconciledOn string
+	Balance      int64
+	Locked       int64
+	CreatedBy    sql.NullInt64
+}
+
 type Rollover struct {
 	CategoryID string
 	FromMonth  string

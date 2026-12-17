@@ -174,8 +174,12 @@ func toRegisterRow(r gen.ListRegisterRow) RegisterRow {
 // SetCleared marks one transaction (one leg of a transfer) cleared or not. Nothing
 // else changes: not the amount, the other leg, or any card balance.
 func (l *Ledger) SetCleared(ctx context.Context, id string, cleared bool) error {
-	if _, err := l.q().GetTransaction(ctx, id); err != nil {
+	t, err := l.q().GetTransaction(ctx, id)
+	if err != nil {
 		return notFound(err)
+	}
+	if t.Reconciled == 1 {
+		return errLocked()
 	}
 	return l.q().SetTransactionCleared(ctx, gen.SetTransactionClearedParams{Cleared: boolInt(cleared), ID: id})
 }
@@ -265,6 +269,9 @@ func (l *Ledger) UpdateTransaction(ctx context.Context, id string, in TxInput) e
 		if err != nil {
 			return notFound(err)
 		}
+		if old.Reconciled == 1 {
+			return errLocked()
+		}
 		v, err := validate(ctx, q, in)
 		if err != nil {
 			return err
@@ -279,6 +286,9 @@ func (l *Ledger) UpdateTransaction(ctx context.Context, id string, in TxInput) e
 			if v.transfer != nil && other.AccountID == v.transfer.ID {
 				keep = &other
 			} else {
+				if other.Reconciled == 1 {
+					return otherLocked(ctx, q, other)
+				}
 				// Unlink first: the counterpart's UNIQUE transfer_id would block re-linking.
 				old.TransferID = sql.NullString{}
 				if err := q.UpdateTransaction(ctx, updateParams(old)); err != nil {
@@ -301,10 +311,13 @@ func (l *Ledger) UpdateTransaction(ctx context.Context, id string, in TxInput) e
 		switch {
 		case keep != nil:
 			row.TransferID = nullString(keep.ID)
-			oldAmount := keep.Amount
+			before, oldAmount := *keep, keep.Amount
 			keep.Date, keep.Amount, keep.Notes = in.Date, -in.Amount, in.Notes
 			if !v.otherKeeps {
 				keep.CategoryID = nullString(v.otherCategory)
+			}
+			if keep.Reconciled == 1 && *keep != before {
+				return otherLocked(ctx, q, before)
 			}
 			if err := q.UpdateTransaction(ctx, updateParams(*keep)); err != nil {
 				return err
@@ -340,10 +353,16 @@ func (l *Ledger) DeleteTransaction(ctx context.Context, id string) error {
 		if err != nil {
 			return notFound(err)
 		}
+		if t.Reconciled == 1 {
+			return errLocked()
+		}
 		if t.TransferID.Valid {
 			other, err := q.GetTransaction(ctx, t.TransferID.String)
 			if err != nil {
 				return err
+			}
+			if other.Reconciled == 1 {
+				return otherLocked(ctx, q, other)
 			}
 			if err := q.DeleteTransaction(ctx, other.ID); err != nil {
 				return err
