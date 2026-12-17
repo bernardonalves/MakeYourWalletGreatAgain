@@ -191,3 +191,14 @@ Each entry records a choice, why it was made, and what it costs. Add one when yo
 - **Why:** the owner wants to see across accounts by person and category without opening each account or the Budget page.
 - **Cost:** two queries repeat the same filter clause (sqlc has no fragments). The id lists are JSON arrays read with `json_each`: `sqlc.slice` bound LIMIT and OFFSET swapped, and `LIMIT x, y` broke sqlc's parser. The first pushed URL in the app made `HX-Request-Type: full` requests (history restores) render whole pages, through `partial(r)`.
 
+## 30. Several budgets in one instance (2026-12-17)
+
+- **Decision:** a budget holds on-budget accounts and category groups, and through them categories, amounts, rollovers and transactions. Migration `00007` puts everything into a Default budget. Every user sees every budget; only the admin adds, renames, reorders, closes and reopens them, and budgets are closed, never deleted. Copy categories copies ticked groups and categories between budgets. Accounts don't move between budgets. The budget a page shows is remembered per browser. Spec: [multiple-budgets.md](specs/multiple-budgets.md).
+- **Why:** the owner wants separate budgets (a household, a side business) on one instance, without losing anything that exists today.
+- **Cost:**
+  - group names went from unique to unique per budget, which needed a table rebuild in the migration, with deferred foreign keys;
+  - the amounts table is now `budget_amounts`;
+  - every budget call takes a budget id;
+  - a transfer between two budgets takes a category on each side, entered from each side's register;
+  - the budget picked is per browser, so a link opened on another device can show another budget (the Combined view names its budget in the URL).
+

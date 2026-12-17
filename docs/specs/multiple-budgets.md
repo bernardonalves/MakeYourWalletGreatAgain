@@ -87,13 +87,13 @@ Triggers, the way `00003` and `00004` back their rules:
   - `Account.BudgetID`; `NewAccount.BudgetID` replaces `OnBudget` ("" is off budget).
   - `CategoryGroups(ctx, budgetID)`; `CreateCategoryGroup` takes the budget.
   - `validate` refuses a category outside the account's budget; `legCategories` compares budgets instead of the on-budget flag.
-  - `OnBudgetRegister` takes the budget id.
+  - `OnBudgetRegister` takes the budget id. (Built as `BudgetRegister`.)
 - **`budget`:** every method takes the budget id (`Month(ctx, budgetID, month)` and so on); `Budgeting` and `SetBudgeting` read and write the budget's row. Queries filter by the budget's accounts and groups.
 - **`stats`:** `Month(ctx, budgetID, month, who)`.
 - **`auth`:** nothing.
 - **Web:**
   - `currentBudget(r)` from the cookie; the selector component on the Budget, Statistics and Categories pages; the cookie in `/preferences`.
-  - **Settings > Budgets** (`/budgets`, admin only): the list, add, rename, reorder, close and reopen, and the **Copy categories** dialog with its checkbox tree.
+  - **Settings > Budgets** (`/budgets`, admin only): the list, add, rename, reorder, close and reopen, and **Copy categories** with its checkbox tree. (Built as its own page, `/budgets/{id}/copy?from=`, rather than a dialog: the tree depends on the budget copied from, which a page switches with plain links.)
   - **New account:** the Budget select.
   - **Sidebar and Accounts page:** a section per budget.
   - **Combined view:** `?budget=`.
