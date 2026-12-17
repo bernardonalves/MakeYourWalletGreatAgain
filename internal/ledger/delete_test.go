@@ -47,10 +47,10 @@ func TestDeleteAccount(t *testing.T) {
 		return ""
 	}
 
-	checking := id(l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", OnBudget: true, StartingBalance: 100000}))
-	broker := id(l.CreateAccount(ctx, ledger.NewAccount{Name: "Broker", OnBudget: false}))
-	other := id(l.CreateAccount(ctx, ledger.NewAccount{Name: "Pension", OnBudget: false}))
-	investing := id(l.CreateCategory(ctx, id(l.CreateCategoryGroup(ctx, "Saving", false)), "Investing"))
+	checking := id(l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", BudgetID: ledger.DefaultBudget, StartingBalance: 100000}))
+	broker := id(l.CreateAccount(ctx, ledger.NewAccount{Name: "Broker"}))
+	other := id(l.CreateAccount(ctx, ledger.NewAccount{Name: "Pension"}))
+	investing := id(l.CreateCategory(ctx, id(l.CreateCategoryGroup(ctx, ledger.DefaultBudget, "Saving", false)), "Investing"))
 	visa := id(l.CreateCard(ctx, checking, "Visa"))
 	check(l.SetCardBalances(ctx, checking, map[string]int64{visa: 100000}))
 	id(l.CreateCard(ctx, broker, "Broker card"))
@@ -69,7 +69,7 @@ func TestDeleteAccount(t *testing.T) {
 	if _, err := l.AccountDeletion(ctx, broker); err == nil || !strings.Contains(err.Error(), "Broker is open; close it first") {
 		t.Fatalf("open account: %v", err)
 	}
-	old := id(l.CreateAccount(ctx, ledger.NewAccount{Name: "Old savings", OnBudget: true}))
+	old := id(l.CreateAccount(ctx, ledger.NewAccount{Name: "Old savings", BudgetID: ledger.DefaultBudget}))
 	check(l.CloseAccount(ctx, old))
 	if _, err := l.DeleteAccount(ctx, old); err == nil || !strings.Contains(err.Error(), "Old savings is on budget") {
 		t.Fatalf("on-budget account: %v", err)
@@ -105,7 +105,7 @@ func TestDeleteAccount(t *testing.T) {
 		cards, err := l.Cards(ctx, checking)
 		check(err)
 		s.visa = cards[0].Balance
-		s.month, err = b.Month(ctx, "2026-12")
+		s.month, err = b.Month(ctx, ledger.DefaultBudget, "2026-12")
 		check(err)
 		for _, p := range []struct {
 			to *ledger.Transaction

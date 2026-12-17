@@ -97,9 +97,9 @@ type RegisterFilter struct {
 	Uncategorized bool     // the budget's uncategorized transactions
 }
 
-// OnBudgetRegister returns one page of every on-budget account's transactions, closed
+// BudgetRegister returns one page of every transaction in a budget's accounts, closed
 // accounts included, newest first, with how many match the filter and their total.
-func (l *Ledger) OnBudgetRegister(ctx context.Context, f RegisterFilter, page int) ([]RegisterRow, int, int64, error) {
+func (l *Ledger) BudgetRegister(ctx context.Context, budgetID string, f RegisterFilter, page int) ([]RegisterRow, int, int64, error) {
 	if page < 1 {
 		page = 1
 	}
@@ -114,12 +114,12 @@ func (l *Ledger) OnBudgetRegister(ctx context.Context, f RegisterFilter, page in
 		}
 	}
 	p := gen.CountOnBudgetRegisterParams{
-		AnyWho: flag(len(f.Who) > 0), Shared: shared, UserIds: jsonList(users),
+		BudgetID: nullString(budgetID), AnyWho: flag(len(f.Who) > 0), Shared: shared, UserIds: jsonList(users),
 		AnyCategory: flag(len(f.GroupIDs) > 0 || len(f.CategoryIDs) > 0 || f.Uncategorized),
 		GroupIds:    jsonList(f.GroupIDs), CategoryIds: jsonList(f.CategoryIDs), Uncategorized: flag(f.Uncategorized),
 	}
 	rows, err := l.q().ListOnBudgetRegister(ctx, gen.ListOnBudgetRegisterParams{
-		AnyWho: p.AnyWho, Shared: p.Shared, UserIds: p.UserIds, AnyCategory: p.AnyCategory,
+		BudgetID: p.BudgetID, AnyWho: p.AnyWho, Shared: p.Shared, UserIds: p.UserIds, AnyCategory: p.AnyCategory,
 		GroupIds: p.GroupIds, CategoryIds: p.CategoryIds, Uncategorized: p.Uncategorized,
 		Lim: PageSize, Off: int64((page - 1) * PageSize),
 	})
@@ -303,7 +303,9 @@ func (l *Ledger) UpdateTransaction(ctx context.Context, id string, in TxInput) e
 			row.TransferID = nullString(keep.ID)
 			oldAmount := keep.Amount
 			keep.Date, keep.Amount, keep.Notes = in.Date, -in.Amount, in.Notes
-			keep.CategoryID = nullString(v.otherCategory)
+			if !v.otherKeeps {
+				keep.CategoryID = nullString(v.otherCategory)
+			}
 			if err := q.UpdateTransaction(ctx, updateParams(*keep)); err != nil {
 				return err
 			}
@@ -371,6 +373,7 @@ type validated struct {
 	payeeID       string
 	category      string
 	otherCategory string
+	otherKeeps    bool // the other leg is in another budget and keeps its category
 	forUser       int64
 }
 
@@ -412,11 +415,11 @@ func validate(ctx context.Context, q *gen.Queries, in TxInput) (validated, error
 		}
 	}
 
+	var categoryIn string // the budget the category belongs to
 	if in.CategoryID != "" {
-		if _, err := q.GetCategory(ctx, in.CategoryID); err != nil {
-			if errors.Is(err, sql.ErrNoRows) {
-				return v, invalid("category", "unknown category")
-			}
+		if categoryIn, err = categoryBudget(ctx, q, in.CategoryID); errors.Is(err, ErrNotFound) {
+			return v, invalid("category", "unknown category")
+		} else if err != nil {
 			return v, err
 		}
 	}
@@ -439,27 +442,35 @@ func validate(ctx context.Context, q *gen.Queries, in TxInput) (validated, error
 			v.forUser = in.ForUserID
 		}
 	}
-	v.category, v.otherCategory = legCategories(a, v.transfer, in.CategoryID)
+	v.category, v.otherCategory, v.otherKeeps = legCategories(a, v.transfer, in.CategoryID)
+	// The category lands on the leg in an on-budget account; it must be that budget's.
+	switch {
+	case v.category != "" && categoryIn != a.BudgetID,
+		v.otherCategory != "" && categoryIn != v.transfer.BudgetID:
+		return v, invalid("category", "that category is in another budget")
+	}
 	return v, nil
 }
 
 // legCategories applies Actual's rules (transfer.ts): no category on
 // off-budget accounts or on transfers between two accounts of the same kind;
 // a transfer between on- and off-budget keeps the category on the on-budget leg.
-func legCategories(a Account, transfer *Account, category string) (own, other string) {
-	if transfer == nil {
-		if !a.OnBudget {
-			return "", ""
-		}
-		return category, ""
+// legCategories says where a transaction's category goes: on its own leg (own), on
+// the transfer's other leg (other), or nowhere. Within one budget, and off budget, a
+// transfer has none. Between two budgets each leg is money in or out of its own
+// budget: the category goes on this leg, and the other leg keeps its own (keepOther).
+func legCategories(a Account, transfer *Account, category string) (own, other string, keepOther bool) {
+	switch {
+	case transfer == nil && a.OnBudget:
+		return category, "", false
+	case transfer == nil, a.BudgetID == transfer.BudgetID:
+		return "", "", false
+	case a.OnBudget && transfer.OnBudget:
+		return category, "", true
+	case a.OnBudget:
+		return category, "", false
 	}
-	if a.OnBudget == transfer.OnBudget {
-		return "", ""
-	}
-	if a.OnBudget {
-		return category, ""
-	}
-	return "", category
+	return "", category, false
 }
 
 func findOrCreatePayee(ctx context.Context, q *gen.Queries, name string) (string, error) {

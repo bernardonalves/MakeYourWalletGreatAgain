@@ -54,18 +54,19 @@ func (q *Queries) MonthFlows(ctx context.Context, arg MonthFlowsParams) ([]Month
 
 const uncategorizedByWho = `-- name: UncategorizedByWho :many
 SELECT t.for_user_id, COUNT(*) AS n FROM transactions t
-JOIN accounts a ON a.id = t.account_id AND a.on_budget = 1
+JOIN accounts a ON a.id = t.account_id AND a.budget_id = ?1
 LEFT JOIN transactions t2 ON t2.id = t.transfer_id
 LEFT JOIN accounts a2 ON a2.id = t2.account_id
 WHERE t.category_id IS NULL AND t.is_starting_balance = 0
-  AND t.date >= ?1 AND t.date < ?2
-  AND NOT (t.transfer_id IS NOT NULL AND IFNULL(a2.on_budget, 0) = 1)
+  AND t.date >= ?2 AND t.date < ?3
+  AND NOT (t.transfer_id IS NOT NULL AND a2.budget_id IS a.budget_id)
 GROUP BY t.for_user_id
 `
 
 type UncategorizedByWhoParams struct {
-	Start string
-	End   string
+	BudgetID sql.NullString
+	Start    string
+	End      string
 }
 
 type UncategorizedByWhoRow struct {
@@ -75,7 +76,7 @@ type UncategorizedByWhoRow struct {
 
 // The budget's uncategorized transactions of a month (see CountUncategorized), per who.
 func (q *Queries) UncategorizedByWho(ctx context.Context, arg UncategorizedByWhoParams) ([]UncategorizedByWhoRow, error) {
-	rows, err := q.db.QueryContext(ctx, uncategorizedByWho, arg.Start, arg.End)
+	rows, err := q.db.QueryContext(ctx, uncategorizedByWho, arg.BudgetID, arg.Start, arg.End)
 	if err != nil {
 		return nil, err
 	}

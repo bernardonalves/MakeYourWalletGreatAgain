@@ -8,6 +8,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"mwga/internal/ledger"
 )
 
 const actualExport = "\ufeffAccount,Date,Payee,Notes,Category_Group,Category,Amount,Split_Amount,Cleared\n" +
@@ -38,14 +40,14 @@ func (ts testServer) postFile(t *testing.T, path string, fields map[string]strin
 func TestImportAccountFromActualCSV(t *testing.T) {
 	ts := newTestServer(t)
 	ctx := context.Background()
-	g, _ := ts.l.CreateCategoryGroup(ctx, "Food", false)
+	g, _ := ts.l.CreateCategoryGroup(ctx, ledger.DefaultBudget, "Food", false)
 	ts.l.CreateCategory(ctx, g, "Groceries")
 
 	if body := ts.do(t, httptest.NewRequest(http.MethodGet, "/accounts/new", nil)).Body.String(); !strings.Contains(body, `action="/accounts/import" enctype="multipart/form-data"`) {
 		t.Fatal("new account page lacks the import form")
 	}
 
-	rec := ts.postFile(t, "/accounts/import", map[string]string{"on_budget": "1"}, actualExport, false)
+	rec := ts.postFile(t, "/accounts/import", map[string]string{"budget": ledger.DefaultBudget}, actualExport, false)
 	body := rec.Body.String()
 	if rec.Code != http.StatusOK || !strings.Contains(body, "Imported 3 transactions.") || !strings.Contains(body, "Fun: Games") || !strings.Contains(body, "Open Checking") {
 		t.Fatalf("import: %d %s", rec.Code, body)

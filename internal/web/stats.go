@@ -26,7 +26,12 @@ func (s *Server) statsMonth(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	who := ledger.ParseWho(r.URL.Query().Get("who"))
-	m, err := s.stats.Month(ctx, month, who)
+	b, budgets, err := s.currentBudget(r)
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	m, err := s.stats.Month(ctx, b.ID, month, who)
 	if err != nil {
 		s.serverError(w, r, err)
 		return
@@ -43,7 +48,7 @@ func (s *Server) statsMonth(w http.ResponseWriter, r *http.Request) {
 			choices = append(choices, views.WhoChoice{Label: u.Username, Who: ledger.Who(u.ID)})
 		}
 	}
-	s.render(w, r, http.StatusOK, views.Stats(views.StatsPage{
+	s.render(w, r, http.StatusOK, views.Stats(views.StatsPage{Budget: b, Budgets: budgets,
 		Month: m, Sankey: stats.Layout(m), Who: who, Choices: choices, Current: s.budget.CurrentMonth(),
 	}))
 }

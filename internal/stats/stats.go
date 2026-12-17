@@ -39,11 +39,23 @@ type Stats struct{ db *sql.DB }
 
 func New(conn *sql.DB) *Stats { return &Stats{db: conn} }
 
-// Month adds up one month for who.
-func (s *Stats) Month(ctx context.Context, month string, who ledger.Who) (Month, error) {
+// Month adds up one budget's month for who.
+func (s *Stats) Month(ctx context.Context, budgetID, month string, who ledger.Who) (Month, error) {
 	m := Month{Month: month}
 	q := gen.New(s.db)
 	start, end := budget.Bounds(month)
+	all, err := q.ListCategories(ctx)
+	if err != nil {
+		return m, err
+	}
+	var cats []gen.ListCategoriesRow
+	in := map[string]bool{}
+	for _, c := range all {
+		if c.BudgetID == budgetID {
+			cats = append(cats, c)
+			in[c.ID] = true
+		}
+	}
 	flows, err := q.MonthFlows(ctx, gen.MonthFlowsParams{Start: start, End: end})
 	if err != nil {
 		return m, err
@@ -51,6 +63,9 @@ func (s *Stats) Month(ctx context.Context, month string, who ledger.Who) (Month,
 	seen := map[int64]bool{}
 	byCategory := map[string]int64{}
 	for _, f := range flows {
+		if !in[f.CategoryID] {
+			continue // another budget's
+		}
 		if f.ForUserID.Valid && !seen[f.ForUserID.Int64] {
 			seen[f.ForUserID.Int64] = true
 			m.Users = append(m.Users, f.ForUserID.Int64)
@@ -60,10 +75,6 @@ func (s *Stats) Month(ctx context.Context, month string, who ledger.Who) (Month,
 		}
 	}
 
-	cats, err := q.ListCategories(ctx)
-	if err != nil {
-		return m, err
-	}
 	for _, c := range cats {
 		if c.Hidden == 1 || c.GroupHidden == 1 {
 			continue // left out of every total, as on the Budget page
@@ -88,7 +99,9 @@ func (s *Stats) Month(ctx context.Context, month string, who ledger.Who) (Month,
 	}
 	m.Saved = m.Income - m.Spent
 
-	counts, err := q.UncategorizedByWho(ctx, gen.UncategorizedByWhoParams{Start: start, End: end})
+	counts, err := q.UncategorizedByWho(ctx, gen.UncategorizedByWhoParams{
+		BudgetID: sql.NullString{String: budgetID, Valid: true}, Start: start, End: end,
+	})
 	if err != nil {
 		return m, err
 	}

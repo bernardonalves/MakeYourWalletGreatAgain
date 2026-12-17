@@ -18,7 +18,7 @@ func importRows() []ImportRow {
 func TestImportAccount(t *testing.T) {
 	f := setup(t)
 	ctx := context.Background()
-	id, res, err := f.l.ImportAccount(ctx, NewAccount{Name: "Card", OnBudget: true}, importRows())
+	id, res, err := f.l.ImportAccount(ctx, NewAccount{Name: "Card", BudgetID: DefaultBudget}, importRows())
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -6,23 +6,23 @@ import (
 	"errors"
 
 	"mwga/internal/db/gen"
+	"mwga/internal/ledger"
 )
 
-// Budgeting reports whether categories are budgeted each month (the default). Off,
-// the budget page only tracks what was spent per category; budgeted amounts are kept
-// in the database, hidden, for when it's turned back on.
-func (b *Budget) Budgeting(ctx context.Context) (bool, error) {
-	v, err := gen.New(b.db).GetSetting(ctx, "budgeting")
+// Budgeting reports whether a budget's categories are budgeted each month (the
+// default). Off, the budget page only tracks what was spent per category; budgeted
+// amounts are kept in the database, hidden, for when it's turned back on.
+func (b *Budget) Budgeting(ctx context.Context, budgetID string) (bool, error) {
+	r, err := gen.New(b.db).GetBudget(ctx, budgetID)
 	if errors.Is(err, sql.ErrNoRows) {
-		return true, nil
+		return false, ledger.ErrNotFound
 	}
-	return v != "off", err
+	return r.Budgeting == 1, err
 }
 
-func (b *Budget) SetBudgeting(ctx context.Context, on bool) error {
-	value := "on"
-	if !on {
-		value = "off"
+func (b *Budget) SetBudgeting(ctx context.Context, budgetID string, on bool) error {
+	if _, err := b.Budgeting(ctx, budgetID); err != nil {
+		return err
 	}
-	return gen.New(b.db).SetSetting(ctx, gen.SetSettingParams{Key: "budgeting", Value: value})
+	return gen.New(b.db).SetBudgetBudgeting(ctx, gen.SetBudgetBudgetingParams{Budgeting: boolInt(on), ID: budgetID})
 }

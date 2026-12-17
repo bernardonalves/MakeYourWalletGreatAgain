@@ -12,6 +12,8 @@ type WhoChoice struct {
 }
 
 type StatsPage struct {
+	Budget  ledger.Budget   // the budget shown
+	Budgets []ledger.Budget // the open ones, for the selector
 	Month   stats.Month
 	Sankey  stats.Sankey
 	Who     ledger.Who
@@ -36,6 +38,7 @@ templ Stats(p StatsPage) {
 			</div>
 			<a href={ templ.URL(statsURL(budget.AddMonths(p.Month.Month, 1), p.Who)) } class={ subtle } aria-label="Next month">&rarr;</a>
 		</div>
+		@BudgetPicker(p.Budget, p.Budgets, statsURL(p.Month.Month, p.Who))
 		<nav aria-label="Whose money" class="mb-4 flex flex-wrap gap-2">
 			for _, c := range p.Choices {
 				<a href={ templ.URL(statsURL(p.Month.Month, c.Who)) } aria-current={ ariaCurrent(c.Who == p.Who) } class={ whoPill(c.Who == p.Who) }>{ c.Label }</a>

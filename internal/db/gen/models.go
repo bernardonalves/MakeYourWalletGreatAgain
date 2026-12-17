@@ -14,6 +14,7 @@ type Account struct {
 	OnBudget  int64
 	Closed    int64
 	SortOrder float64
+	BudgetID  sql.NullString
 }
 
 type ApiToken struct {
@@ -26,6 +27,14 @@ type ApiToken struct {
 }
 
 type Budget struct {
+	ID        string
+	Name      string
+	Budgeting int64
+	Closed    int64
+	SortOrder float64
+}
+
+type BudgetAmount struct {
 	Month      string
 	CategoryID string
 	Amount     int64
@@ -48,6 +57,7 @@ type Category struct {
 
 type CategoryGroup struct {
 	ID        string
+	BudgetID  string
 	Name      string
 	IsIncome  int64
 	Hidden    int64

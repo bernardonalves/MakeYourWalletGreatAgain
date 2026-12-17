@@ -1,0 +1,25 @@
+package views
+
+import "mwga/internal/ledger"
+
+// BudgetPicker switches the budget the Budget, Statistics and Categories pages show,
+// for this browser. It shows only when there are two or more open budgets; each
+// button posts the choice and comes back to back.
+templ BudgetPicker(current ledger.Budget, budgets []ledger.Budget, back string) {
+	if len(budgets) > 1 {
+		<form method="post" action="/budgets/current" class="mb-4">
+			<input type="hidden" name="back" value={ back }/>
+			<nav aria-label="Budget" class="flex flex-wrap gap-2">
+				for _, b := range budgets {
+					<button name="budget" value={ b.ID } aria-current={ ariaCurrent(b.ID == current.ID) } class={ whoPill(b.ID == current.ID) }>{ b.Name }</button>
+				}
+			</nav>
+		</form>
+	}
+}
+
+// budgetVals makes every htmx request inside a page name the budget it shows, so a
+// tab keeps acting on that budget after another tab switched.
+func budgetVals(id string) string {
+	return `{"budget":"` + id + `"}`
+}

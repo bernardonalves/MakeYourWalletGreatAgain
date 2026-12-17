@@ -40,14 +40,14 @@ func TestOnBudgetRegister(t *testing.T) {
 	me, _ := a.UserByName(ctx, "me")
 	her, _ := a.UserByName(ctx, "her")
 
-	checking := id(l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", OnBudget: true, StartingBalance: 100000}))
-	card := id(l.CreateAccount(ctx, ledger.NewAccount{Name: "Card", OnBudget: true}))
-	old := id(l.CreateAccount(ctx, ledger.NewAccount{Name: "Old", OnBudget: true, StartingBalance: 500}))
-	broker := id(l.CreateAccount(ctx, ledger.NewAccount{Name: "Broker", OnBudget: false}))
-	food := id(l.CreateCategoryGroup(ctx, "Food", false))
+	checking := id(l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", BudgetID: ledger.DefaultBudget, StartingBalance: 100000}))
+	card := id(l.CreateAccount(ctx, ledger.NewAccount{Name: "Card", BudgetID: ledger.DefaultBudget}))
+	old := id(l.CreateAccount(ctx, ledger.NewAccount{Name: "Old", BudgetID: ledger.DefaultBudget, StartingBalance: 500}))
+	broker := id(l.CreateAccount(ctx, ledger.NewAccount{Name: "Broker"}))
+	food := id(l.CreateCategoryGroup(ctx, ledger.DefaultBudget, "Food", false))
 	groceries := id(l.CreateCategory(ctx, food, "Groceries"))
 	restaurants := id(l.CreateCategory(ctx, food, "Restaurants"))
-	rent := id(l.CreateCategory(ctx, id(l.CreateCategoryGroup(ctx, "Home", false)), "Rent"))
+	rent := id(l.CreateCategory(ctx, id(l.CreateCategoryGroup(ctx, ledger.DefaultBudget, "Home", false)), "Rent"))
 
 	tx(ledger.TxInput{AccountID: checking, Date: "2026-12-01", Amount: -5000, PayeeName: "Shop", CategoryID: groceries, ForUserID: me.ID})
 	tx(ledger.TxInput{AccountID: checking, Date: "2026-12-02", Amount: -3000, PayeeName: "Bistro", CategoryID: restaurants, ForUserID: her.ID})
@@ -84,7 +84,7 @@ func TestOnBudgetRegister(t *testing.T) {
 		"her in the group":        {ledger.RegisterFilter{Who: []ledger.Who{ledger.Who(her.ID)}, GroupIDs: []string{food}}, 1, -3000},
 		"shared groceries":        {ledger.RegisterFilter{Who: []ledger.Who{ledger.Shared}, CategoryIDs: []string{groceries}}, 1, -2000},
 	} {
-		rows, count, total, err := l.OnBudgetRegister(ctx, c.f, 1)
+		rows, count, total, err := l.BudgetRegister(ctx, ledger.DefaultBudget, c.f, 1)
 		check(err)
 		if count != c.count || total != c.total || len(rows) != c.count {
 			t.Errorf("%s: %d rows, count %d, total %d; want %d and %d", name, len(rows), count, total, c.count, c.total)
@@ -97,18 +97,18 @@ func TestOnBudgetRegister(t *testing.T) {
 	}
 
 	// Uncategorized is the same set the Budget page counts.
-	v, err := budget.New(conn).Month(ctx, "2026-12")
+	v, err := budget.New(conn).Month(ctx, ledger.DefaultBudget, "2026-12")
 	check(err)
-	if _, n, _, _ := l.OnBudgetRegister(ctx, ledger.RegisterFilter{Uncategorized: true}, 1); int64(n) != v.Uncategorized {
+	if _, n, _, _ := l.BudgetRegister(ctx, ledger.DefaultBudget, ledger.RegisterFilter{Uncategorized: true}, 1); int64(n) != v.Uncategorized {
 		t.Fatalf("uncategorized: %d here, %d on the Budget page", n, v.Uncategorized)
 	}
 
-	rows, count, _, err := l.OnBudgetRegister(ctx, everyone, 2)
+	rows, count, _, err := l.BudgetRegister(ctx, ledger.DefaultBudget, everyone, 2)
 	check(err)
 	if len(rows) != 0 || count != 10 {
 		t.Fatalf("page 2: %d rows, count %d", len(rows), count)
 	}
-	rows, _, _, err = l.OnBudgetRegister(ctx, everyone, 1)
+	rows, _, _, err = l.BudgetRegister(ctx, ledger.DefaultBudget, everyone, 1)
 	check(err)
 	if rows[0].Date < rows[len(rows)-1].Date {
 		t.Fatalf("not newest first: %s .. %s", rows[0].Date, rows[len(rows)-1].Date)

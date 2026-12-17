@@ -17,12 +17,12 @@ func TestStatisticsPage(t *testing.T) {
 	ts.a.AddUser(ctx, "her")
 	me, _ := ts.a.UserByName(ctx, "me")
 	her, _ := ts.a.UserByName(ctx, "her")
-	chk, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", OnBudget: true})
-	food, _ := ts.l.CreateCategoryGroup(ctx, "Food", false)
+	chk, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", BudgetID: ledger.DefaultBudget})
+	food, _ := ts.l.CreateCategoryGroup(ctx, ledger.DefaultBudget, "Food", false)
 	groceries, _ := ts.l.CreateCategory(ctx, food, "Groceries")
-	home, _ := ts.l.CreateCategoryGroup(ctx, "Home", false)
+	home, _ := ts.l.CreateCategoryGroup(ctx, ledger.DefaultBudget, "Home", false)
 	rent, _ := ts.l.CreateCategory(ctx, home, "Rent")
-	inc, _ := ts.l.CreateCategoryGroup(ctx, "Income", true)
+	inc, _ := ts.l.CreateCategoryGroup(ctx, ledger.DefaultBudget, "Income", true)
 	salary, _ := ts.l.CreateCategory(ctx, inc, "Salary")
 	for _, tx := range []ledger.TxInput{
 		{AccountID: chk, Date: "2026-12-01", Amount: 300000, CategoryID: salary, ForUserID: me.ID},

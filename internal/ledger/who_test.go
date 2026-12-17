@@ -72,7 +72,7 @@ func TestAddedBy(t *testing.T) {
 		t.Fatalf("added by after an edit: %q", tx.CreatedByName)
 	}
 
-	acct, _, err := f.l.ImportAccount(ctx, NewAccount{Name: "Imported", OnBudget: true, CreatedBy: 4}, importRows())
+	acct, _, err := f.l.ImportAccount(ctx, NewAccount{Name: "Imported", BudgetID: DefaultBudget, CreatedBy: 4}, importRows())
 	if err != nil {
 		t.Fatal(err)
 	}

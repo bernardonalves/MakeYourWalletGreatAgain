@@ -11,6 +11,7 @@ import (
 
 type CategoryGroup struct {
 	ID         string
+	BudgetID   string
 	Name       string
 	IsIncome   bool
 	Hidden     bool
@@ -25,24 +26,35 @@ type Category struct {
 	Hidden    bool
 }
 
-// CategoryGroups returns expense groups then income groups, each with its categories in order.
-func (l *Ledger) CategoryGroups(ctx context.Context) ([]CategoryGroup, error) {
-	groups, err := l.q().ListCategoryGroups(ctx)
+// CategoryGroups returns a budget's expense groups then its income groups, each with
+// its categories in order.
+func (l *Ledger) CategoryGroups(ctx context.Context, budgetID string) ([]CategoryGroup, error) {
+	return groupsOf(ctx, l.q(), budgetID)
+}
+
+func groupsOf(ctx context.Context, q *gen.Queries, budgetID string) ([]CategoryGroup, error) {
+	groups, err := q.ListCategoryGroups(ctx)
 	if err != nil {
 		return nil, err
 	}
-	cats, err := l.q().ListCategories(ctx)
+	cats, err := q.ListCategories(ctx)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]CategoryGroup, len(groups))
+	var out []CategoryGroup
 	index := map[string]int{}
-	for i, g := range groups {
-		out[i] = CategoryGroup{ID: g.ID, Name: g.Name, IsIncome: g.IsIncome == 1, Hidden: g.Hidden == 1}
-		index[g.ID] = i
+	for _, g := range groups {
+		if g.BudgetID != budgetID {
+			continue
+		}
+		index[g.ID] = len(out)
+		out = append(out, CategoryGroup{ID: g.ID, BudgetID: g.BudgetID, Name: g.Name, IsIncome: g.IsIncome == 1, Hidden: g.Hidden == 1})
 	}
 	for _, c := range cats {
-		i := index[c.GroupID]
+		i, ok := index[c.GroupID]
+		if !ok {
+			continue
+		}
 		out[i].Categories = append(out[i].Categories, Category{
 			ID: c.ID, GroupID: c.GroupID, GroupName: c.GroupName, Name: c.Name, Hidden: c.Hidden == 1,
 		})
@@ -55,7 +67,25 @@ func (l *Ledger) CategoryGroup(ctx context.Context, id string) (CategoryGroup, e
 	if err != nil {
 		return CategoryGroup{}, notFound(err)
 	}
-	return CategoryGroup{ID: g.ID, Name: g.Name, IsIncome: g.IsIncome == 1, Hidden: g.Hidden == 1}, nil
+	return CategoryGroup{ID: g.ID, BudgetID: g.BudgetID, Name: g.Name, IsIncome: g.IsIncome == 1, Hidden: g.Hidden == 1}, nil
+}
+
+// CategoryBudget is the budget a category belongs to.
+func (l *Ledger) CategoryBudget(ctx context.Context, id string) (string, error) {
+	return categoryBudget(ctx, l.q(), id)
+}
+
+// categoryBudget is the budget a category belongs to, through its group.
+func categoryBudget(ctx context.Context, q *gen.Queries, id string) (string, error) {
+	c, err := q.GetCategory(ctx, id)
+	if err != nil {
+		return "", notFound(err)
+	}
+	g, err := q.GetCategoryGroup(ctx, c.GroupID)
+	if err != nil {
+		return "", err
+	}
+	return g.BudgetID, nil
 }
 
 func (l *Ledger) Category(ctx context.Context, id string) (Category, error) {
@@ -80,13 +110,20 @@ func (e *AmbiguousCategoryError) Error() string {
 	return fmt.Sprintf("category %q matches more than one category, use its id: %s", e.Name, strings.Join(ids, ", "))
 }
 
-// ResolveCategory finds a category by id, then by name (case-insensitive).
-func (l *Ledger) ResolveCategory(ctx context.Context, ref string) (Category, error) {
+// ResolveCategory finds one of a budget's categories by id, then by name
+// (case-insensitive).
+func (l *Ledger) ResolveCategory(ctx context.Context, budgetID, ref string) (Category, error) {
 	c, err := l.Category(ctx, ref)
+	if err == nil {
+		if b, err := categoryBudget(ctx, l.q(), ref); err != nil || b != budgetID {
+			return Category{}, ErrNotFound
+		}
+		return c, nil
+	}
 	if !errors.Is(err, ErrNotFound) {
 		return c, err
 	}
-	rows, err := l.q().FindCategoriesByName(ctx, ref)
+	rows, err := l.q().FindCategoriesByName(ctx, gen.FindCategoriesByNameParams{Name: ref, BudgetID: budgetID})
 	if err != nil {
 		return Category{}, err
 	}
@@ -103,10 +140,13 @@ func (l *Ledger) ResolveCategory(ctx context.Context, ref string) (Category, err
 	return Category{}, amb
 }
 
-func (l *Ledger) CreateCategoryGroup(ctx context.Context, name string, isIncome bool) (string, error) {
+func (l *Ledger) CreateCategoryGroup(ctx context.Context, budgetID, name string, isIncome bool) (string, error) {
 	name, err := cleanName("name", name)
 	if err != nil {
 		return "", err
+	}
+	if _, err := l.Budget(ctx, budgetID); err != nil {
+		return "", invalid("budget", "unknown budget")
 	}
 	id := NewID()
 	err = l.inTx(ctx, func(q *gen.Queries) error {
@@ -115,7 +155,7 @@ func (l *Ledger) CreateCategoryGroup(ctx context.Context, name string, isIncome 
 			return err
 		}
 		return q.CreateCategoryGroup(ctx, gen.CreateCategoryGroupParams{
-			ID: id, Name: name, IsIncome: boolInt(isIncome), SortOrder: order,
+			ID: id, BudgetID: budgetID, Name: name, IsIncome: boolInt(isIncome), SortOrder: order,
 		})
 	})
 	if isUniqueViolation(err) {
@@ -181,11 +221,18 @@ func (l *Ledger) UpdateCategory(ctx context.Context, id, name, groupID string, h
 	if err != nil {
 		return err
 	}
-	if _, err := l.Category(ctx, id); err != nil {
+	c, err := l.Category(ctx, id)
+	if err != nil {
 		return err
 	}
-	if _, err := l.CategoryGroup(ctx, groupID); err != nil {
+	g, err := l.CategoryGroup(ctx, groupID)
+	if err != nil {
 		return invalid("group", "unknown group")
+	}
+	if old, err := l.CategoryGroup(ctx, c.GroupID); err != nil {
+		return err
+	} else if old.BudgetID != g.BudgetID {
+		return invalid("group", "that group is in another budget")
 	}
 	err = l.q().UpdateCategory(ctx, gen.UpdateCategoryParams{Name: name, GroupID: groupID, Hidden: boolInt(hidden), ID: id})
 	if isUniqueViolation(err) {
@@ -208,7 +255,7 @@ func (l *Ledger) DeleteCategory(ctx context.Context, id string) error {
 		return invalid("category", "%q is used by %d transactions; hide it instead", c.Name, n)
 	}
 	// Deleting budget amounts would silently change past months' totals.
-	b, err := l.q().CountNonZeroBudgets(ctx, id)
+	b, err := l.q().CountNonZeroBudgetAmounts(ctx, id)
 	if err != nil {
 		return err
 	}
@@ -223,17 +270,23 @@ func (l *Ledger) DeleteCategory(ctx context.Context, id string) error {
 	})
 }
 
-// MoveCategoryGroup and MoveCategory swap an item with its neighbor. Siblings are
-// renumbered first, because imported sort orders can tie.
+// MoveCategoryGroup and MoveCategory swap an item with its neighbor (in its budget,
+// or its group). Siblings are renumbered first, because imported sort orders can tie.
 func (l *Ledger) MoveCategoryGroup(ctx context.Context, id string, up bool) error {
 	return l.inTx(ctx, func(q *gen.Queries) error {
+		g, err := q.GetCategoryGroup(ctx, id)
+		if err != nil {
+			return notFound(err)
+		}
 		groups, err := q.ListCategoryGroups(ctx)
 		if err != nil {
 			return err
 		}
 		var ids []string
-		for _, g := range groups {
-			ids = append(ids, g.ID)
+		for _, s := range groups {
+			if s.BudgetID == g.BudgetID {
+				ids = append(ids, s.ID)
+			}
 		}
 		return reorder(ids, id, up, func(id string, order float64) error {
 			return q.SetCategoryGroupSortOrder(ctx, gen.SetCategoryGroupSortOrderParams{SortOrder: order, ID: id})

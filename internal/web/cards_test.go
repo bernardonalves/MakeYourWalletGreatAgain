@@ -15,8 +15,8 @@ func TestCardsOnTheAccountPage(t *testing.T) {
 	const notice = "Check that all of this account's transactions are registered."
 	ts := newTestServer(t)
 	ctx := context.Background()
-	chk, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", OnBudget: true, StartingBalance: 10000})
-	sav, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Savings", OnBudget: true})
+	chk, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", BudgetID: ledger.DefaultBudget, StartingBalance: 10000})
+	sav, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Savings", BudgetID: ledger.DefaultBudget})
 	get := func(path string) string {
 		t.Helper()
 		rec := ts.do(t, httptest.NewRequest(http.MethodGet, path, nil))

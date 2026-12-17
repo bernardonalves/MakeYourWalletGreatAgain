@@ -38,13 +38,13 @@ func setup(t *testing.T) world {
 		}
 		return id
 	}
-	chk := must(l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", OnBudget: true}))
-	sav := must(l.CreateAccount(ctx, ledger.NewAccount{Name: "Savings", OnBudget: true}))
+	chk := must(l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", BudgetID: ledger.DefaultBudget}))
+	sav := must(l.CreateAccount(ctx, ledger.NewAccount{Name: "Savings", BudgetID: ledger.DefaultBudget}))
 	inv := must(l.CreateAccount(ctx, ledger.NewAccount{Name: "Brokerage"}))
-	food := must(l.CreateCategoryGroup(ctx, "Food", false))
-	home := must(l.CreateCategoryGroup(ctx, "Home", false))
-	fun := must(l.CreateCategoryGroup(ctx, "Fun", false))
-	income := must(l.CreateCategoryGroup(ctx, "Income", true))
+	food := must(l.CreateCategoryGroup(ctx, ledger.DefaultBudget, "Food", false))
+	home := must(l.CreateCategoryGroup(ctx, ledger.DefaultBudget, "Home", false))
+	fun := must(l.CreateCategoryGroup(ctx, ledger.DefaultBudget, "Fun", false))
+	income := must(l.CreateCategoryGroup(ctx, ledger.DefaultBudget, "Income", true))
 	w := world{s: New(conn), b: budget.New(conn)}
 	w.groceries = must(l.CreateCategory(ctx, food, "Groceries"))
 	w.restaurants = must(l.CreateCategory(ctx, food, "Restaurants"))
@@ -86,7 +86,7 @@ func TestMonthPerWho(t *testing.T) {
 	ctx := context.Background()
 	month := func(who ledger.Who) Month {
 		t.Helper()
-		m, err := w.s.Month(ctx, "2026-12", who)
+		m, err := w.s.Month(ctx, ledger.DefaultBudget, "2026-12", who)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -121,7 +121,7 @@ func TestMonthPerWho(t *testing.T) {
 	}
 
 	// Everyone matches the Budget page.
-	v, err := w.b.Month(ctx, "2026-12")
+	v, err := w.b.Month(ctx, ledger.DefaultBudget, "2026-12")
 	if err != nil {
 		t.Fatal(err)
 	}

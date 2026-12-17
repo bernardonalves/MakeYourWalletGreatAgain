@@ -142,9 +142,11 @@ func (x *API) createTransaction(w http.ResponseWriter, r *http.Request) {
 	}
 	in.AccountID = a.ID
 
+	// The category is looked up in the account's budget. Off-budget accounts take no
+	// category, so one sent for them is left out, as before.
 	var amb *ledger.AmbiguousCategoryError
-	if ref := strings.TrimSpace(req.Category); ref != "" {
-		c, err := x.ledger.ResolveCategory(ctx, ref)
+	if ref := strings.TrimSpace(req.Category); ref != "" && a.BudgetID != "" {
+		c, err := x.ledger.ResolveCategory(ctx, a.BudgetID, ref)
 		switch {
 		case errors.As(err, &amb):
 			writeError(w, http.StatusUnprocessableEntity, "category", amb.Error())
@@ -231,6 +233,7 @@ type accountJSON struct {
 	ID       string `json:"id"`
 	Name     string `json:"name"`
 	OnBudget bool   `json:"on_budget"`
+	Budget   string `json:"budget,omitempty"` // the budget's name, for on-budget accounts
 	Balance  Money  `json:"balance"`
 }
 
@@ -240,10 +243,19 @@ func (x *API) accounts(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
+	budgets, err := x.ledger.Budgets(r.Context())
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	names := map[string]string{}
+	for _, b := range budgets {
+		names[b.ID] = b.Name
+	}
 	out := []accountJSON{}
 	for _, a := range accounts {
 		if !a.Closed {
-			out = append(out, accountJSON{ID: a.ID, Name: a.Name, OnBudget: a.OnBudget, Balance: Money(a.Balance)})
+			out = append(out, accountJSON{ID: a.ID, Name: a.Name, OnBudget: a.OnBudget, Budget: names[a.BudgetID], Balance: Money(a.Balance)})
 		}
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -256,13 +268,31 @@ type categoryJSON struct {
 	Hidden bool   `json:"hidden"`
 }
 
-// categories lists every category; ?visible=true leaves out hidden ones (and those
-// in hidden groups), which suits pick lists in Shortcuts.
+// categories lists a budget's categories: those of ?account='s budget (none for an
+// off-budget account), or without it the Default budget's, which is what Shortcuts
+// from before budgets ask for. ?visible=true leaves out hidden ones (and those in
+// hidden groups), which suits pick lists in Shortcuts.
 func (x *API) categories(w http.ResponseWriter, r *http.Request) {
-	groups, err := x.ledger.CategoryGroups(r.Context())
-	if err != nil {
-		serverError(w, r, err)
-		return
+	budgetID := ledger.DefaultBudget
+	if ref := strings.TrimSpace(r.URL.Query().Get("account")); ref != "" {
+		a, err := x.ledger.ResolveAccount(r.Context(), ref)
+		if errors.Is(err, ledger.ErrNotFound) {
+			writeError(w, http.StatusUnprocessableEntity, "account", "unknown account "+ref)
+			return
+		}
+		if err != nil {
+			serverError(w, r, err)
+			return
+		}
+		budgetID = a.BudgetID
+	}
+	var groups []ledger.CategoryGroup
+	if budgetID != "" {
+		var err error
+		if groups, err = x.ledger.CategoryGroups(r.Context(), budgetID); err != nil {
+			serverError(w, r, err)
+			return
+		}
 	}
 	visibleOnly := r.URL.Query().Get("visible") == "true"
 	out := []categoryJSON{}

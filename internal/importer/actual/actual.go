@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"mwga/internal/db/gen"
+	"mwga/internal/ledger"
 )
 
 type Report struct {
@@ -340,9 +341,14 @@ func write(ctx context.Context, dst *sql.DB, d dataset) error {
 	}
 	defer tx.Rollback()
 	q := gen.New(tx)
+	// Everything goes into the Default budget, which migration 00007 creates.
 	for _, a := range d.accounts {
+		var budgetID sql.NullString
+		if !a.offBudget {
+			budgetID = sql.NullString{String: ledger.DefaultBudget, Valid: true}
+		}
 		err := q.CreateAccount(ctx, gen.CreateAccountParams{
-			ID: a.id, Name: a.name, OnBudget: boolInt(!a.offBudget), Closed: boolInt(a.closed), SortOrder: a.sortOrder,
+			ID: a.id, Name: a.name, OnBudget: boolInt(!a.offBudget), BudgetID: budgetID, Closed: boolInt(a.closed), SortOrder: a.sortOrder,
 		})
 		if err != nil {
 			return fmt.Errorf("account %q: %w", a.name, err)
@@ -350,7 +356,7 @@ func write(ctx context.Context, dst *sql.DB, d dataset) error {
 	}
 	for _, g := range d.groups {
 		err := q.CreateCategoryGroup(ctx, gen.CreateCategoryGroupParams{
-			ID: g.id, Name: g.name, IsIncome: boolInt(g.isIncome), Hidden: boolInt(g.hidden), SortOrder: g.sortOrder,
+			ID: g.id, BudgetID: ledger.DefaultBudget, Name: g.name, IsIncome: boolInt(g.isIncome), Hidden: boolInt(g.hidden), SortOrder: g.sortOrder,
 		})
 		if err != nil {
 			return fmt.Errorf("category group %q: %w", g.name, err)

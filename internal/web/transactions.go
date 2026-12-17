@@ -272,7 +272,12 @@ func (s *Server) formOptions(r *http.Request, accountID string) (views.FormOptio
 	if o.Users, err = s.auth.ListUsers(ctx); err != nil {
 		return o, err
 	}
-	o.Groups, err = s.ledger.CategoryGroups(ctx)
+	// The categories of the account's budget (none for an off-budget account).
+	if a, err := s.ledger.Account(ctx, accountID); err == nil && a.BudgetID != "" {
+		if o.Groups, err = s.ledger.CategoryGroups(ctx, a.BudgetID); err != nil {
+			return o, err
+		}
+	}
 	return o, err
 }
 

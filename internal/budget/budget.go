@@ -59,15 +59,15 @@ type MonthView struct {
 	Groups          []GroupMonth // visible groups and categories only
 }
 
-// Month computes the view for one month. Hidden categories and groups are left out
-// of the view and of every total, as in Actual's tracking budget.
-func (b *Budget) Month(ctx context.Context, month string) (MonthView, error) {
+// Month computes one budget's view for one month. Hidden categories and groups are
+// left out of the view and of every total, as in Actual's tracking budget.
+func (b *Budget) Month(ctx context.Context, budgetID, month string) (MonthView, error) {
 	v := MonthView{Month: month}
-	cats, err := b.Categories(ctx, month)
+	cats, err := b.Categories(ctx, budgetID, month)
 	if err != nil {
 		return v, err
 	}
-	groups, err := ledger.New(b.db).CategoryGroups(ctx)
+	groups, err := ledger.New(b.db).CategoryGroups(ctx, budgetID)
 	if err != nil {
 		return v, err
 	}
@@ -103,17 +103,21 @@ func (b *Budget) Month(ctx context.Context, month string) (MonthView, error) {
 	v.Saved = v.IncomeReceived + v.ExpenseSpent
 
 	start, end := Bounds(month)
-	v.Uncategorized, err = gen.New(b.db).CountUncategorized(ctx, gen.CountUncategorizedParams{Start: start, End: end})
+	v.Uncategorized, err = gen.New(b.db).CountUncategorized(ctx, gen.CountUncategorizedParams{
+		BudgetID: sql.NullString{String: budgetID, Valid: true}, Start: start, End: end,
+	})
 	return v, err
 }
 
-// Categories computes every category for the month, hidden ones included.
-func (b *Budget) Categories(ctx context.Context, month string) ([]CategoryMonth, error) {
+// Categories computes every category of a budget for the month, hidden ones included.
+// A category's spending only ever comes from its own budget's accounts: the database
+// refuses a category from another budget.
+func (b *Budget) Categories(ctx context.Context, budgetID, month string) ([]CategoryMonth, error) {
 	d, err := b.load(ctx, month)
 	if err != nil {
 		return nil, err
 	}
-	groups, err := ledger.New(b.db).CategoryGroups(ctx)
+	groups, err := ledger.New(b.db).CategoryGroups(ctx, budgetID)
 	if err != nil {
 		return nil, err
 	}
@@ -151,7 +155,7 @@ func (b *Budget) load(ctx context.Context, upTo string) (data, error) {
 	for _, r := range spent {
 		put(d.spent, r.CategoryID, r.Month, r.Amount)
 	}
-	budgets, err := q.ListBudgetsUpTo(ctx, upTo)
+	budgets, err := q.ListBudgetAmountsUpTo(ctx, upTo)
 	if err != nil {
 		return d, err
 	}

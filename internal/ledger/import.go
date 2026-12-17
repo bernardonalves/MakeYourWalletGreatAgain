@@ -52,10 +52,10 @@ func (l *Ledger) ImportAccount(ctx context.Context, in NewAccount, rows []Import
 	}
 	id := NewID()
 	err = l.inTx(ctx, func(q *gen.Queries) error {
-		if err := insertAccount(ctx, q, id, name, in.OnBudget); err != nil {
+		if err := insertAccount(ctx, q, id, name, in.BudgetID); err != nil {
 			return err
 		}
-		res, err = l.importRows(ctx, q, Account{ID: id, Name: name, OnBudget: in.OnBudget}, in.CreatedBy, rows)
+		res, err = l.importRows(ctx, q, Account{ID: id, Name: name, OnBudget: in.BudgetID != "", BudgetID: in.BudgetID}, in.CreatedBy, rows)
 		return err
 	})
 	if err != nil {
@@ -83,9 +83,11 @@ func (l *Ledger) importRows(ctx context.Context, q *gen.Queries, a Account, user
 	if err != nil {
 		return res, err
 	}
-	byName := map[string]string{}
+	byName := map[string]string{} // the account's budget's categories
 	for _, c := range cats {
-		byName[strings.ToLower(c.GroupName)+"\x00"+strings.ToLower(c.Name)] = c.ID
+		if c.BudgetID == a.BudgetID {
+			byName[strings.ToLower(c.GroupName)+"\x00"+strings.ToLower(c.Name)] = c.ID
+		}
 	}
 	missing := map[string]bool{}
 

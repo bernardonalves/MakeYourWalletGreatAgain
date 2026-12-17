@@ -117,7 +117,7 @@ func TestPeopleAreUsersManagedByTheAdmin(t *testing.T) {
 func TestWhoAndAddedBy(t *testing.T) {
 	ts := newTestServer(t)
 	ctx := context.Background()
-	chk, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", OnBudget: true})
+	chk, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", BudgetID: ledger.DefaultBudget})
 	me, _ := ts.a.UserByName(ctx, "me")
 	meID := strconv.FormatInt(me.ID, 10)
 
@@ -167,7 +167,7 @@ func TestWhoAndAddedBy(t *testing.T) {
 	}
 
 	// A CSV import is added by the user too.
-	ts.postFile(t, "/accounts/import", map[string]string{"on_budget": "1"}, "Account,Date,Amount\nCard,2026-12-01,-3\n", false)
+	ts.postFile(t, "/accounts/import", map[string]string{"budget": ledger.DefaultBudget}, "Account,Date,Amount\nCard,2026-12-01,-3\n", false)
 	accounts, _ := ts.l.Accounts(ctx)
 	for _, a := range accounts {
 		if a.Name == "Card" {

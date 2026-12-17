@@ -38,7 +38,7 @@ func (s *Server) renderCombinedBody(w http.ResponseWriter, r *http.Request, q ur
 		s.serverError(w, r, err)
 		return
 	}
-	side, err := s.sidebarAccounts(r.Context(), "on-budget")
+	side, err := s.sidebarAccounts(r.Context(), "on-budget", p.Budget.ID)
 	if err != nil {
 		s.serverError(w, r, err)
 		return
@@ -46,17 +46,27 @@ func (s *Server) renderCombinedBody(w http.ResponseWriter, r *http.Request, q ur
 	s.render(w, r, http.StatusOK, templ.Join(views.CombinedBody(p), side))
 }
 
+// combinedPage is the view for ?budget= (the current budget if it's missing).
 func (s *Server) combinedPage(r *http.Request, q url.Values, page int) (views.CombinedPage, error) {
 	ctx := r.Context()
+	b, _, err := s.currentBudget(r)
+	if err != nil {
+		return views.CombinedPage{}, err
+	}
+	if id := q.Get("budget"); id != "" && id != b.ID {
+		if b, err = s.ledger.Budget(ctx, id); err != nil {
+			return views.CombinedPage{}, err
+		}
+	}
 	f, query := combinedFilter(q)
 	if page < 1 {
 		page = 1
 	}
-	rows, count, total, err := s.ledger.OnBudgetRegister(ctx, f, page)
+	rows, count, total, err := s.ledger.BudgetRegister(ctx, b.ID, f, page)
 	if err != nil {
 		return views.CombinedPage{}, err
 	}
-	groups, err := s.ledger.CategoryGroups(ctx)
+	groups, err := s.ledger.CategoryGroups(ctx, b.ID)
 	if err != nil {
 		return views.CombinedPage{}, err
 	}
@@ -74,8 +84,8 @@ func (s *Server) combinedPage(r *http.Request, q url.Values, page int) (views.Co
 		}
 	}
 	return views.CombinedPage{
-		Rows: rows, Count: count, Total: total, Page: page, Pages: (count + ledger.PageSize - 1) / ledger.PageSize,
-		Filter: f, Choices: choices, Groups: groups, Query: query, From: combinedFrom(page, query),
+		Budget: b, Rows: rows, Count: count, Total: total, Page: page, Pages: (count + ledger.PageSize - 1) / ledger.PageSize,
+		Filter: f, Choices: choices, Groups: groups, Query: query, From: combinedFrom(page, b.ID, query),
 	}, nil
 }
 
@@ -111,7 +121,9 @@ func combinedFilter(q url.Values) (ledger.RegisterFilter, string) {
 }
 
 // combinedFrom names the combined view's section, so an inline edit re-renders it
-// with the same filters and page: "combined:<page>:<filters>".
-func combinedFrom(page int, query string) string {
-	return fmt.Sprintf("combined:%d:%s", page, query)
+// with the same budget, filters and page: "combined:<page>:<budget and filters>".
+func combinedFrom(page int, budgetID, query string) string {
+	v, _ := url.ParseQuery(query)
+	v.Set("budget", budgetID)
+	return fmt.Sprintf("combined:%d:%s", page, v.Encode())
 }

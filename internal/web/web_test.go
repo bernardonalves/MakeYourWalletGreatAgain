@@ -80,7 +80,7 @@ func TestLoginRequired(t *testing.T) {
 func TestDoubleSubmitCreatesOneTransaction(t *testing.T) {
 	ts := newTestServer(t)
 	ctx := context.Background()
-	acct, err := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", OnBudget: true})
+	acct, err := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", BudgetID: ledger.DefaultBudget})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,8 +107,8 @@ func TestDoubleSubmitCreatesOneTransaction(t *testing.T) {
 func TestTransferFromForm(t *testing.T) {
 	ts := newTestServer(t)
 	ctx := context.Background()
-	chk, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", OnBudget: true})
-	sav, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Savings", OnBudget: true})
+	chk, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", BudgetID: ledger.DefaultBudget})
+	sav, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Savings", BudgetID: ledger.DefaultBudget})
 	form := url.Values{
 		"id": {ledger.NewID()}, "account_id": {chk}, "date": {"2026-12-06"}, "kind": {"expense"},
 		"amount": {"100"}, "payee": {"Transfer: Savings"},
@@ -129,8 +129,8 @@ func TestTransferFromForm(t *testing.T) {
 func TestPayeePicker(t *testing.T) {
 	ts := newTestServer(t)
 	ctx := context.Background()
-	chk, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", OnBudget: true})
-	ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Savings", OnBudget: true})
+	chk, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", BudgetID: ledger.DefaultBudget})
+	ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Savings", BudgetID: ledger.DefaultBudget})
 	id := ledger.NewID()
 	form := url.Values{
 		"id": {id}, "account_id": {chk}, "date": {"2026-12-06"}, "kind": {"expense"},
@@ -159,7 +159,7 @@ func TestPayeePicker(t *testing.T) {
 
 func TestValidationErrorKeepsForm(t *testing.T) {
 	ts := newTestServer(t)
-	acct, _ := ts.l.CreateAccount(context.Background(), ledger.NewAccount{Name: "Checking", OnBudget: true})
+	acct, _ := ts.l.CreateAccount(context.Background(), ledger.NewAccount{Name: "Checking", BudgetID: ledger.DefaultBudget})
 	form := url.Values{"id": {ledger.NewID()}, "account_id": {acct}, "date": {"2026-12-06"}, "amount": {"abc"}, "notes": {"keep me"}}
 	rec := ts.post(t, "/transactions", form)
 	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "keep me") {
@@ -180,8 +180,8 @@ func TestCrossSitePostRejected(t *testing.T) {
 func TestPagesRender(t *testing.T) {
 	ts := newTestServer(t)
 	ctx := context.Background()
-	acct, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", OnBudget: true, StartingBalance: 100})
-	g, _ := ts.l.CreateCategoryGroup(ctx, "Food", false)
+	acct, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", BudgetID: ledger.DefaultBudget, StartingBalance: 100})
+	g, _ := ts.l.CreateCategoryGroup(ctx, ledger.DefaultBudget, "Food", false)
 	cat, _ := ts.l.CreateCategory(ctx, g, "Groceries")
 	tx, _, _ := ts.l.CreateTransaction(ctx, ledger.TxInput{AccountID: acct, Date: "2026-12-01", Amount: -5, PayeeName: "Shop", CategoryID: cat})
 	for _, path := range []string{
@@ -203,8 +203,8 @@ func TestPagesRender(t *testing.T) {
 func TestBudgetPages(t *testing.T) {
 	ts := newTestServer(t)
 	ctx := context.Background()
-	acct, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", OnBudget: true})
-	g, _ := ts.l.CreateCategoryGroup(ctx, "Food", false)
+	acct, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", BudgetID: ledger.DefaultBudget})
+	g, _ := ts.l.CreateCategoryGroup(ctx, ledger.DefaultBudget, "Food", false)
 	groc, _ := ts.l.CreateCategory(ctx, g, "Groceries")
 	tx, _, _ := ts.l.CreateTransaction(ctx, ledger.TxInput{AccountID: acct, Date: "2026-03-10", Amount: -4550, PayeeName: "Shop", CategoryID: groc})
 	cat := "/budget/2026-03/categories/" + groc
@@ -271,8 +271,8 @@ func TestBudgetPages(t *testing.T) {
 func TestInlineTransactionEditing(t *testing.T) {
 	ts := newTestServer(t)
 	ctx := context.Background()
-	chk, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", OnBudget: true})
-	sav, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Savings", OnBudget: true})
+	chk, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", BudgetID: ledger.DefaultBudget})
+	sav, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Savings", BudgetID: ledger.DefaultBudget})
 	tx, _, _ := ts.l.CreateTransaction(ctx, ledger.TxInput{AccountID: chk, Date: "2026-12-01", Amount: -500, PayeeName: "Cafe"})
 	from := "register:" + chk + ":1"
 
@@ -320,8 +320,8 @@ func TestInlineTransactionEditing(t *testing.T) {
 func TestCategoriesAndPayeesInline(t *testing.T) {
 	ts := newTestServer(t)
 	ctx := context.Background()
-	acct, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", OnBudget: true})
-	g, _ := ts.l.CreateCategoryGroup(ctx, "Food", false)
+	acct, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", BudgetID: ledger.DefaultBudget})
+	g, _ := ts.l.CreateCategoryGroup(ctx, ledger.DefaultBudget, "Food", false)
 	groc, _ := ts.l.CreateCategory(ctx, g, "Groceries")
 	ts.l.CreateCategory(ctx, g, "Restaurants")
 	ts.l.CreateTransaction(ctx, ledger.TxInput{AccountID: acct, Date: "2026-12-01", Amount: -1, PayeeName: "Amazon", CategoryID: groc})
@@ -388,10 +388,10 @@ func TestCategoriesAndPayeesInline(t *testing.T) {
 func TestSidebar(t *testing.T) {
 	ts := newTestServer(t)
 	ctx := context.Background()
-	chk, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", OnBudget: true, StartingBalance: 12345})
-	old, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Old card", OnBudget: true})
+	chk, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", BudgetID: ledger.DefaultBudget, StartingBalance: 12345})
+	old, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Old card", BudgetID: ledger.DefaultBudget})
 	ts.l.CloseAccount(ctx, old)
-	ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Brokerage", OnBudget: false, StartingBalance: 99900})
+	ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Brokerage", StartingBalance: 99900})
 
 	rec := ts.do(t, httptest.NewRequest(http.MethodGet, "/budget/2026-01", nil))
 	body := rec.Body.String()
@@ -399,9 +399,9 @@ func TestSidebar(t *testing.T) {
 		strings.Contains(body, "Old card") || !strings.Contains(body, ">me<") || !strings.Contains(body, `action="/logout"`) {
 		t.Fatalf("sidebar on full page: %s", body)
 	}
-	on, off := strings.Index(body, "On budget"), strings.Index(body, "Off budget")
+	on, off := strings.Index(body, "<h3>Default</h3>"), strings.Index(body, "<h3>Off budget</h3>")
 	if on < 0 || off < on || strings.Index(body, "Checking") > off || strings.Index(body, "Brokerage") < off || !strings.Contains(body, "999.00") {
-		t.Fatal("sidebar groups: Checking under On budget, Brokerage under Off budget")
+		t.Fatal("sidebar groups: Checking under the Default budget, Brokerage under Off budget")
 	}
 
 	// Adding a transaction sends the account balances out of band.
@@ -461,9 +461,9 @@ func TestPreferences(t *testing.T) {
 func TestOffBudgetFormHasNoCategory(t *testing.T) {
 	ts := newTestServer(t)
 	ctx := context.Background()
-	on, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", OnBudget: true})
-	off, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Brokerage", OnBudget: false})
-	g, _ := ts.l.CreateCategoryGroup(ctx, "Food", false)
+	on, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", BudgetID: ledger.DefaultBudget})
+	off, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Brokerage"})
+	g, _ := ts.l.CreateCategoryGroup(ctx, ledger.DefaultBudget, "Food", false)
 	cat, _ := ts.l.CreateCategory(ctx, g, "Groceries")
 
 	if body := ts.do(t, httptest.NewRequest(http.MethodGet, "/accounts/"+on, nil)).Body.String(); !strings.Contains(body, `name="category_id"`) {
@@ -494,8 +494,8 @@ func TestOffBudgetFormHasNoCategory(t *testing.T) {
 func TestOffBudgetRows(t *testing.T) {
 	ts := newTestServer(t)
 	ctx := context.Background()
-	off, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Brokerage", OnBudget: false})
-	chk, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", OnBudget: true})
+	off, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Brokerage"})
+	chk, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", BudgetID: ledger.DefaultBudget})
 	noted, _, _ := ts.l.CreateTransaction(ctx, ledger.TxInput{AccountID: off, Date: "2026-03-01", Amount: 100, Notes: "dividend", PayeeName: "Broker"})
 	bare, _, _ := ts.l.CreateTransaction(ctx, ledger.TxInput{AccountID: off, Date: "2026-03-02", Amount: 200})
 	ts.l.CreateTransaction(ctx, ledger.TxInput{AccountID: chk, Date: "2026-03-03", Amount: -300, TransferAccountID: off})
@@ -526,9 +526,9 @@ func TestOffBudgetRows(t *testing.T) {
 func TestMobileNavSettingsAndAdd(t *testing.T) {
 	ts := newTestServer(t)
 	ctx := context.Background()
-	off, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Brokerage", OnBudget: false})
-	chk, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", OnBudget: true})
-	g, _ := ts.l.CreateCategoryGroup(ctx, "Food", false)
+	off, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Brokerage"})
+	chk, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", BudgetID: ledger.DefaultBudget})
+	g, _ := ts.l.CreateCategoryGroup(ctx, ledger.DefaultBudget, "Food", false)
 	ts.l.CreateCategory(ctx, g, "Groceries")
 
 	body := ts.do(t, httptest.NewRequest(http.MethodGet, "/settings", nil)).Body.String()
@@ -603,9 +603,9 @@ func TestHomePage(t *testing.T) {
 func TestRegisterTableOnDesktop(t *testing.T) {
 	ts := newTestServer(t)
 	ctx := context.Background()
-	chk, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", OnBudget: true})
-	inv, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Brokerage", OnBudget: false})
-	g, _ := ts.l.CreateCategoryGroup(ctx, "Food", false)
+	chk, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", BudgetID: ledger.DefaultBudget})
+	inv, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Brokerage"})
+	g, _ := ts.l.CreateCategoryGroup(ctx, ledger.DefaultBudget, "Food", false)
 	cat, _ := ts.l.CreateCategory(ctx, g, "Groceries")
 	visa, _ := ts.l.CreateCard(ctx, chk, "Visa")
 	ts.l.CreateTransaction(ctx, ledger.TxInput{AccountID: chk, Date: "2026-12-09", Amount: -1250, PayeeName: "Market", CategoryID: cat, CardID: visa, Notes: "weekly shop"})
@@ -634,8 +634,8 @@ func TestRegisterTableOnDesktop(t *testing.T) {
 func TestAccountToolbar(t *testing.T) {
 	ts := newTestServer(t)
 	ctx := context.Background()
-	chk, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", OnBudget: true, StartingBalance: 1000})
-	empty, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Savings", OnBudget: true})
+	chk, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", BudgetID: ledger.DefaultBudget, StartingBalance: 1000})
+	empty, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Savings", BudgetID: ledger.DefaultBudget})
 	get := func(path string, cookies ...*http.Cookie) string {
 		req := httptest.NewRequest(http.MethodGet, path, nil)
 		for _, c := range cookies {
@@ -695,7 +695,7 @@ func TestAccountToolbar(t *testing.T) {
 func TestClearedCheck(t *testing.T) {
 	ts := newTestServer(t)
 	ctx := context.Background()
-	chk, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", OnBudget: true})
+	chk, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", BudgetID: ledger.DefaultBudget})
 	id, _, _ := ts.l.CreateTransaction(ctx, ledger.TxInput{AccountID: chk, Date: "2026-12-09", Amount: -1250, PayeeName: "Market", Cleared: true})
 	from := "register:" + chk + ":1"
 
@@ -721,11 +721,11 @@ func TestBudgetingSwitch(t *testing.T) {
 	ts := newTestServer(t)
 	ctx := context.Background()
 	b := ts.b
-	chk, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", OnBudget: true})
-	g, _ := ts.l.CreateCategoryGroup(ctx, "Food", false)
+	chk, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", BudgetID: ledger.DefaultBudget})
+	g, _ := ts.l.CreateCategoryGroup(ctx, ledger.DefaultBudget, "Food", false)
 	cat, _ := ts.l.CreateCategory(ctx, g, "Groceries")
 	ts.l.CreateTransaction(ctx, ledger.TxInput{AccountID: chk, Date: "2026-01-10", Amount: -1250, PayeeName: "Market", CategoryID: cat})
-	if err := b.SetBudgets(ctx, "2026-01", map[string]int64{cat: 10000}); err != nil {
+	if err := b.SetBudgets(ctx, ledger.DefaultBudget, "2026-01", map[string]int64{cat: 10000}); err != nil {
 		t.Fatal(err)
 	}
 	get := func(path string) string {

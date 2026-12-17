@@ -29,22 +29,22 @@ func setup(t *testing.T) fixture {
 		}
 		return s
 	}
-	f.checking = id(f.l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", OnBudget: true, StartingBalance: 100000}))
-	f.savings = id(f.l.CreateAccount(ctx, ledger.NewAccount{Name: "Savings", OnBudget: true}))
+	f.checking = id(f.l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", BudgetID: ledger.DefaultBudget, StartingBalance: 100000}))
+	f.savings = id(f.l.CreateAccount(ctx, ledger.NewAccount{Name: "Savings", BudgetID: ledger.DefaultBudget}))
 	f.brokerage = id(f.l.CreateAccount(ctx, ledger.NewAccount{Name: "Brokerage"}))
-	food := id(f.l.CreateCategoryGroup(ctx, "Food", false))
+	food := id(f.l.CreateCategoryGroup(ctx, ledger.DefaultBudget, "Food", false))
 	f.groceries = id(f.l.CreateCategory(ctx, food, "Groceries"))
 	f.fun = id(f.l.CreateCategory(ctx, food, "Fun"))
 	f.secret = id(f.l.CreateCategory(ctx, food, "Secret"))
 	if err := f.l.UpdateCategory(ctx, f.secret, "Secret", food, true); err != nil {
 		t.Fatal(err)
 	}
-	old := id(f.l.CreateCategoryGroup(ctx, "Old", false))
+	old := id(f.l.CreateCategoryGroup(ctx, ledger.DefaultBudget, "Old", false))
 	f.misc = id(f.l.CreateCategory(ctx, old, "Misc"))
 	if err := f.l.UpdateCategoryGroup(ctx, old, "Old", true); err != nil {
 		t.Fatal(err)
 	}
-	income := id(f.l.CreateCategoryGroup(ctx, "Income", true))
+	income := id(f.l.CreateCategoryGroup(ctx, ledger.DefaultBudget, "Income", true))
 	f.sal = id(f.l.CreateCategory(ctx, income, "Salary"))
 	return f
 }
@@ -59,7 +59,7 @@ func (f fixture) spend(t *testing.T, cat, date string, amount int64) {
 
 func (f fixture) set(t *testing.T, month string, amounts map[string]int64) {
 	t.Helper()
-	if err := f.b.SetBudgets(context.Background(), month, amounts); err != nil {
+	if err := f.b.SetBudgets(context.Background(), ledger.DefaultBudget, month, amounts); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -126,7 +126,7 @@ func TestIncomeAndTotals(t *testing.T) {
 
 	check(t, "salary", f.cat(t, "2026-01", f.sal), 3000, 2900, 0, 100)
 
-	v, err := f.b.Month(ctx, "2026-01")
+	v, err := f.b.Month(ctx, ledger.DefaultBudget, "2026-01")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -160,7 +160,7 @@ func TestUncategorizedCount(t *testing.T) {
 	tx(ledger.TxInput{AccountID: f.checking, Date: "2026-06-03", Amount: -5, TransferAccountID: f.brokerage}) // to off-budget: counted
 	tx(ledger.TxInput{AccountID: f.brokerage, Date: "2026-06-04", Amount: -5})                                // off-budget: not counted
 	tx(ledger.TxInput{AccountID: f.checking, Date: "2026-07-01", Amount: -5})                                 // other month
-	v, _ := f.b.Month(ctx, "2026-06")
+	v, _ := f.b.Month(ctx, ledger.DefaultBudget, "2026-06")
 	if v.Uncategorized != 2 {
 		t.Fatalf("uncategorized = %d, want 2 (starting balance must not count)", v.Uncategorized)
 	}
@@ -181,7 +181,7 @@ func TestCopyLastMonthAndZero(t *testing.T) {
 	f := setup(t)
 	ctx := context.Background()
 	f.set(t, "2026-02", map[string]int64{f.groceries: 100, f.sal: 3000, f.secret: 50})
-	if err := f.b.CopyLastMonth(ctx, "2026-03"); err != nil {
+	if err := f.b.CopyLastMonth(ctx, ledger.DefaultBudget, "2026-03"); err != nil {
 		t.Fatal(err)
 	}
 	if f.cat(t, "2026-03", f.groceries).Budgeted != 100 || f.cat(t, "2026-03", f.sal).Budgeted != 3000 {
@@ -191,7 +191,7 @@ func TestCopyLastMonthAndZero(t *testing.T) {
 		t.Error("hidden category was copied")
 	}
 	f.set(t, "2026-03", map[string]int64{f.secret: 7})
-	if err := f.b.Zero(ctx, "2026-03"); err != nil {
+	if err := f.b.Zero(ctx, ledger.DefaultBudget, "2026-03"); err != nil {
 		t.Fatal(err)
 	}
 	for _, id := range []string{f.groceries, f.sal, f.secret} {
@@ -211,7 +211,7 @@ func TestAverages(t *testing.T) {
 
 	// June: start at May (May < current month June). Two months only, because April is the first activity.
 	// (-3 + -2) / 2 = -2.5 rounds to -2 like JavaScript, then negated.
-	if err := f.b.SetAverage(ctx, "2026-06", 3); err != nil {
+	if err := f.b.SetAverage(ctx, ledger.DefaultBudget, "2026-06", 3); err != nil {
 		t.Fatal(err)
 	}
 	if got := f.cat(t, "2026-06", f.groceries).Budgeted; got != 2 {
@@ -257,14 +257,14 @@ func TestFill(t *testing.T) {
 func TestBudgetingSetting(t *testing.T) {
 	ctx := context.Background()
 	b := New(db.OpenTest(t))
-	if on, err := b.Budgeting(ctx); err != nil || !on {
+	if on, err := b.Budgeting(ctx, ledger.DefaultBudget); err != nil || !on {
 		t.Fatalf("default: %v %v", on, err)
 	}
 	for _, on := range []bool{false, false, true} {
-		if err := b.SetBudgeting(ctx, on); err != nil {
+		if err := b.SetBudgeting(ctx, ledger.DefaultBudget, on); err != nil {
 			t.Fatal(err)
 		}
-		if got, err := b.Budgeting(ctx); err != nil || got != on {
+		if got, err := b.Budgeting(ctx, ledger.DefaultBudget); err != nil || got != on {
 			t.Fatalf("after SetBudgeting(%v): %v %v", on, got, err)
 		}
 	}

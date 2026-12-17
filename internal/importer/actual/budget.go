@@ -102,7 +102,7 @@ func loadBudgets(ctx context.Context, src *sql.DB, d *dataset, r *Report) error 
 
 func writeBudgets(ctx context.Context, q *gen.Queries, d dataset) error {
 	for _, b := range d.budgets {
-		if err := q.UpsertBudget(ctx, gen.UpsertBudgetParams{Month: b.month, CategoryID: b.categoryID, Amount: b.amount}); err != nil {
+		if err := q.UpsertBudgetAmount(ctx, gen.UpsertBudgetAmountParams{Month: b.month, CategoryID: b.categoryID, Amount: b.amount}); err != nil {
 			return fmt.Errorf("budget %s %s: %w", b.month, b.categoryID, err)
 		}
 	}
@@ -176,7 +176,7 @@ func checkBudgets(ctx context.Context, src, dst *sql.DB, d dataset, r *Report) e
 	eng := budget.New(dst)
 	prevBalance := map[string]int64{}
 	for m := start; m <= end; m = budget.AddMonths(m, 1) {
-		cats, err := eng.Categories(ctx, m)
+		cats, err := eng.Categories(ctx, ledger.DefaultBudget, m)
 		if err != nil {
 			return err
 		}

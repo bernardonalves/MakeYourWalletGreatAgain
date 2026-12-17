@@ -2,6 +2,7 @@ package views
 
 import (
 	"fmt"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -330,4 +331,14 @@ func cardsTotal(cards []ledger.Card) int64 {
 		total += c.Balance
 	}
 	return total
+}
+
+// combinedHref is a budget's combined view.
+func combinedHref(budgetID string) string {
+	return "/accounts/on-budget?budget=" + url.QueryEscape(budgetID)
+}
+
+// inBudget is the accounts of one budget.
+func inBudget(accounts []ledger.Account, budgetID string) []ledger.Account {
+	return filterAccounts(accounts, func(a ledger.Account) bool { return a.BudgetID == budgetID })
 }

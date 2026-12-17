@@ -2,19 +2,28 @@ package views
 
 import "mwga/internal/ledger"
 
-templ Categories(groups []ledger.CategoryGroup, errMsg string) {
+// CategoriesPage is one budget's groups and categories.
+type CategoriesPage struct {
+	Budget  ledger.Budget
+	Budgets []ledger.Budget // the open ones, for the selector
+	Groups  []ledger.CategoryGroup
+	Error   string
+}
+
+templ Categories(p CategoriesPage) {
 	@Layout("Categories", true) {
 		<h1 class="mb-4 text-xl font-semibold">Categories</h1>
-		@CategoriesBody(groups, errMsg)
+		@BudgetPicker(p.Budget, p.Budgets, "/categories")
+		@CategoriesBody(p)
 	}
 }
 
 // CategoriesBody is swapped as a whole after every change. Names save when the
 // field loses focus; the "More" panel holds the rarer options.
-templ CategoriesBody(groups []ledger.CategoryGroup, errMsg string) {
-	<div id="categories">
-		@ErrorBanner(errMsg)
-		for _, g := range groups {
+templ CategoriesBody(p CategoriesPage) {
+	<div id="categories" hx-vals:inherited={ budgetVals(p.Budget.ID) }>
+		@ErrorBanner(p.Error)
+		for _, g := range p.Groups {
 			<section class="mb-6">
 				<form hx-post={ "/groups/" + g.ID } hx-trigger="change" hx-target="#categories" hx-swap="outerHTML" class="mb-2">
 					<div class="flex items-center gap-2">
@@ -22,7 +31,7 @@ templ CategoriesBody(groups []ledger.CategoryGroup, errMsg string) {
 						if g.IsIncome {
 							<span class="text-sm text-navy-500">income</span>
 						}
-						@moveButtons("/groups/" + g.ID + "/move")
+						@moveButtons("/groups/" + g.ID + "/move", p.Budget.ID)
 					</div>
 					<details class="px-1 text-sm">
 						<summary class={ "cursor-pointer text-navy-500", templ.KV("font-medium text-amber-700 dark:text-amber-400", g.Hidden) }>
@@ -47,7 +56,7 @@ templ CategoriesBody(groups []ledger.CategoryGroup, errMsg string) {
 							<form hx-post={ "/categories/" + c.ID } hx-trigger="change" hx-target="#categories" hx-swap="outerHTML">
 								<div class="flex items-center gap-2">
 									<input name="name" value={ c.Name } required aria-label="Category name" class={ "min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-1 py-1 hover:border-navy-300 focus:border-navy-300 dark:hover:border-navy-700", templ.KV("text-navy-400", c.Hidden) }/>
-									@moveButtons("/categories/" + c.ID + "/move")
+									@moveButtons("/categories/" + c.ID + "/move", p.Budget.ID)
 								</div>
 								<details class="px-1 text-sm">
 									<summary class={ "cursor-pointer text-navy-500", templ.KV("font-medium text-amber-700 dark:text-amber-400", c.Hidden) }>
@@ -59,7 +68,7 @@ templ CategoriesBody(groups []ledger.CategoryGroup, errMsg string) {
 									</summary>
 									<div class="mt-2 space-y-3">
 										<select name="group_id" aria-label="Group" class={ input }>
-											for _, o := range groups {
+											for _, o := range p.Groups {
 												<option value={ o.ID } selected?={ o.ID == c.GroupID }>{ o.Name }</option>
 											}
 										</select>
@@ -98,7 +107,8 @@ templ CategoriesBody(groups []ledger.CategoryGroup, errMsg string) {
 	</div>
 }
 
-templ moveButtons(action string) {
-	<button type="button" hx-post={ action } hx-vals={ `{"dir":"up"}` } hx-target="#categories" hx-swap="outerHTML" aria-label="Move up" class="rounded px-2 py-1 text-navy-500">&uarr;</button>
-	<button type="button" hx-post={ action } hx-vals={ `{"dir":"down"}` } hx-target="#categories" hx-swap="outerHTML" aria-label="Move down" class="rounded px-2 py-1 text-navy-500">&darr;</button>
+// moveButtons name the budget themselves: their own hx-vals replace the inherited one.
+templ moveButtons(action, budgetID string) {
+	<button type="button" hx-post={ action } hx-vals={ `{"dir":"up","budget":"` + budgetID + `"}` } hx-target="#categories" hx-swap="outerHTML" aria-label="Move up" class="rounded px-2 py-1 text-navy-500">&uarr;</button>
+	<button type="button" hx-post={ action } hx-vals={ `{"dir":"down","budget":"` + budgetID + `"}` } hx-target="#categories" hx-swap="outerHTML" aria-label="Move down" class="rounded px-2 py-1 text-navy-500">&darr;</button>
 }

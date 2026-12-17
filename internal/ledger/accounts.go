@@ -10,7 +10,8 @@ import (
 type Account struct {
 	ID             string
 	Name           string
-	OnBudget       bool
+	OnBudget       bool   // in a budget
+	BudgetID       string // "" off budget
 	Closed         bool
 	Balance        int64
 	ClearedBalance int64
@@ -24,7 +25,7 @@ func (l *Ledger) Accounts(ctx context.Context) ([]Account, error) {
 	out := make([]Account, len(rows))
 	for i, r := range rows {
 		out[i] = Account{
-			ID: r.ID, Name: r.Name, OnBudget: r.OnBudget == 1, Closed: r.Closed == 1,
+			ID: r.ID, Name: r.Name, OnBudget: r.OnBudget == 1, BudgetID: r.BudgetID.String, Closed: r.Closed == 1,
 			Balance: r.Balance, ClearedBalance: r.ClearedBalance,
 		}
 	}
@@ -58,14 +59,14 @@ func loadAccount(ctx context.Context, q *gen.Queries, id string) (Account, error
 		return Account{}, err
 	}
 	return Account{
-		ID: a.ID, Name: a.Name, OnBudget: a.OnBudget == 1, Closed: a.Closed == 1,
+		ID: a.ID, Name: a.Name, OnBudget: a.OnBudget == 1, BudgetID: a.BudgetID.String, Closed: a.Closed == 1,
 		Balance: b.Balance, ClearedBalance: b.ClearedBalance,
 	}, nil
 }
 
 type NewAccount struct {
 	Name            string
-	OnBudget        bool
+	BudgetID        string // the budget it belongs to; "" for an off-budget account
 	StartingBalance int64
 	CreatedBy       int64 // the user, recorded on the starting balance transaction
 }
@@ -79,7 +80,7 @@ func (l *Ledger) CreateAccount(ctx context.Context, in NewAccount) (string, erro
 	}
 	id := NewID()
 	err = l.inTx(ctx, func(q *gen.Queries) error {
-		if err := insertAccount(ctx, q, id, name, in.OnBudget); err != nil || in.StartingBalance == 0 {
+		if err := insertAccount(ctx, q, id, name, in.BudgetID); err != nil || in.StartingBalance == 0 {
 			return err
 		}
 		payeeID, err := findOrCreatePayee(ctx, q, "Starting Balance")
@@ -95,12 +96,24 @@ func (l *Ledger) CreateAccount(ctx context.Context, in NewAccount) (string, erro
 	return id, err
 }
 
-func insertAccount(ctx context.Context, q *gen.Queries, id, name string, onBudget bool) error {
+// insertAccount adds an account to an open budget, or off budget when budgetID is "".
+func insertAccount(ctx context.Context, q *gen.Queries, id, name, budgetID string) error {
+	if budgetID != "" {
+		b, err := q.GetBudget(ctx, budgetID)
+		if err != nil {
+			return invalid("budget", "unknown budget")
+		}
+		if b.Closed == 1 {
+			return invalid("budget", "budget %q is closed", b.Name)
+		}
+	}
 	order, err := q.NextAccountSortOrder(ctx)
 	if err != nil {
 		return err
 	}
-	err = q.CreateAccount(ctx, gen.CreateAccountParams{ID: id, Name: name, OnBudget: boolInt(onBudget), SortOrder: order})
+	err = q.CreateAccount(ctx, gen.CreateAccountParams{
+		ID: id, Name: name, OnBudget: boolInt(budgetID != ""), BudgetID: nullString(budgetID), SortOrder: order,
+	})
 	if isUniqueViolation(err) {
 		return invalid("name", "an account named %q already exists", name)
 	}

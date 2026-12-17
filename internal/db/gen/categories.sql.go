@@ -56,11 +56,12 @@ func (q *Queries) CreateCategory(ctx context.Context, arg CreateCategoryParams) 
 }
 
 const createCategoryGroup = `-- name: CreateCategoryGroup :exec
-INSERT INTO category_groups (id, name, is_income, hidden, sort_order) VALUES (?, ?, ?, ?, ?)
+INSERT INTO category_groups (id, budget_id, name, is_income, hidden, sort_order) VALUES (?, ?, ?, ?, ?, ?)
 `
 
 type CreateCategoryGroupParams struct {
 	ID        string
+	BudgetID  string
 	Name      string
 	IsIncome  int64
 	Hidden    int64
@@ -70,6 +71,7 @@ type CreateCategoryGroupParams struct {
 func (q *Queries) CreateCategoryGroup(ctx context.Context, arg CreateCategoryGroupParams) error {
 	_, err := q.db.ExecContext(ctx, createCategoryGroup,
 		arg.ID,
+		arg.BudgetID,
 		arg.Name,
 		arg.IsIncome,
 		arg.Hidden,
@@ -99,8 +101,13 @@ func (q *Queries) DeleteCategoryGroup(ctx context.Context, id string) error {
 const findCategoriesByName = `-- name: FindCategoriesByName :many
 SELECT c.id, c.name, g.name AS group_name
 FROM categories c JOIN category_groups g ON g.id = c.group_id
-WHERE c.name = ?
+WHERE c.name = ?1 AND g.budget_id = ?2
 `
+
+type FindCategoriesByNameParams struct {
+	Name     string
+	BudgetID string
+}
 
 type FindCategoriesByNameRow struct {
 	ID        string
@@ -108,8 +115,8 @@ type FindCategoriesByNameRow struct {
 	GroupName string
 }
 
-func (q *Queries) FindCategoriesByName(ctx context.Context, name string) ([]FindCategoriesByNameRow, error) {
-	rows, err := q.db.QueryContext(ctx, findCategoriesByName, name)
+func (q *Queries) FindCategoriesByName(ctx context.Context, arg FindCategoriesByNameParams) ([]FindCategoriesByNameRow, error) {
+	rows, err := q.db.QueryContext(ctx, findCategoriesByName, arg.Name, arg.BudgetID)
 	if err != nil {
 		return nil, err
 	}
@@ -149,7 +156,7 @@ func (q *Queries) GetCategory(ctx context.Context, id string) (Category, error) 
 }
 
 const getCategoryGroup = `-- name: GetCategoryGroup :one
-SELECT id, name, is_income, hidden, sort_order FROM category_groups WHERE id = ?
+SELECT id, budget_id, name, is_income, hidden, sort_order FROM category_groups WHERE id = ?
 `
 
 func (q *Queries) GetCategoryGroup(ctx context.Context, id string) (CategoryGroup, error) {
@@ -157,6 +164,7 @@ func (q *Queries) GetCategoryGroup(ctx context.Context, id string) (CategoryGrou
 	var i CategoryGroup
 	err := row.Scan(
 		&i.ID,
+		&i.BudgetID,
 		&i.Name,
 		&i.IsIncome,
 		&i.Hidden,
@@ -166,7 +174,7 @@ func (q *Queries) GetCategoryGroup(ctx context.Context, id string) (CategoryGrou
 }
 
 const listCategories = `-- name: ListCategories :many
-SELECT c.id, c.group_id, c.name, c.hidden, c.sort_order, g.name AS group_name, g.is_income, g.hidden AS group_hidden
+SELECT c.id, c.group_id, c.name, c.hidden, c.sort_order, g.name AS group_name, g.is_income, g.hidden AS group_hidden, g.budget_id
 FROM categories c JOIN category_groups g ON g.id = c.group_id
 ORDER BY g.is_income, g.sort_order, g.name, c.sort_order, c.name
 `
@@ -180,6 +188,7 @@ type ListCategoriesRow struct {
 	GroupName   string
 	IsIncome    int64
 	GroupHidden int64
+	BudgetID    string
 }
 
 func (q *Queries) ListCategories(ctx context.Context) ([]ListCategoriesRow, error) {
@@ -200,6 +209,7 @@ func (q *Queries) ListCategories(ctx context.Context) ([]ListCategoriesRow, erro
 			&i.GroupName,
 			&i.IsIncome,
 			&i.GroupHidden,
+			&i.BudgetID,
 		); err != nil {
 			return nil, err
 		}
@@ -215,7 +225,7 @@ func (q *Queries) ListCategories(ctx context.Context) ([]ListCategoriesRow, erro
 }
 
 const listCategoryGroups = `-- name: ListCategoryGroups :many
-SELECT id, name, is_income, hidden, sort_order FROM category_groups ORDER BY is_income, sort_order, name
+SELECT id, budget_id, name, is_income, hidden, sort_order FROM category_groups ORDER BY is_income, sort_order, name
 `
 
 func (q *Queries) ListCategoryGroups(ctx context.Context) ([]CategoryGroup, error) {
@@ -229,6 +239,7 @@ func (q *Queries) ListCategoryGroups(ctx context.Context) ([]CategoryGroup, erro
 		var i CategoryGroup
 		if err := rows.Scan(
 			&i.ID,
+			&i.BudgetID,
 			&i.Name,
 			&i.IsIncome,
 			&i.Hidden,

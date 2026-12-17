@@ -19,17 +19,37 @@ func (s *Server) accounts(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, err)
 		return
 	}
-	s.render(w, r, http.StatusOK, views.Accounts(accounts))
+	budgets, err := s.ledger.OpenBudgets(r.Context())
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	s.render(w, r, http.StatusOK, views.Accounts(accounts, budgets))
+}
+
+// newAccountForm is the new-account page with p's values; the Budget select starts on
+// the current budget.
+func (s *Server) newAccountForm(w http.ResponseWriter, r *http.Request, status int, p views.NewAccountPage, keepBudget bool) {
+	current, budgets, err := s.currentBudget(r)
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	p.Budgets = budgets
+	if !keepBudget {
+		p.BudgetID = current.ID
+	}
+	s.render(w, r, status, views.NewAccount(p))
 }
 
 func (s *Server) newAccountPage(w http.ResponseWriter, r *http.Request) {
-	s.render(w, r, http.StatusOK, views.NewAccount("", "1", "", "", ""))
+	s.newAccountForm(w, r, http.StatusOK, views.NewAccountPage{}, false)
 }
 
 func (s *Server) createAccount(w http.ResponseWriter, r *http.Request) {
-	name, onBudget, balance := r.FormValue("name"), r.FormValue("on_budget"), r.FormValue("balance")
+	name, budgetID, balance := r.FormValue("name"), r.FormValue("budget"), r.FormValue("balance")
 	u, _ := r.Context().Value(userKey{}).(auth.User)
-	in := ledger.NewAccount{Name: name, OnBudget: onBudget != "", CreatedBy: u.ID}
+	in := ledger.NewAccount{Name: name, BudgetID: budgetID, CreatedBy: u.ID}
 	var err error
 	if strings.TrimSpace(balance) != "" {
 		in.StartingBalance, err = ledger.ParseAmount(balance)
@@ -39,7 +59,7 @@ func (s *Server) createAccount(w http.ResponseWriter, r *http.Request) {
 		id, err = s.ledger.CreateAccount(r.Context(), in)
 	}
 	if ve := validationMsg(err); ve != "" {
-		s.render(w, r, http.StatusUnprocessableEntity, views.NewAccount(name, onBudget, balance, ve, ""))
+		s.newAccountForm(w, r, http.StatusUnprocessableEntity, views.NewAccountPage{Name: name, BudgetID: budgetID, Balance: balance, Error: ve}, true)
 		return
 	}
 	if err != nil {
@@ -66,7 +86,7 @@ func (s *Server) renderRegisterBody(w http.ResponseWriter, r *http.Request, stat
 		s.fail(w, r, err)
 		return
 	}
-	side, err := s.sidebarAccounts(r.Context(), accountID)
+	side, err := s.sidebarAccounts(r.Context(), accountID, "")
 	if err != nil {
 		s.serverError(w, r, err)
 		return

@@ -10,12 +10,12 @@ import (
 	"database/sql"
 )
 
-const countNonZeroBudgets = `-- name: CountNonZeroBudgets :one
-SELECT COUNT(*) FROM budgets WHERE category_id = ? AND amount != 0
+const countNonZeroBudgetAmounts = `-- name: CountNonZeroBudgetAmounts :one
+SELECT COUNT(*) FROM budget_amounts WHERE category_id = ? AND amount != 0
 `
 
-func (q *Queries) CountNonZeroBudgets(ctx context.Context, categoryID string) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countNonZeroBudgets, categoryID)
+func (q *Queries) CountNonZeroBudgetAmounts(ctx context.Context, categoryID string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countNonZeroBudgetAmounts, categoryID)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -23,47 +23,56 @@ func (q *Queries) CountNonZeroBudgets(ctx context.Context, categoryID string) (i
 
 const countUncategorized = `-- name: CountUncategorized :one
 SELECT COUNT(*) FROM transactions t
-JOIN accounts a ON a.id = t.account_id AND a.on_budget = 1
+JOIN accounts a ON a.id = t.account_id AND a.budget_id = ?1
 LEFT JOIN transactions t2 ON t2.id = t.transfer_id
 LEFT JOIN accounts a2 ON a2.id = t2.account_id
 WHERE t.category_id IS NULL AND t.is_starting_balance = 0
-  AND t.date >= ?1 AND t.date < ?2
-  AND NOT (t.transfer_id IS NOT NULL AND IFNULL(a2.on_budget, 0) = 1)
+  AND t.date >= ?2 AND t.date < ?3
+  AND NOT (t.transfer_id IS NOT NULL AND a2.budget_id IS a.budget_id)
 `
 
 type CountUncategorizedParams struct {
-	Start string
-	End   string
+	BudgetID sql.NullString
+	Start    string
+	End      string
 }
 
-// On-budget, no category, not a starting balance, not a transfer between two on-budget accounts.
+// In the budget's accounts, no category, not a starting balance, not a transfer
+// between two accounts of the same budget.
 func (q *Queries) CountUncategorized(ctx context.Context, arg CountUncategorizedParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countUncategorized, arg.Start, arg.End)
+	row := q.db.QueryRowContext(ctx, countUncategorized, arg.BudgetID, arg.Start, arg.End)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
 }
 
-const deleteBudget = `-- name: DeleteBudget :exec
-DELETE FROM budgets WHERE month = ? AND category_id = ?
+const deleteBudgetAmount = `-- name: DeleteBudgetAmount :exec
+DELETE FROM budget_amounts WHERE month = ? AND category_id = ?
 `
 
-type DeleteBudgetParams struct {
+type DeleteBudgetAmountParams struct {
 	Month      string
 	CategoryID string
 }
 
-func (q *Queries) DeleteBudget(ctx context.Context, arg DeleteBudgetParams) error {
-	_, err := q.db.ExecContext(ctx, deleteBudget, arg.Month, arg.CategoryID)
+func (q *Queries) DeleteBudgetAmount(ctx context.Context, arg DeleteBudgetAmountParams) error {
+	_, err := q.db.ExecContext(ctx, deleteBudgetAmount, arg.Month, arg.CategoryID)
 	return err
 }
 
-const deleteBudgetsForMonth = `-- name: DeleteBudgetsForMonth :exec
-DELETE FROM budgets WHERE month = ?
+const deleteBudgetAmountsForMonth = `-- name: DeleteBudgetAmountsForMonth :exec
+DELETE FROM budget_amounts WHERE month = ?1
+  AND category_id IN (SELECT c.id FROM categories c JOIN category_groups g ON g.id = c.group_id WHERE g.budget_id = ?2)
 `
 
-func (q *Queries) DeleteBudgetsForMonth(ctx context.Context, month string) error {
-	_, err := q.db.ExecContext(ctx, deleteBudgetsForMonth, month)
+type DeleteBudgetAmountsForMonthParams struct {
+	Month    string
+	BudgetID string
+}
+
+// The month's amounts for the given categories (one budget's).
+func (q *Queries) DeleteBudgetAmountsForMonth(ctx context.Context, arg DeleteBudgetAmountsForMonthParams) error {
+	_, err := q.db.ExecContext(ctx, deleteBudgetAmountsForMonth, arg.Month, arg.BudgetID)
 	return err
 }
 
@@ -104,35 +113,35 @@ func (q *Queries) DeleteRolloversForCategory(ctx context.Context, categoryID str
 	return err
 }
 
-const getBudget = `-- name: GetBudget :one
-SELECT amount FROM budgets WHERE month = ? AND category_id = ?
+const getBudgetAmount = `-- name: GetBudgetAmount :one
+SELECT amount FROM budget_amounts WHERE month = ? AND category_id = ?
 `
 
-type GetBudgetParams struct {
+type GetBudgetAmountParams struct {
 	Month      string
 	CategoryID string
 }
 
-func (q *Queries) GetBudget(ctx context.Context, arg GetBudgetParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, getBudget, arg.Month, arg.CategoryID)
+func (q *Queries) GetBudgetAmount(ctx context.Context, arg GetBudgetAmountParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, getBudgetAmount, arg.Month, arg.CategoryID)
 	var amount int64
 	err := row.Scan(&amount)
 	return amount, err
 }
 
-const listBudgetsUpTo = `-- name: ListBudgetsUpTo :many
-SELECT month, category_id, amount FROM budgets WHERE month <= ?
+const listBudgetAmountsUpTo = `-- name: ListBudgetAmountsUpTo :many
+SELECT month, category_id, amount FROM budget_amounts WHERE month <= ?
 `
 
-func (q *Queries) ListBudgetsUpTo(ctx context.Context, month string) ([]Budget, error) {
-	rows, err := q.db.QueryContext(ctx, listBudgetsUpTo, month)
+func (q *Queries) ListBudgetAmountsUpTo(ctx context.Context, month string) ([]BudgetAmount, error) {
+	rows, err := q.db.QueryContext(ctx, listBudgetAmountsUpTo, month)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []Budget
+	var items []BudgetAmount
 	for rows.Next() {
-		var i Budget
+		var i BudgetAmount
 		if err := rows.Scan(&i.Month, &i.CategoryID, &i.Amount); err != nil {
 			return nil, err
 		}
@@ -267,19 +276,19 @@ func (q *Queries) MonthlySpent(ctx context.Context, date string) ([]MonthlySpent
 	return items, nil
 }
 
-const upsertBudget = `-- name: UpsertBudget :exec
-INSERT INTO budgets (month, category_id, amount) VALUES (?, ?, ?)
+const upsertBudgetAmount = `-- name: UpsertBudgetAmount :exec
+INSERT INTO budget_amounts (month, category_id, amount) VALUES (?, ?, ?)
 ON CONFLICT (month, category_id) DO UPDATE SET amount = excluded.amount
 `
 
-type UpsertBudgetParams struct {
+type UpsertBudgetAmountParams struct {
 	Month      string
 	CategoryID string
 	Amount     int64
 }
 
-func (q *Queries) UpsertBudget(ctx context.Context, arg UpsertBudgetParams) error {
-	_, err := q.db.ExecContext(ctx, upsertBudget, arg.Month, arg.CategoryID, arg.Amount)
+func (q *Queries) UpsertBudgetAmount(ctx context.Context, arg UpsertBudgetAmountParams) error {
+	_, err := q.db.ExecContext(ctx, upsertBudgetAmount, arg.Month, arg.CategoryID, arg.Amount)
 	return err
 }
 

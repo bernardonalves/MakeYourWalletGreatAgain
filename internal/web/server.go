@@ -69,6 +69,7 @@ func (s *Server) Handler() http.Handler {
 			r.Use(s.requireLogin)
 			r.Get("/", s.home)
 			r.Post("/preferences", s.savePreferences)
+			r.Post("/budgets/current", s.pickBudget)
 			r.Get("/budget", s.budgetHome)
 			r.Get("/budget/{month}", s.budgetMonth)
 			r.Post("/budget/{month}/actions/{action}", s.budgetAction)
@@ -278,17 +279,32 @@ func (s *Server) pageContext(r *http.Request) context.Context {
 		slog.Error("sidebar accounts", "err", err)
 		return ctx
 	}
-	return views.WithSidebar(ctx, &views.Sidebar{Username: u.Username, Admin: u.Admin, Path: r.URL.Path, Accounts: views.OpenAccounts(accounts), Version: s.Version})
+	current, budgets, err := s.currentBudget(r)
+	if err != nil {
+		slog.Error("sidebar budgets", "err", err)
+		return ctx
+	}
+	combined := r.URL.Query().Get("budget")
+	if combined == "" {
+		combined = current.ID
+	}
+	return views.WithSidebar(ctx, &views.Sidebar{Username: u.Username, Admin: u.Admin, Path: r.URL.Path,
+		Accounts: views.OpenAccounts(accounts), Budgets: budgets, Combined: combined, Version: s.Version})
 }
 
 // sidebarAccounts is the sidebar's account list as an out-of-band update, sent
-// with responses that may change balances.
-func (s *Server) sidebarAccounts(ctx context.Context, active string) (templ.Component, error) {
+// with responses that may change balances. combined is the budget whose combined
+// view is open, when active is "on-budget".
+func (s *Server) sidebarAccounts(ctx context.Context, active, combined string) (templ.Component, error) {
 	accounts, err := s.ledger.Accounts(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return views.SidebarAccounts(views.OpenAccounts(accounts), active, true), nil
+	budgets, err := s.ledger.OpenBudgets(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return views.SidebarAccounts(views.OpenAccounts(accounts), budgets, active, combined, true), nil
 }
 
 // fail renders a validation error as 422, a missing row as 404, anything else as 500.

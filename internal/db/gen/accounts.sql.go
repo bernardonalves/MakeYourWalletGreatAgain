@@ -33,13 +33,14 @@ func (q *Queries) CountAccounts(ctx context.Context) (int64, error) {
 }
 
 const createAccount = `-- name: CreateAccount :exec
-INSERT INTO accounts (id, name, on_budget, closed, sort_order) VALUES (?, ?, ?, ?, ?)
+INSERT INTO accounts (id, name, on_budget, budget_id, closed, sort_order) VALUES (?, ?, ?, ?, ?, ?)
 `
 
 type CreateAccountParams struct {
 	ID        string
 	Name      string
 	OnBudget  int64
+	BudgetID  sql.NullString
 	Closed    int64
 	SortOrder float64
 }
@@ -49,6 +50,7 @@ func (q *Queries) CreateAccount(ctx context.Context, arg CreateAccountParams) er
 		arg.ID,
 		arg.Name,
 		arg.OnBudget,
+		arg.BudgetID,
 		arg.Closed,
 		arg.SortOrder,
 	)
@@ -98,7 +100,7 @@ func (q *Queries) DetachTransfer(ctx context.Context, arg DetachTransferParams) 
 }
 
 const getAccount = `-- name: GetAccount :one
-SELECT id, name, on_budget, closed, sort_order FROM accounts WHERE id = ?
+SELECT id, name, on_budget, closed, sort_order, budget_id FROM accounts WHERE id = ?
 `
 
 func (q *Queries) GetAccount(ctx context.Context, id string) (Account, error) {
@@ -110,6 +112,7 @@ func (q *Queries) GetAccount(ctx context.Context, id string) (Account, error) {
 		&i.OnBudget,
 		&i.Closed,
 		&i.SortOrder,
+		&i.BudgetID,
 	)
 	return i, err
 }
@@ -133,7 +136,7 @@ func (q *Queries) GetAccountBalance(ctx context.Context, accountID string) (GetA
 }
 
 const getAccountByName = `-- name: GetAccountByName :one
-SELECT id, name, on_budget, closed, sort_order FROM accounts WHERE name = ?
+SELECT id, name, on_budget, closed, sort_order, budget_id FROM accounts WHERE name = ?
 `
 
 func (q *Queries) GetAccountByName(ctx context.Context, name string) (Account, error) {
@@ -145,6 +148,7 @@ func (q *Queries) GetAccountByName(ctx context.Context, name string) (Account, e
 		&i.OnBudget,
 		&i.Closed,
 		&i.SortOrder,
+		&i.BudgetID,
 	)
 	return i, err
 }
@@ -184,7 +188,7 @@ func (q *Queries) ListAccountTransfers(ctx context.Context, accountID string) ([
 }
 
 const listAccountsWithBalances = `-- name: ListAccountsWithBalances :many
-SELECT a.id, a.name, a.on_budget, a.closed,
+SELECT a.id, a.name, a.on_budget, a.closed, a.budget_id,
        CAST(IFNULL(SUM(t.amount), 0) AS INTEGER) AS balance,
        CAST(IFNULL(SUM(CASE WHEN t.cleared = 1 THEN t.amount END), 0) AS INTEGER) AS cleared_balance
 FROM accounts a
@@ -198,6 +202,7 @@ type ListAccountsWithBalancesRow struct {
 	Name           string
 	OnBudget       int64
 	Closed         int64
+	BudgetID       sql.NullString
 	Balance        int64
 	ClearedBalance int64
 }
@@ -216,6 +221,7 @@ func (q *Queries) ListAccountsWithBalances(ctx context.Context) ([]ListAccountsW
 			&i.Name,
 			&i.OnBudget,
 			&i.Closed,
+			&i.BudgetID,
 			&i.Balance,
 			&i.ClearedBalance,
 		); err != nil {

@@ -13,6 +13,7 @@ import (
 // by who, group and category. Query holds the filters as URL parameters, without the
 // page.
 type CombinedPage struct {
+	Budget  ledger.Budget
 	Rows    []ledger.RegisterRow
 	Count   int
 	Total   int64
@@ -38,9 +39,10 @@ templ CombinedBody(p CombinedPage) {
 	<div id="register">
 		<div class="mb-4">
 			<h1 class="text-xl font-semibold">Combined view</h1>
-			<p class="text-sm text-navy-500">On-budget accounts</p>
+			<p class="text-sm text-navy-500">{ p.Budget.Name }</p>
 		</div>
 		<form action="/accounts/on-budget" hx-get="/accounts/on-budget" hx-trigger="change" hx-target="#combined-list" hx-swap="outerHTML" hx-push-url="true" class="mb-4 space-y-3">
+			<input type="hidden" name="budget" value={ p.Budget.ID }/>
 			if len(p.Choices) > 0 {
 				<fieldset>
 					<legend class={ label }>Who</legend>
@@ -109,13 +111,13 @@ templ CombinedList(p CombinedPage) {
 		if p.Pages > 1 {
 			<nav class="mt-4 flex items-center justify-between text-sm">
 				if p.Page > 1 {
-					<a href={ templ.URL(combinedURL(p.Query, p.Page-1)) } class={ subtle }>Newer</a>
+					<a href={ templ.URL(combinedURL(p.Budget.ID, p.Query, p.Page-1)) } class={ subtle }>Newer</a>
 				} else {
 					<span></span>
 				}
 				<span class="text-navy-500">Page { strconv.Itoa(p.Page) } of { strconv.Itoa(p.Pages) }</span>
 				if p.Page < p.Pages {
-					<a href={ templ.URL(combinedURL(p.Query, p.Page+1)) } class={ subtle }>Older</a>
+					<a href={ templ.URL(combinedURL(p.Budget.ID, p.Query, p.Page+1)) } class={ subtle }>Older</a>
 				} else {
 					<span></span>
 				}
@@ -153,7 +155,7 @@ templ filterBox(name, value, text string, checked bool) {
 templ clearLink(p CombinedPage, oob bool) {
 	<span id="combined-clear" { oobAttr(oob)... }>
 		if p.Query != "" {
-			<a href="/accounts/on-budget" class="px-2 text-sm text-navy-500 underline">Clear</a>
+			<a href={ templ.URL(combinedURL(p.Budget.ID, "", 1)) } class="px-2 text-sm text-navy-500 underline">Clear</a>
 		}
 	</span>
 }
@@ -199,13 +201,12 @@ func summarize(names []string) string {
 	return strconv.Itoa(len(names)) + " selected"
 }
 
-func combinedURL(query string, page int) string {
+// combinedURL is a budget's combined view with the filters in query, at a page.
+func combinedURL(budgetID, query string, page int) string {
 	v, _ := url.ParseQuery(query)
+	v.Set("budget", budgetID)
 	if page > 1 {
 		v.Set("page", strconv.Itoa(page))
-	}
-	if len(v) == 0 {
-		return "/accounts/on-budget"
 	}
 	return "/accounts/on-budget?" + v.Encode()
 }

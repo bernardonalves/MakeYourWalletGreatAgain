@@ -61,10 +61,10 @@ func setup(t *testing.T) fixture {
 	l := New(db.OpenTest(t))
 	f := fixture{l: l}
 	var err error
-	f.checking = must(t)(l.CreateAccount(ctx, NewAccount{Name: "Checking", OnBudget: true, StartingBalance: 100000}))
-	f.savings = must(t)(l.CreateAccount(ctx, NewAccount{Name: "Savings", OnBudget: true}))
-	f.inv = must(t)(l.CreateAccount(ctx, NewAccount{Name: "Investments", OnBudget: false}))
-	g := must(t)(l.CreateCategoryGroup(ctx, "Food", false))
+	f.checking = must(t)(l.CreateAccount(ctx, NewAccount{Name: "Checking", BudgetID: DefaultBudget, StartingBalance: 100000}))
+	f.savings = must(t)(l.CreateAccount(ctx, NewAccount{Name: "Savings", BudgetID: DefaultBudget}))
+	f.inv = must(t)(l.CreateAccount(ctx, NewAccount{Name: "Investments"}))
+	g := must(t)(l.CreateCategoryGroup(ctx, DefaultBudget, "Food", false))
 	f.groceries, err = l.CreateCategory(ctx, g, "Groceries")
 	if err != nil {
 		t.Fatal(err)
@@ -307,7 +307,7 @@ func TestCategoryDeleteAndMove(t *testing.T) {
 	if err := f.l.MoveCategory(ctx, second, true); err != nil {
 		t.Fatal(err)
 	}
-	groups, _ := f.l.CategoryGroups(ctx)
+	groups, _ := f.l.CategoryGroups(ctx, DefaultBudget)
 	if groups[0].Categories[0].ID != second {
 		t.Fatalf("order after move: %+v", groups[0].Categories)
 	}
@@ -315,12 +315,12 @@ func TestCategoryDeleteAndMove(t *testing.T) {
 	if _, err := f.l.CreateCategory(ctx, c.GroupID, "restaurants"); !errors.As(err, &ve) {
 		t.Fatalf("duplicate name in group: %v", err)
 	}
-	other, _ := f.l.CreateCategoryGroup(ctx, "Other", false)
+	other, _ := f.l.CreateCategoryGroup(ctx, DefaultBudget, "Other", false)
 	if _, err := f.l.CreateCategory(ctx, other, "Restaurants"); err != nil {
 		t.Fatalf("same name in another group should be allowed: %v", err)
 	}
 	var amb *AmbiguousCategoryError
-	if _, err := f.l.ResolveCategory(ctx, "restaurants"); !errors.As(err, &amb) || len(amb.Matches) != 2 {
+	if _, err := f.l.ResolveCategory(ctx, DefaultBudget, "restaurants"); !errors.As(err, &amb) || len(amb.Matches) != 2 {
 		t.Fatalf("ambiguous resolve: %v", err)
 	}
 }
@@ -330,13 +330,13 @@ func TestDeleteCategoryWithBudget(t *testing.T) {
 	ctx := context.Background()
 	c, _ := f.l.Category(ctx, f.groceries)
 	unused, _ := f.l.CreateCategory(ctx, c.GroupID, "Unused")
-	f.l.db.Exec(`INSERT INTO budgets (month, category_id, amount) VALUES ('2026-01', ?, 100)`, unused)
+	f.l.db.Exec(`INSERT INTO budget_amounts (month, category_id, amount) VALUES ('2026-01', ?, 100)`, unused)
 	f.l.db.Exec(`INSERT INTO rollovers (category_id, from_month, enabled) VALUES (?, '2026-01', 1)`, unused)
 	var ve *ValidationError
 	if err := f.l.DeleteCategory(ctx, unused); !errors.As(err, &ve) {
 		t.Fatalf("deleting a category with a budget: %v", err)
 	}
-	f.l.db.Exec(`DELETE FROM budgets WHERE category_id = ?`, unused)
+	f.l.db.Exec(`DELETE FROM budget_amounts WHERE category_id = ?`, unused)
 	if err := f.l.DeleteCategory(ctx, unused); err != nil {
 		t.Fatalf("category with only a rollover setting should delete: %v", err)
 	}

@@ -8,13 +8,24 @@ import (
 	"mwga/internal/web/views"
 )
 
+// categoriesPage is the current budget's categories, or the one the request names
+// (the page's requests carry budget=).
+func (s *Server) categoriesPage(r *http.Request, msg string) (views.CategoriesPage, error) {
+	b, budgets, err := s.budgetFor(r, "")
+	if err != nil {
+		return views.CategoriesPage{}, err
+	}
+	groups, err := s.ledger.CategoryGroups(r.Context(), b.ID)
+	return views.CategoriesPage{Budget: b, Budgets: budgets, Groups: groups, Error: msg}, err
+}
+
 func (s *Server) categories(w http.ResponseWriter, r *http.Request) {
-	groups, err := s.ledger.CategoryGroups(r.Context())
+	p, err := s.categoriesPage(r, "")
 	if err != nil {
 		s.serverError(w, r, err)
 		return
 	}
-	s.render(w, r, http.StatusOK, views.Categories(groups, ""))
+	s.render(w, r, http.StatusOK, views.Categories(p))
 }
 
 // categoriesChanged re-renders #categories after a change, showing a validation error at the top.
@@ -26,16 +37,19 @@ func (s *Server) categoriesChanged(w http.ResponseWriter, r *http.Request, err e
 		s.fail(w, r, err)
 		return
 	}
-	groups, err := s.ledger.CategoryGroups(r.Context())
+	p, err := s.categoriesPage(r, msg)
 	if err != nil {
 		s.serverError(w, r, err)
 		return
 	}
-	s.render(w, r, status, views.CategoriesBody(groups, msg))
+	s.render(w, r, status, views.CategoriesBody(p))
 }
 
 func (s *Server) createGroup(w http.ResponseWriter, r *http.Request) {
-	_, err := s.ledger.CreateCategoryGroup(r.Context(), r.FormValue("name"), r.FormValue("is_income") != "")
+	b, _, err := s.budgetFor(r, "")
+	if err == nil {
+		_, err = s.ledger.CreateCategoryGroup(r.Context(), b.ID, r.FormValue("name"), r.FormValue("is_income") != "")
+	}
 	s.categoriesChanged(w, r, err)
 }
 

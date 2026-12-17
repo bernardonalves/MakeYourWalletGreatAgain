@@ -68,7 +68,7 @@ func (s *Server) addTransaction(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, err)
 		return
 	}
-	side, err := s.sidebarAccounts(ctx, "")
+	side, err := s.sidebarAccounts(ctx, "", "")
 	if err != nil {
 		s.serverError(w, r, err)
 		return

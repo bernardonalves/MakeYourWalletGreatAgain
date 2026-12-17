@@ -26,11 +26,11 @@ func (s *Server) importAccount(w http.ResponseWriter, r *http.Request) {
 			name = f.Account
 		}
 		u, _ := r.Context().Value(userKey{}).(auth.User)
-		in := ledger.NewAccount{Name: name, OnBudget: r.FormValue("on_budget") != "", CreatedBy: u.ID}
+		in := ledger.NewAccount{Name: name, BudgetID: r.FormValue("budget"), CreatedBy: u.ID}
 		id, res, err = s.ledger.ImportAccount(r.Context(), in, f.Rows)
 	}
 	if msg := validationMsg(err); msg != "" {
-		s.render(w, r, http.StatusUnprocessableEntity, views.NewAccount("", "1", "", "", msg))
+		s.newAccountForm(w, r, http.StatusUnprocessableEntity, views.NewAccountPage{BudgetID: r.FormValue("budget"), ImportError: msg}, true)
 		return
 	}
 	if err != nil {

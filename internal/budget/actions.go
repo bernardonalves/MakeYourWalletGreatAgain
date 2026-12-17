@@ -24,14 +24,14 @@ func (b *Budget) inTx(ctx context.Context, fn func(q *gen.Queries) error) error 
 // setBudget stores an amount; zero removes the row, since a missing row means 0.
 func setBudget(ctx context.Context, q *gen.Queries, month, categoryID string, amount int64) error {
 	if amount == 0 {
-		return q.DeleteBudget(ctx, gen.DeleteBudgetParams{Month: month, CategoryID: categoryID})
+		return q.DeleteBudgetAmount(ctx, gen.DeleteBudgetAmountParams{Month: month, CategoryID: categoryID})
 	}
-	return q.UpsertBudget(ctx, gen.UpsertBudgetParams{Month: month, CategoryID: categoryID, Amount: amount})
+	return q.UpsertBudgetAmount(ctx, gen.UpsertBudgetAmountParams{Month: month, CategoryID: categoryID, Amount: amount})
 }
 
-// SetBudgets saves several categories' amounts for one month together.
-func (b *Budget) SetBudgets(ctx context.Context, month string, amounts map[string]int64) error {
-	ids, err := b.categoryIDs(ctx)
+// SetBudgets saves several of a budget's categories' amounts for one month together.
+func (b *Budget) SetBudgets(ctx context.Context, budgetID, month string, amounts map[string]int64) error {
+	ids, err := b.categoryIDs(ctx, budgetID)
 	if err != nil {
 		return err
 	}
@@ -78,12 +78,12 @@ func (b *Budget) SetRollover(ctx context.Context, month, categoryID string, enab
 }
 
 // CopyLastMonth sets every visible category's budget to last month's amount.
-func (b *Budget) CopyLastMonth(ctx context.Context, month string) error {
+func (b *Budget) CopyLastMonth(ctx context.Context, budgetID, month string) error {
 	d, err := b.load(ctx, month)
 	if err != nil {
 		return err
 	}
-	cats, err := b.Categories(ctx, month)
+	cats, err := b.Categories(ctx, budgetID, month)
 	if err != nil {
 		return err
 	}
@@ -102,12 +102,12 @@ func (b *Budget) CopyLastMonth(ctx context.Context, month string) error {
 }
 
 // SetAverage sets every visible category's budget to its average over the last n months.
-func (b *Budget) SetAverage(ctx context.Context, month string, n int) error {
+func (b *Budget) SetAverage(ctx context.Context, budgetID, month string, n int) error {
 	d, err := b.load(ctx, month)
 	if err != nil {
 		return err
 	}
-	cats, err := b.Categories(ctx, month)
+	cats, err := b.Categories(ctx, budgetID, month)
 	if err != nil {
 		return err
 	}
@@ -125,9 +125,9 @@ func (b *Budget) SetAverage(ctx context.Context, month string, n int) error {
 	})
 }
 
-// Zero clears the month's budget for every category, hidden ones included.
-func (b *Budget) Zero(ctx context.Context, month string) error {
-	return gen.New(b.db).DeleteBudgetsForMonth(ctx, month)
+// Zero clears the month's budget for every category of a budget, hidden ones included.
+func (b *Budget) Zero(ctx context.Context, budgetID, month string) error {
+	return gen.New(b.db).DeleteBudgetAmountsForMonth(ctx, gen.DeleteBudgetAmountsForMonthParams{Month: month, BudgetID: budgetID})
 }
 
 // Fill sets one category's budget from a source: "last" (last month's budget),
@@ -203,9 +203,13 @@ func (d data) average(cat string, isIncome bool, month, current string, n int) i
 	return avg
 }
 
-// Category computes one category for the month.
+// Category computes one category for the month, in the budget it belongs to.
 func (b *Budget) Category(ctx context.Context, month, categoryID string) (CategoryMonth, error) {
-	cats, err := b.Categories(ctx, month)
+	budgetID, err := ledger.New(b.db).CategoryBudget(ctx, categoryID)
+	if err != nil {
+		return CategoryMonth{}, err
+	}
+	cats, err := b.Categories(ctx, budgetID, month)
 	if err != nil {
 		return CategoryMonth{}, err
 	}
@@ -217,8 +221,8 @@ func (b *Budget) Category(ctx context.Context, month, categoryID string) (Catego
 	return CategoryMonth{}, ledger.ErrNotFound
 }
 
-func (b *Budget) categoryIDs(ctx context.Context) (map[string]bool, error) {
-	groups, err := ledger.New(b.db).CategoryGroups(ctx)
+func (b *Budget) categoryIDs(ctx context.Context, budgetID string) (map[string]bool, error) {
+	groups, err := ledger.New(b.db).CategoryGroups(ctx, budgetID)
 	if err != nil {
 		return nil, err
 	}

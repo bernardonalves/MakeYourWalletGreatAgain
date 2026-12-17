@@ -38,7 +38,7 @@ func setup(t *testing.T) apiTest {
 	if x.token, err = x.a.CreateAPIToken(ctx, x.user.ID, "test"); err != nil {
 		t.Fatal(err)
 	}
-	if x.acct, err = x.l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", OnBudget: true}); err != nil {
+	if x.acct, err = x.l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", BudgetID: ledger.DefaultBudget}); err != nil {
 		t.Fatal(err)
 	}
 	return x
@@ -113,8 +113,8 @@ func TestCreateTransaction(t *testing.T) {
 func TestCreateTransactionErrors(t *testing.T) {
 	x := setup(t)
 	ctx := context.Background()
-	g1, _ := x.l.CreateCategoryGroup(ctx, "Food", false)
-	g2, _ := x.l.CreateCategoryGroup(ctx, "Kids", false)
+	g1, _ := x.l.CreateCategoryGroup(ctx, ledger.DefaultBudget, "Food", false)
+	g2, _ := x.l.CreateCategoryGroup(ctx, ledger.DefaultBudget, "Kids", false)
 	x.l.CreateCategory(ctx, g1, "Snacks")
 	x.l.CreateCategory(ctx, g2, "Snacks")
 
@@ -164,11 +164,11 @@ func TestLists(t *testing.T) {
 func TestVisibleCategories(t *testing.T) {
 	x := setup(t)
 	ctx := context.Background()
-	food, _ := x.l.CreateCategoryGroup(ctx, "Food", false)
+	food, _ := x.l.CreateCategoryGroup(ctx, ledger.DefaultBudget, "Food", false)
 	x.l.CreateCategory(ctx, food, "Groceries")
 	old, _ := x.l.CreateCategory(ctx, food, "Old")
 	x.l.UpdateCategory(ctx, old, "Old", food, true)
-	gone, _ := x.l.CreateCategoryGroup(ctx, "Gone", false)
+	gone, _ := x.l.CreateCategoryGroup(ctx, ledger.DefaultBudget, "Gone", false)
 	x.l.CreateCategory(ctx, gone, "Misc")
 	x.l.UpdateCategoryGroup(ctx, gone, "Gone", true)
 

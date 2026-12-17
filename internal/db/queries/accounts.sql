@@ -1,5 +1,5 @@
 -- name: ListAccountsWithBalances :many
-SELECT a.id, a.name, a.on_budget, a.closed,
+SELECT a.id, a.name, a.on_budget, a.closed, a.budget_id,
        CAST(IFNULL(SUM(t.amount), 0) AS INTEGER) AS balance,
        CAST(IFNULL(SUM(CASE WHEN t.cleared = 1 THEN t.amount END), 0) AS INTEGER) AS cleared_balance
 FROM accounts a
@@ -25,7 +25,7 @@ SELECT COUNT(*) FROM accounts;
 SELECT CAST(IFNULL(MAX(sort_order), 0) + 1 AS REAL) FROM accounts;
 
 -- name: CreateAccount :exec
-INSERT INTO accounts (id, name, on_budget, closed, sort_order) VALUES (?, ?, ?, ?, ?);
+INSERT INTO accounts (id, name, on_budget, budget_id, closed, sort_order) VALUES (?, ?, ?, ?, ?, ?);
 
 -- name: RenameAccount :exec
 UPDATE accounts SET name = ? WHERE id = ?;

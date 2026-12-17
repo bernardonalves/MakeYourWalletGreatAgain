@@ -2,20 +2,23 @@ package views
 
 import "mwga/internal/ledger"
 
-templ Accounts(accounts []ledger.Account) {
+templ Accounts(accounts []ledger.Account, budgets []ledger.Budget) {
 	@Layout("Accounts", true) {
 		<div class="mb-4 flex items-center justify-between">
 			<h1 class="text-xl font-semibold">Accounts</h1>
 			<a href="/accounts/new" class={ subtle }>New account</a>
 		</div>
-		@accountSection("On budget", accounts, func(a ledger.Account) bool { return a.OnBudget && !a.Closed }, true)
-		@accountSection("Off budget", accounts, func(a ledger.Account) bool { return !a.OnBudget && !a.Closed }, false)
-		@accountSection("Closed", accounts, func(a ledger.Account) bool { return a.Closed }, false)
+		for _, b := range budgets {
+			@accountSection(b.Name, accounts, func(a ledger.Account) bool { return a.BudgetID == b.ID && !a.Closed }, combinedHref(b.ID))
+		}
+		@accountSection("Off budget", accounts, func(a ledger.Account) bool { return !a.OnBudget && !a.Closed }, "")
+		@accountSection("Closed", accounts, func(a ledger.Account) bool { return a.Closed }, "")
 	}
 }
 
-// accountSection is one card of accounts; combined puts the Combined view link first.
-templ accountSection(title string, accounts []ledger.Account, include func(ledger.Account) bool, combined bool) {
+// accountSection is one card of accounts; a combined link (a budget's combined view)
+// comes first.
+templ accountSection(title string, accounts []ledger.Account, include func(ledger.Account) bool, combined string) {
 	if rows := filterAccounts(accounts, include); len(rows) > 0 {
 		<section class="mb-6">
 			<div class="mb-2 flex justify-between px-1 text-sm font-medium text-navy-500">
@@ -23,9 +26,9 @@ templ accountSection(title string, accounts []ledger.Account, include func(ledge
 				<span class={ amountClass(totalBalance(rows)) }><span class="money">{ money(totalBalance(rows)) }</span></span>
 			</div>
 			<ul class={ card + " divide-y divide-navy-200 dark:divide-navy-800" }>
-				if combined {
+				if combined != "" {
 					<li>
-						<a href="/accounts/on-budget" class="flex items-center gap-2 px-4 py-3">
+						<a href={ templ.URL(combined) } class="flex items-center gap-2 px-4 py-3">
 							@iconList("size-5 shrink-0 text-navy-500")
 							<span>Combined view</span>
 						</a>
@@ -46,22 +49,26 @@ templ accountSection(title string, accounts []ledger.Account, include func(ledge
 
 // NewAccount creates an account by hand, or from an Actual CSV export (importErr is
 // that form's error).
-templ NewAccount(name, onBudget, balance, errMsg, importErr string) {
+// NewAccountPage is the new-account form and the Actual CSV import below it.
+type NewAccountPage struct {
+	Name, BudgetID, Balance string // BudgetID "" is off budget
+	Budgets                 []ledger.Budget
+	Error, ImportError      string
+}
+
+templ NewAccount(p NewAccountPage) {
 	@Layout("New account", true) {
 		<h1 class="mb-4 text-xl font-semibold">New account</h1>
-		@ErrorBanner(errMsg)
+		@ErrorBanner(p.Error)
 		<form method="post" action="/accounts" class="space-y-4">
 			<div>
 				<label for="name" class={ label }>Name</label>
-				<input id="name" name="name" value={ name } required class={ input }/>
+				<input id="name" name="name" value={ p.Name } required class={ input }/>
 			</div>
-			<label class="flex items-center gap-2">
-				<input type="checkbox" name="on_budget" value="1" checked?={ onBudget != "" } class="size-5 accent-navy-900 dark:accent-navy-400"/>
-				<span>On budget</span>
-			</label>
+			@budgetSelect("budget", p.BudgetID, p.Budgets)
 			<div>
 				<label for="balance" class={ label }>Starting balance</label>
-				<input id="balance" name="balance" value={ balance } placeholder="1500.00 or -300.00" autocomplete="off" class={ input }/>
+				<input id="balance" name="balance" value={ p.Balance } placeholder="1500.00 or -300.00" autocomplete="off" class={ input }/>
 			</div>
 			<button class={ button }>Create account</button>
 		</form>
@@ -70,7 +77,7 @@ templ NewAccount(name, onBudget, balance, errMsg, importErr string) {
 				<h2 class="font-semibold">Import from Actual</h2>
 				<p class="text-sm text-navy-500">In Actual, open the account's menu and choose Export. The new account gets that file's name and every transaction in it.</p>
 			</div>
-			@ErrorBanner(importErr)
+			@ErrorBanner(p.ImportError)
 			<form method="post" action="/accounts/import" enctype="multipart/form-data" class="space-y-4">
 				<div>
 					<label for="import-file" class={ label }>CSV file</label>
@@ -80,10 +87,7 @@ templ NewAccount(name, onBudget, balance, errMsg, importErr string) {
 					<label for="import-name" class={ label }>Name</label>
 					<input id="import-name" name="name" placeholder="From the file" autocomplete="off" class={ input }/>
 				</div>
-				<label class="flex items-center gap-2">
-					<input type="checkbox" name="on_budget" value="1" checked class="size-5 accent-navy-900 dark:accent-navy-400"/>
-					<span>On budget</span>
-				</label>
+				@budgetSelect("import-budget", p.BudgetID, p.Budgets)
 				<button class={ button }>Import</button>
 			</form>
 		</section>
@@ -106,4 +110,17 @@ func totalBalance(accounts []ledger.Account) int64 {
 		t += a.Balance
 	}
 	return t
+}
+
+// budgetSelect picks a new account's budget: each open budget, or Off budget.
+templ budgetSelect(id, selected string, budgets []ledger.Budget) {
+	<div>
+		<label for={ id } class={ label }>Budget</label>
+		<select id={ id } name="budget" class={ input }>
+			for _, b := range budgets {
+				<option value={ b.ID } selected?={ b.ID == selected }>{ b.Name }</option>
+			}
+			<option value="" selected?={ selected == "" }>Off budget</option>
+		</select>
+	</div>
 }

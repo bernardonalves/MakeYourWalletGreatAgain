@@ -5,9 +5,12 @@ import (
 	"strconv"
 
 	"mwga/internal/budget"
+	"mwga/internal/ledger"
 )
 
 type BudgetPage struct {
+	Budget       ledger.Budget   // the budget shown
+	Budgets      []ledger.Budget // the open ones, for the selector
 	View         budget.MonthView
 	Current      string
 	Open         string // category whose details are open
@@ -37,6 +40,7 @@ templ BudgetMonth(p BudgetPage) {
 			</div>
 			<a href={ templ.URL("/budget/" + budget.AddMonths(p.View.Month, 1)) } class={ subtle } aria-label="Next month">&rarr;</a>
 		</div>
+		@BudgetPicker(p.Budget, p.Budgets, "/budget/"+p.View.Month)
 		@BudgetBody(p)
 	}
 }
@@ -44,7 +48,7 @@ templ BudgetMonth(p BudgetPage) {
 // BudgetBody is the swappable part of the month page. Budget amounts save on
 // change and update the row, group and summary out of band, so focus stays put.
 templ BudgetBody(p BudgetPage) {
-	<div id="budget">
+	<div id="budget" hx-vals:inherited={ budgetVals(p.Budget.ID) }>
 		@BudgetSummary(p.View, p.Budgeting, false)
 		if p.View.Uncategorized > 0 {
 			<p class="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-200 dark:bg-amber-950 dark:text-amber-200 dark:ring-amber-900">

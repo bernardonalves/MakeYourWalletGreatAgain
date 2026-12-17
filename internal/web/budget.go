@@ -32,7 +32,7 @@ func (s *Server) budgetMonth(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	p, err := s.budgetPage(r.Context(), month, "")
+	p, err := s.budgetPage(r, month, "")
 	if err != nil {
 		s.serverError(w, r, err)
 		return
@@ -46,12 +46,12 @@ func (s *Server) renderBudgetBody(w http.ResponseWriter, r *http.Request, status
 		s.fail(w, r, ledger.ErrNotFound)
 		return
 	}
-	p, err := s.budgetPage(r.Context(), month, open)
+	p, err := s.budgetPage(r, month, open)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	side, err := s.sidebarAccounts(r.Context(), "")
+	side, err := s.sidebarAccounts(r.Context(), "", "")
 	if err != nil {
 		s.serverError(w, r, err)
 		return
@@ -59,13 +59,17 @@ func (s *Server) renderBudgetBody(w http.ResponseWriter, r *http.Request, status
 	s.render(w, r, status, templ.Join(views.BudgetBody(p), side))
 }
 
-func (s *Server) budgetPage(ctx context.Context, month, open string) (views.BudgetPage, error) {
+// budgetPage is one budget's month: the budget an open category belongs to, else
+// the one the page's requests name (budget=, see BudgetBody), else the current one.
+func (s *Server) budgetPage(r *http.Request, month, open string) (views.BudgetPage, error) {
+	ctx := r.Context()
 	p := views.BudgetPage{Current: s.budget.CurrentMonth(), Open: open}
-	var err error
-	if p.Budgeting, err = s.budget.Budgeting(ctx); err != nil {
+	b, budgets, err := s.budgetFor(r, open)
+	if err != nil {
 		return p, err
 	}
-	if p.View, err = s.budget.Month(ctx, month); err != nil {
+	p.Budget, p.Budgets, p.Budgeting = b, budgets, b.Budgeting
+	if p.View, err = s.budget.Month(ctx, b.ID, month); err != nil {
 		return p, err
 	}
 	if open == "" {
@@ -99,18 +103,22 @@ func (s *Server) budgetAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	var err error
+	b, _, err := s.budgetFor(r, "")
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	switch chi.URLParam(r, "action") {
 	case "copy-last-month":
-		err = s.budget.CopyLastMonth(ctx, month)
+		err = s.budget.CopyLastMonth(ctx, b.ID, month)
 	case "avg-3":
-		err = s.budget.SetAverage(ctx, month, 3)
+		err = s.budget.SetAverage(ctx, b.ID, month, 3)
 	case "avg-6":
-		err = s.budget.SetAverage(ctx, month, 6)
+		err = s.budget.SetAverage(ctx, b.ID, month, 6)
 	case "avg-12":
-		err = s.budget.SetAverage(ctx, month, 12)
+		err = s.budget.SetAverage(ctx, b.ID, month, 12)
 	case "zero":
-		err = s.budget.Zero(ctx, month)
+		err = s.budget.Zero(ctx, b.ID, month)
 	default:
 		err = ledger.ErrNotFound
 	}
@@ -128,11 +136,16 @@ func (s *Server) setBudgeting(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := s.budget.SetBudgeting(r.Context(), r.FormValue("on") == "1"); err != nil {
+	b, _, err := s.budgetFor(r, "")
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if err := s.budget.SetBudgeting(r.Context(), b.ID, r.FormValue("on") == "1"); err != nil {
 		s.serverError(w, r, err)
 		return
 	}
-	p, err := s.budgetPage(r.Context(), month, "")
+	p, err := s.budgetPage(r, month, "")
 	if err != nil {
 		s.serverError(w, r, err)
 		return
@@ -154,7 +167,7 @@ func (s *Server) categoryRow(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	open := r.URL.Query().Get("open") == "true"
-	budgeting, err := s.budget.Budgeting(ctx)
+	b, _, err := s.budgetFor(r, c.ID)
 	if err != nil {
 		s.serverError(w, r, err)
 		return
@@ -166,7 +179,7 @@ func (s *Server) categoryRow(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	s.render(w, r, http.StatusOK, views.CategoryRow(month, c, open, d, budgeting))
+	s.render(w, r, http.StatusOK, views.CategoryRow(month, c, open, d, b.Budgeting))
 }
 
 // budgetCategory handles one category: "save" stores the typed amount and answers
@@ -189,7 +202,12 @@ func (s *Server) budgetCategory(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		if err := s.budget.SetBudgets(ctx, month, map[string]int64{id: cents}); err != nil {
+		b, _, err := s.budgetFor(r, id)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		if err := s.budget.SetBudgets(ctx, b.ID, month, map[string]int64{id: cents}); err != nil {
 			s.fail(w, r, err)
 			return
 		}
@@ -210,7 +228,12 @@ func (s *Server) budgetCategory(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) renderBudgetUpdates(w http.ResponseWriter, r *http.Request, status int, month, id, errMsg string) {
-	v, err := s.budget.Month(r.Context(), month)
+	b, _, err := s.budgetFor(r, id)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	v, err := s.budget.Month(r.Context(), b.ID, month)
 	if err != nil {
 		s.serverError(w, r, err)
 		return

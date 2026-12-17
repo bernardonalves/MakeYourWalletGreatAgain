@@ -15,6 +15,8 @@ type Sidebar struct {
 	Admin    bool // only the admin sees People
 	Path     string
 	Accounts []ledger.Account // open accounts only
+	Budgets  []ledger.Budget  // open budgets, one section each
+	Combined string           // the budget the combined view shows, on that page
 	Version  string           // the running build, shown under the profile
 }
 
@@ -83,7 +85,7 @@ templ sidebar(s *Sidebar) {
 					<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" class="size-4" aria-hidden="true"><path d="M10 4v12M4 10h12" stroke-linecap="round"></path></svg>
 				</a>
 			</div>
-			@SidebarAccounts(s.Accounts, activeAccount(s.Path), false)
+			@SidebarAccounts(s.Accounts, s.Budgets, activeAccount(s.Path), s.Combined, false)
 		</div>
 		<div class="grid grid-cols-2 gap-2 border-t border-navy-800 px-3 py-3">
 			@displayToggles(toggleButton)
@@ -194,19 +196,24 @@ templ iconAdd() {
 }
 
 // SidebarAccounts is also sent out of band after transaction changes, so balances stay current.
-templ SidebarAccounts(accounts []ledger.Account, active string, oob bool) {
+// SidebarAccounts is a section per open budget, with its accounts and its combined
+// view, then the off-budget accounts. combined is the budget the combined view shows
+// when active is "on-budget".
+templ SidebarAccounts(accounts []ledger.Account, budgets []ledger.Budget, active, combined string, oob bool) {
 	<div id="sidebar-accounts" { oobAttr(oob)... } class="space-y-4 text-sm">
-		@accountGroup("On budget", filterAccounts(accounts, func(a ledger.Account) bool { return a.OnBudget }), active, true)
-		@accountGroup("Off budget", filterAccounts(accounts, func(a ledger.Account) bool { return !a.OnBudget }), active, false)
+		for _, b := range budgets {
+			@accountGroup(b.Name, inBudget(accounts, b.ID), active, combinedHref(b.ID), active == "on-budget" && combined == b.ID)
+		}
+		@accountGroup("Off budget", filterAccounts(accounts, func(a ledger.Account) bool { return !a.OnBudget }), active, "", false)
 		if len(accounts) == 0 {
 			<p class="px-3 py-2 text-navy-500">No open accounts</p>
 		}
 	</div>
 }
 
-// accountGroup lists one group's accounts; combined adds the Combined view link
-// under them.
-templ accountGroup(title string, accounts []ledger.Account, active string, combined bool) {
+// accountGroup lists one group's accounts; a combined link (a budget's combined
+// view) goes under them.
+templ accountGroup(title string, accounts []ledger.Account, active, combined string, combinedActive bool) {
 	if len(accounts) > 0 {
 		<section>
 			<div class="flex justify-between px-3 py-1.5 font-semibold text-white">
@@ -222,9 +229,9 @@ templ accountGroup(title string, accounts []ledger.Account, active string, combi
 						</a>
 					</li>
 				}
-				if combined {
+				if combined != "" {
 					<li>
-						<a href="/accounts/on-budget" class={ "flex items-center gap-2 rounded-md px-3 py-2 " + accountItem(active == "on-budget") }>
+						<a href={ templ.URL(combined) } class={ "flex items-center gap-2 rounded-md px-3 py-2 " + accountItem(combinedActive) }>
 							@iconList("size-4 shrink-0")
 							<span class="truncate">Combined view</span>
 						</a>

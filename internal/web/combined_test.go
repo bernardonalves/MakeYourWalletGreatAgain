@@ -38,12 +38,12 @@ func TestCombinedView(t *testing.T) {
 		}
 		return ts.do(t, req)
 	}
-	checking := id(ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", OnBudget: true}))
-	card := id(ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Card", OnBudget: true}))
-	broker := id(ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Broker", OnBudget: false}))
-	food := id(ts.l.CreateCategoryGroup(ctx, "Food", false))
+	checking := id(ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", BudgetID: ledger.DefaultBudget}))
+	card := id(ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Card", BudgetID: ledger.DefaultBudget}))
+	broker := id(ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Broker"}))
+	food := id(ts.l.CreateCategoryGroup(ctx, ledger.DefaultBudget, "Food", false))
 	groceries := id(ts.l.CreateCategory(ctx, food, "Groceries"))
-	home := id(ts.l.CreateCategoryGroup(ctx, "Home", false))
+	home := id(ts.l.CreateCategoryGroup(ctx, ledger.DefaultBudget, "Home", false))
 	rent := id(ts.l.CreateCategory(ctx, home, "Rent"))
 	shop := tx(ledger.TxInput{AccountID: checking, Date: "2026-12-01", Amount: -5000, PayeeName: "Shop", CategoryID: groceries})
 	tx(ledger.TxInput{AccountID: card, Date: "2026-12-02", Amount: -2000, PayeeName: "Landlord", CategoryID: rent})
@@ -52,7 +52,7 @@ func TestCombinedView(t *testing.T) {
 
 	// Links: the sidebar (highlighted here) and the phone's Accounts page.
 	body := get("/accounts/on-budget").Body.String()
-	for _, want := range []string{"<title>Combined view", `href="/accounts/on-budget" class="flex items-center gap-2 rounded-md px-3 py-2 bg-navy-800`,
+	for _, want := range []string{"<title>Combined view", `href="/accounts/on-budget?budget=default" class="flex items-center gap-2 rounded-md px-3 py-2 bg-navy-800`,
 		"<span>Account</span>", `<span class="truncate">Checking</span>`, `<span class="truncate">Card</span>`, "Shop", "Landlord", "Transfer: Broker",
 		"3 transactions, ", `name="category" value="none"`, `name="group" value="` + home + `"`, `name="category" value="` + rent + `"`, "Groups: <span"} {
 		if !strings.Contains(body, want) {
@@ -62,7 +62,7 @@ func TestCombinedView(t *testing.T) {
 	if strings.Contains(body, "Dividend") || strings.Contains(body, `name="who"`) || strings.Contains(body, ">Clear</a>") {
 		t.Error("an off-budget row, a Who filter for a one-user household, or Clear with nothing ticked")
 	}
-	if !strings.Contains(get("/accounts").Body.String(), `<a href="/accounts/on-budget" class="flex items-center gap-2 px-4 py-3">`) {
+	if !strings.Contains(get("/accounts").Body.String(), `<a href="/accounts/on-budget?budget=default" class="flex items-center gap-2 px-4 py-3">`) {
 		t.Error("no Combined view on the Accounts page")
 	}
 
@@ -121,13 +121,13 @@ func TestCombinedView(t *testing.T) {
 	for i := range 100 {
 		tx(ledger.TxInput{AccountID: checking, Date: "2026-11-01", Amount: -int64(i + 1), PayeeName: "Cafe", CategoryID: groceries})
 	}
-	if b := get("/accounts/on-budget?category=" + groceries).Body.String(); !strings.Contains(b, `href="/accounts/on-budget?category=`+groceries+`&amp;page=2"`) || !strings.Contains(b, "Page 1 of 2") {
+	if b := get("/accounts/on-budget?category=" + groceries).Body.String(); !strings.Contains(b, `href="/accounts/on-budget?budget=default&amp;category=`+groceries+`&amp;page=2"`) || !strings.Contains(b, "Page 1 of 2") {
 		t.Fatalf("paging: %s", b)
 	}
 
 	// Editing and the cleared check come back to the same filtered list.
-	from := combinedFrom(1, url.Values{"category": {groceries}}.Encode())
-	if rec := get("/transactions/" + shop + "/edit?from=" + url.QueryEscape(from)); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `name="from" value="`+from+`"`) {
+	from := combinedFrom(1, ledger.DefaultBudget, url.Values{"category": {groceries}}.Encode())
+	if rec := get("/transactions/" + shop + "/edit?from=" + url.QueryEscape(from)); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `name="from" value="`+strings.ReplaceAll(from, "&", "&amp;")+`"`) {
 		t.Fatalf("editor: %d", rec.Code)
 	}
 	rec := ts.post(t, "/transactions/"+shop, url.Values{"from": {from}, "account_id": {checking}, "date": {"2026-12-01"},

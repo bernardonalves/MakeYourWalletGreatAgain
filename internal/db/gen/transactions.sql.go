@@ -47,21 +47,22 @@ func (q *Queries) CountByDateAmount(ctx context.Context, accountID string) ([]Co
 const countOnBudgetRegister = `-- name: CountOnBudgetRegister :one
 SELECT COUNT(*) AS n, CAST(IFNULL(SUM(t.amount), 0) AS INTEGER) AS total
 FROM transactions t
-JOIN accounts a ON a.id = t.account_id AND a.on_budget = 1
+JOIN accounts a ON a.id = t.account_id AND a.budget_id = ?1
 LEFT JOIN categories c ON c.id = t.category_id
 LEFT JOIN transactions t2 ON t2.id = t.transfer_id
 LEFT JOIN accounts ta ON ta.id = t2.account_id
-WHERE (CAST(?1 AS INTEGER) = 0
-       OR (CAST(?2 AS INTEGER) = 1 AND t.for_user_id IS NULL AND t.transfer_id IS NULL AND t.is_starting_balance = 0)
-       OR t.for_user_id IN (SELECT value FROM json_each(CAST(?3 AS TEXT))))
-  AND (CAST(?4 AS INTEGER) = 0
-       OR c.group_id IN (SELECT value FROM json_each(CAST(?5 AS TEXT)))
-       OR t.category_id IN (SELECT value FROM json_each(CAST(?6 AS TEXT)))
-       OR (CAST(?7 AS INTEGER) = 1 AND t.category_id IS NULL AND t.is_starting_balance = 0
-           AND NOT (t.transfer_id IS NOT NULL AND IFNULL(ta.on_budget, 0) = 1)))
+WHERE (CAST(?2 AS INTEGER) = 0
+       OR (CAST(?3 AS INTEGER) = 1 AND t.for_user_id IS NULL AND t.transfer_id IS NULL AND t.is_starting_balance = 0)
+       OR t.for_user_id IN (SELECT value FROM json_each(CAST(?4 AS TEXT))))
+  AND (CAST(?5 AS INTEGER) = 0
+       OR c.group_id IN (SELECT value FROM json_each(CAST(?6 AS TEXT)))
+       OR t.category_id IN (SELECT value FROM json_each(CAST(?7 AS TEXT)))
+       OR (CAST(?8 AS INTEGER) = 1 AND t.category_id IS NULL AND t.is_starting_balance = 0
+           AND NOT (t.transfer_id IS NOT NULL AND ta.budget_id IS a.budget_id)))
 `
 
 type CountOnBudgetRegisterParams struct {
+	BudgetID      sql.NullString
 	AnyWho        int64
 	Shared        int64
 	UserIds       string
@@ -78,6 +79,7 @@ type CountOnBudgetRegisterRow struct {
 
 func (q *Queries) CountOnBudgetRegister(ctx context.Context, arg CountOnBudgetRegisterParams) (CountOnBudgetRegisterRow, error) {
 	row := q.db.QueryRowContext(ctx, countOnBudgetRegister,
+		arg.BudgetID,
 		arg.AnyWho,
 		arg.Shared,
 		arg.UserIds,
@@ -257,26 +259,27 @@ SELECT t.id, t.date, t.amount, t.notes, t.cleared, t.reconciled, t.transfer_id,
        cd.name AS card_name, fu.username AS for_name,
        a.id AS account_id, a.name AS account_name
 FROM transactions t
-JOIN accounts a ON a.id = t.account_id AND a.on_budget = 1
+JOIN accounts a ON a.id = t.account_id AND a.budget_id = ?1
 LEFT JOIN payees p ON p.id = t.payee_id
 LEFT JOIN categories c ON c.id = t.category_id
 LEFT JOIN cards cd ON cd.id = t.card_id
 LEFT JOIN users fu ON fu.id = t.for_user_id
 LEFT JOIN transactions t2 ON t2.id = t.transfer_id
 LEFT JOIN accounts ta ON ta.id = t2.account_id
-WHERE (CAST(?1 AS INTEGER) = 0
-       OR (CAST(?2 AS INTEGER) = 1 AND t.for_user_id IS NULL AND t.transfer_id IS NULL AND t.is_starting_balance = 0)
-       OR t.for_user_id IN (SELECT value FROM json_each(CAST(?3 AS TEXT))))
-  AND (CAST(?4 AS INTEGER) = 0
-       OR c.group_id IN (SELECT value FROM json_each(CAST(?5 AS TEXT)))
-       OR t.category_id IN (SELECT value FROM json_each(CAST(?6 AS TEXT)))
-       OR (CAST(?7 AS INTEGER) = 1 AND t.category_id IS NULL AND t.is_starting_balance = 0
-           AND NOT (t.transfer_id IS NOT NULL AND IFNULL(ta.on_budget, 0) = 1)))
+WHERE (CAST(?2 AS INTEGER) = 0
+       OR (CAST(?3 AS INTEGER) = 1 AND t.for_user_id IS NULL AND t.transfer_id IS NULL AND t.is_starting_balance = 0)
+       OR t.for_user_id IN (SELECT value FROM json_each(CAST(?4 AS TEXT))))
+  AND (CAST(?5 AS INTEGER) = 0
+       OR c.group_id IN (SELECT value FROM json_each(CAST(?6 AS TEXT)))
+       OR t.category_id IN (SELECT value FROM json_each(CAST(?7 AS TEXT)))
+       OR (CAST(?8 AS INTEGER) = 1 AND t.category_id IS NULL AND t.is_starting_balance = 0
+           AND NOT (t.transfer_id IS NOT NULL AND ta.budget_id IS a.budget_id)))
 ORDER BY t.date DESC, t.is_starting_balance, t.sort_order DESC, t.id
-LIMIT ?9 OFFSET ?8
+LIMIT ?10 OFFSET ?9
 `
 
 type ListOnBudgetRegisterParams struct {
+	BudgetID      sql.NullString
 	AnyWho        int64
 	Shared        int64
 	UserIds       string
@@ -308,15 +311,16 @@ type ListOnBudgetRegisterRow struct {
 	AccountName         string
 }
 
-// The combined view: every on-budget account's transactions. Each filter applies when
+// The combined view: every transaction of one budget's accounts. Each filter applies when
 // its any_ flag is 1: who is any of user_ids, or shared (no who, and not a transfer
 // or a starting balance); the category is in any of group_ids or category_ids, or
 // uncategorized (the budget's rule: no category, not a starting balance, not a
-// transfer between two on-budget accounts). The id lists are JSON arrays, read with
+// transfer between two accounts of the same budget). The id lists are JSON arrays, read with
 // json_each; sqlc.slice binds out of order next to LIMIT and OFFSET. CountOnBudgetRegister
 // repeats the same WHERE.
 func (q *Queries) ListOnBudgetRegister(ctx context.Context, arg ListOnBudgetRegisterParams) ([]ListOnBudgetRegisterRow, error) {
 	rows, err := q.db.QueryContext(ctx, listOnBudgetRegister,
+		arg.BudgetID,
 		arg.AnyWho,
 		arg.Shared,
 		arg.UserIds,
