@@ -48,7 +48,7 @@ const (
 	fileInput = "block w-full text-sm text-navy-600 file:mr-3 file:rounded-lg file:border file:border-navy-300 file:bg-white file:px-3 file:py-2 file:text-sm file:font-medium file:text-navy-900 hover:file:bg-navy-50 dark:text-navy-300 dark:file:border-navy-700 dark:file:bg-navy-900 dark:file:text-navy-100"
 
 	// tile is a square toolbar button: icon on top, label below, all the same size.
-	tile        = "relative flex size-26 flex-col items-center justify-center gap-2 rounded-xl px-1 text-center text-xs leading-tight font-medium [&>svg]:size-6"
+	tile        = "relative flex size-20 sm:size-26 flex-col items-center justify-center gap-2 rounded-xl px-1 text-center text-xs leading-tight font-medium [&>svg]:size-6"
 	tileOutline = "bg-white text-navy-700 shadow-sm ring-1 ring-navy-200 hover:bg-navy-50 dark:bg-navy-900 dark:text-navy-200 dark:ring-navy-800 dark:hover:bg-navy-800"
 	link        = "font-medium text-navy-700 underline underline-offset-2 hover:text-navy-950 dark:text-navy-300 dark:hover:text-white"
 )

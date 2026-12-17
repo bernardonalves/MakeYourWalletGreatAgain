@@ -121,6 +121,9 @@ func (s *Server) registerPage(r *http.Request, accountID string, page int, base 
 	if p.Cards, err = s.ledger.Cards(ctx, accountID); err != nil {
 		return p, err
 	}
+	if p.Reconciled, err = s.ledger.LastReconciliation(ctx, accountID); err != nil {
+		return p, err
+	}
 	p.Account, p.Rows, p.Page, p.Options = a, rows, page, opts
 	p.Pages = (total + ledger.PageSize - 1) / ledger.PageSize
 	p.From = registerFrom(accountID, page)

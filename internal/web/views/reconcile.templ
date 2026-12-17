@@ -1,0 +1,91 @@
+package views
+
+import "mwga/internal/ledger"
+
+// ReconcilePage asks for what the bank or the card apps show: each card's balance,
+// or the account's without cards. After a check that didn't match, Check holds the
+// comparison and Typed what was typed, by field name.
+type ReconcilePage struct {
+	Account ledger.Account
+	Cards   []ledger.Card
+	Typed   map[string]string
+	Check   *ledger.ReconcileCheck
+	Error   string
+}
+
+templ Reconcile(p ReconcilePage) {
+	@Layout("Reconcile "+p.Account.Name, true) {
+		<h1 class="mb-1 text-xl font-semibold">Reconcile { p.Account.Name }</h1>
+		<p class="mb-4 text-sm text-navy-500">
+			if len(p.Cards) > 0 {
+				Type each card's balance as its app shows it.
+			} else {
+				Type the balance your bank shows for this account.
+			}
+			When everything matches mwga, every transaction of { p.Account.Name } is cleared and locked.
+		</p>
+		@ErrorBanner(p.Error)
+		if p.Check != nil {
+			@reconcileDiff(*p.Check)
+		}
+		<form method="post" action={ templ.SafeURL("/accounts/" + p.Account.ID + "/reconcile") } class="space-y-4">
+			<div class={ card + " space-y-3 p-4" }>
+				if len(p.Cards) == 0 {
+					<div>
+						<label for="reconcile-balance" class={ label }>Balance</label>
+						<input id="reconcile-balance" name="balance" value={ p.Typed["balance"] } inputmode="decimal" placeholder="0.00" autocomplete="off" required class={ input + " text-right tabular-nums" }/>
+					</div>
+				}
+				for _, c := range p.Cards {
+					<div>
+						<label for={ "reconcile-" + c.ID } class={ label }>{ c.Name }</label>
+						<input id={ "reconcile-" + c.ID } name={ "card_" + c.ID } value={ p.Typed["card_"+c.ID] } inputmode="decimal" placeholder="0.00" autocomplete="off" required class={ input + " text-right tabular-nums" }/>
+					</div>
+				}
+			</div>
+			<div class="flex gap-2">
+				<button class={ button + " flex-1" }>Check</button>
+				<a href={ templ.URL("/accounts/" + p.Account.ID) } class={ subtle + " flex items-center" }>Cancel</a>
+			</div>
+		</form>
+	}
+}
+
+// reconcileDiff shows what didn't match: each card (or the account) typed against
+// mwga, and, with cards, when they don't add up to the account balance.
+templ reconcileDiff(c ledger.ReconcileCheck) {
+	<div role="alert" class={ card + " mb-4 overflow-x-auto" }>
+		<p class="px-4 pt-3 text-sm font-medium text-rose-700 dark:text-rose-300">This doesn't match mwga, so nothing was locked.</p>
+		<table class="w-full text-sm">
+			<thead class="text-navy-500">
+				<tr>
+					<th class="px-4 py-2 text-left font-medium"></th>
+					<th class="px-4 py-2 text-right font-medium">You typed</th>
+					<th class="px-4 py-2 text-right font-medium">mwga</th>
+					<th class="px-4 py-2 text-right font-medium">Difference</th>
+				</tr>
+			</thead>
+			<tbody class="divide-y divide-navy-200 dark:divide-navy-800">
+				for _, l := range c.Lines {
+					<tr class={ templ.KV("text-rose-700 dark:text-rose-300", l.Typed != l.Mwga) }>
+						<td class="px-4 py-2">
+							if l.Name != "" {
+								{ l.Name }
+							} else {
+								Balance
+							}
+						</td>
+						<td class="money px-4 py-2 text-right tabular-nums">{ money(l.Typed) }</td>
+						<td class="money px-4 py-2 text-right tabular-nums">{ money(l.Mwga) }</td>
+						<td class="money px-4 py-2 text-right tabular-nums">{ money(l.Typed - l.Mwga) }</td>
+					</tr>
+				}
+			</tbody>
+		</table>
+		if len(c.Lines) > 0 && c.Lines[0].CardID != "" && c.CardsTotal != c.Balance {
+			<p class="px-4 pb-3 text-sm">
+				The cards add up to <span class="money">{ money(c.CardsTotal) }</span> in mwga, but the account's transactions add up to <span class="money">{ money(c.Balance) }</span>: a transaction has no card, or one is missing. Set the card on the transaction, or fix the balances in Card Details.
+			</p>
+		}
+	</div>
+}

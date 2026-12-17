@@ -93,6 +93,8 @@ func (s *Server) Handler() http.Handler {
 			r.Post("/accounts/{id}/import", s.importTransactions)
 			r.Get("/accounts/{id}/cards", s.cardsSection)
 			r.Get("/accounts/{id}/cards/edit", s.editCardBalances)
+			r.Get("/accounts/{id}/reconcile", s.reconcilePage)
+			r.Post("/accounts/{id}/reconcile", s.reconcile)
 			r.Post("/accounts/{id}/cards/balances", s.saveCardBalances)
 			r.Post("/accounts/{id}/cards", s.createCard)
 			r.Post("/cards/{id}", s.renameCard)
@@ -131,6 +133,7 @@ func (s *Server) Handler() http.Handler {
 			r.Post("/transactions/{id}", s.updateTransaction)
 			r.Post("/transactions/{id}/delete", s.deleteTransaction)
 			r.Post("/transactions/{id}/cleared", s.setCleared)
+			r.Post("/transactions/{id}/unlock", s.unlock)
 			r.Get("/refresh", s.refresh)
 
 			r.Get("/categories", s.categories)

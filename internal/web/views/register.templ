@@ -48,6 +48,7 @@ type RegisterPage struct {
 	SettingsOpen bool
 	AccountError string
 	Imported     *ledger.ImportResult // shown in Account Settings after an import
+	Reconciled   ledger.Reconciliation
 	From         string
 }
 
@@ -72,6 +73,9 @@ templ RegisterBody(p RegisterPage) {
 					Cleared{ " " }
 					@ClearedBalance(p.Account.ClearedBalance, false)
 				</p>
+				if p.Reconciled.On != "" {
+					<p class="text-xs text-navy-500">Reconciled { p.Reconciled.On } at <span class="money">{ money(p.Reconciled.Balance) }</span></p>
+				}
 			</div>
 			<p class={ "text-xl font-semibold " + amountClass(p.Account.Balance) }><span class="money">{ money(p.Account.Balance) }</span></p>
 		</div>
@@ -93,6 +97,12 @@ templ RegisterBody(p RegisterPage) {
 				@iconSettings()
 				<span>Account<br/>Settings</span>
 			</button>
+			if !p.Account.Closed {
+				<a href={ templ.URL("/accounts/" + p.Account.ID + "/reconcile") } class={ tile + " " + tileOutline }>
+					@iconLock()
+					<span>Reconcile</span>
+				</a>
+			}
 		</div>
 		if !p.Account.Closed {
 			<div class="hidden cards-open:block">
@@ -190,7 +200,8 @@ templ accountSettings(p RegisterPage) {
 // without a header. The last, unnamed column holds the cleared checks.
 templ registerHeader(v RowView) {
 	<li class="hidden items-center text-xs font-medium tracking-wide text-navy-500 uppercase lg:flex">
-		<div class={ "grid flex-1 gap-3 py-2 pr-1 pl-4", registerColumns(v) }>
+		<span class="w-7 shrink-0"></span>
+		<div class={ "grid flex-1 gap-3 py-2 pr-1", registerColumns(v) }>
 			<span>Date</span>
 			if v.ShowAccount {
 				<span>Account</span>
@@ -206,15 +217,24 @@ templ registerHeader(v RowView) {
 	</li>
 }
 
-// TxRow is one transaction; tapping it swaps in TxEditor. On phones it is two lines:
-// off-budget accounts have no categories, so their rows lead with the notes (or the
-// date) instead. On desktop it is a table row. The cleared check sits outside the
-// row's button, at the end, in both layouts.
+// TxRow is one transaction; tapping it swaps in TxEditor, or TxLocked for a locked
+// one. On phones it is two lines: off-budget accounts have no categories, so their
+// rows lead with the notes (or the date) instead. On desktop it is a table row. The
+// lock (or an empty slot) comes first and the cleared check last, both outside the
+// row's button, in both layouts.
 templ TxRow(r ledger.RegisterRow, v RowView) {
 	<li id={ "tx-" + r.ID } class="flex items-center lg:hover:bg-navy-50 lg:dark:hover:bg-navy-800/40">
+		<div class="flex w-7 shrink-0 justify-center">
+			if r.Reconciled {
+				<button type="button" hx-post={ "/transactions/" + r.ID + "/unlock?from=" + url.QueryEscape(v.From) } hx-confirm="Unlock this transaction? You can edit it again; the next Reconcile locks it again." hx-target={ "#tx-" + r.ID } hx-swap="outerHTML" title="Locked: tap to unlock" class="flex h-9 w-7 items-center justify-center text-navy-500 hover:text-navy-800 dark:hover:text-navy-200">
+					@lockIcon("size-4")
+					<span class="sr-only">Unlock</span>
+				</button>
+			}
+		</div>
 		<button type="button" hx-get={ "/transactions/" + r.ID + "/edit?from=" + url.QueryEscape(v.From) } hx-target={ "#tx-" + r.ID } hx-swap="outerHTML" class="block min-w-0 flex-1 text-left">
 			@txCells(r, v)
-			<div class="flex items-center gap-3 py-3 pr-1 pl-4 lg:hidden">
+			<div class="flex items-center gap-3 py-3 pr-1 lg:hidden">
 				<div class="min-w-0 flex-1">
 					if v.OffBudget {
 						<p class="truncate">{ offBudgetTitle(r) }</p>
@@ -266,7 +286,7 @@ templ TxRow(r ledger.RegisterRow, v RowView) {
 // txCells is the desktop table row: date, the account (combined view), payee (with
 // the card), category, notes, amount.
 templ txCells(r ledger.RegisterRow, v RowView) {
-	<div class={ "hidden items-center gap-3 py-2.5 pr-1 pl-4 text-sm lg:grid", registerColumns(v) }>
+	<div class={ "hidden items-center gap-3 py-2.5 pr-1 text-sm lg:grid", registerColumns(v) }>
 		<span class="text-navy-500 tabular-nums">{ r.Date }</span>
 		if v.ShowAccount {
 			<span class="truncate">{ r.AccountName }</span>
@@ -297,16 +317,16 @@ templ txCells(r ledger.RegisterRow, v RowView) {
 	</div>
 }
 
-// clearedCheck toggles a transaction's cleared flag in place. Reconciled transactions
-// show a lock instead; changing them goes through the editor, which warns first. The
-// circle is small, but the button around it keeps a 36px tap area.
+// clearedCheck toggles a transaction's cleared flag in place. A locked transaction's
+// check only shows its state. The circle is small, but the button around it keeps a
+// 36px tap area.
 templ clearedCheck(r ledger.RegisterRow, from string) {
 	if r.Reconciled {
-		<span title="Reconciled" class="flex size-9 items-center justify-center">
-			<span class="flex size-5 items-center justify-center rounded-full bg-navy-200 text-navy-600 dark:bg-navy-700 dark:text-navy-200">
-				<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" class="size-3" aria-hidden="true"><rect x="4.5" y="9" width="11" height="7.5" rx="1.5"></rect><path d="M7 9V6.5a3 3 0 0 1 6 0V9"></path></svg>
+		<span title={ "Locked: " + clearedTitle(r.Cleared) } class="flex size-9 items-center justify-center opacity-60">
+			<span class={ "flex size-5 items-center justify-center rounded-full ring-1", clearedClass(r.Cleared) }>
+				<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.5" class="size-3" aria-hidden="true"><path d="m5 10.5 3.25 3.25L15 7" stroke-linecap="round" stroke-linejoin="round"></path></svg>
 			</span>
-			<span class="sr-only">Reconciled</span>
+			<span class="sr-only">Cleared, locked</span>
 		</span>
 	} else {
 		<button type="button" hx-post={ "/transactions/" + r.ID + "/cleared?from=" + url.QueryEscape(from) } hx-vals={ clearedVals(!r.Cleared) } hx-target={ "#tx-" + r.ID } hx-swap="outerHTML" aria-pressed={ strconv.FormatBool(r.Cleared) } title={ clearedTitle(r.Cleared) } class="group flex size-9 items-center justify-center">
@@ -324,13 +344,29 @@ templ ClearedBalance(balance int64, oob bool) {
 	<span id="cleared-balance" { oobAttr(oob)... } class="money">{ money(balance) }</span>
 }
 
+// TxLocked replaces a row when a locked transaction is tapped, wherever it is
+// listed: it can't be edited until it is unlocked.
+templ TxLocked(id, from string) {
+	<li id={ "tx-" + id } class="bg-navy-100 px-4 py-4 dark:bg-navy-800/60">
+		<p class="mb-3 flex items-center gap-2 text-sm">
+			@lockIcon("size-4 shrink-0 text-navy-500")
+			This transaction is locked: it matched a reconciliation. Unlock it to change it.
+		</p>
+		<div class="flex gap-2">
+			<button type="button" hx-post={ "/transactions/" + id + "/unlock?edit=1&from=" + url.QueryEscape(from) } hx-target={ "#tx-" + id } hx-swap="outerHTML" class={ button + " flex-1" }>Unlock and edit</button>
+			<button type="button" hx-get={ "/refresh?from=" + url.QueryEscape(from) } hx-target={ "#tx-" + id } class={ subtle }>Cancel</button>
+		</div>
+	</li>
+}
+
+templ lockIcon(class string) {
+	<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" class={ class } aria-hidden="true"><rect x="4.5" y="9" width="11" height="7.5" rx="1.5"></rect><path d="M7 9V6.5a3 3 0 0 1 6 0V9"></path></svg>
+}
+
 // TxEditor replaces a TxRow while editing. Save, Cancel and Delete re-render the
 // section named by f.From (the server retargets the swap there).
-templ TxEditor(f TxForm, o FormOptions, reconciled bool) {
+templ TxEditor(f TxForm, o FormOptions) {
 	<li id={ "tx-" + f.ID } class="bg-navy-100 px-4 py-4 dark:bg-navy-800/60">
-		if reconciled {
-			<p class="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-200 dark:bg-amber-950 dark:text-amber-200 dark:ring-amber-900">This transaction is reconciled. Changing it changes a balance you already matched against a statement.</p>
-		}
 		<form hx-post={ "/transactions/" + f.ID } hx-target={ "#tx-" + f.ID } hx-swap="outerHTML" hx-disable="find button" class="space-y-4">
 			<input type="hidden" name="from" value={ f.From }/>
 			@TxFields(f, o, true)

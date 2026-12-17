@@ -82,6 +82,10 @@ func (s *Server) editTransaction(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	if t.Reconciled {
+		s.render(w, r, http.StatusOK, views.TxLocked(t.ID, r.URL.Query().Get("from")))
+		return
+	}
 	form := views.TxForm{
 		ID: t.ID, AccountID: t.AccountID, Date: t.Date, Kind: "expense", Amount: ledger.FormatPlain(t.Amount),
 		Payee: t.PayeeName, CategoryID: t.CategoryID, CardID: t.CardID, ForUserID: whoValue(t.ForUserID), Notes: t.Notes,
@@ -99,16 +103,16 @@ func (s *Server) editTransaction(w http.ResponseWriter, r *http.Request) {
 		}
 		form.Payee = views.TransferPrefix + other.Name
 	}
-	s.renderTxEditor(w, r, http.StatusOK, form, t.Reconciled)
+	s.renderTxEditor(w, r, http.StatusOK, form)
 }
 
-func (s *Server) renderTxEditor(w http.ResponseWriter, r *http.Request, status int, form views.TxForm, reconciled bool) {
+func (s *Server) renderTxEditor(w http.ResponseWriter, r *http.Request, status int, form views.TxForm) {
 	opts, err := s.formOptions(r, form.AccountID)
 	if err != nil {
 		s.serverError(w, r, err)
 		return
 	}
-	s.render(w, r, status, views.TxEditor(form, opts, reconciled))
+	s.render(w, r, status, views.TxEditor(form, opts))
 }
 
 func (s *Server) updateTransaction(w http.ResponseWriter, r *http.Request) {
@@ -126,7 +130,7 @@ func (s *Server) updateTransaction(w http.ResponseWriter, r *http.Request) {
 	}
 	if msg := validationMsg(err); msg != "" {
 		form.Error, form.AddedBy = msg, old.CreatedByName
-		s.renderTxEditor(w, r, http.StatusUnprocessableEntity, form, old.Reconciled)
+		s.renderTxEditor(w, r, http.StatusUnprocessableEntity, form)
 		return
 	}
 	if err != nil {
