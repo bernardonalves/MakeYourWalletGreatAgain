@@ -60,8 +60,9 @@ for item in accounts {
 }
 const account = chooseFromList(@accountNames, "Account")
 
-// Hidden categories are left out, like in the budget.
-const categories = downloadURL("{serverURL}/api/v1/categories?visible=true", {"Authorization": "Bearer {apiToken}"})
+// The picked account's budget's categories; hidden ones are left out, like in the budget.
+const accountParam = urlEncode("{account}")
+const categories = downloadURL("{serverURL}/api/v1/categories?visible=true&account={accountParam}", {"Authorization": "Bearer {apiToken}"})
 @categoryNames: array
 for item in categories {
     const categoryEntry = getDictionary(@item)
