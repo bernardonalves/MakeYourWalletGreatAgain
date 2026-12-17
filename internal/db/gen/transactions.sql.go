@@ -44,6 +44,49 @@ func (q *Queries) CountByDateAmount(ctx context.Context, accountID string) ([]Co
 	return items, nil
 }
 
+const countOnBudgetRegister = `-- name: CountOnBudgetRegister :one
+SELECT COUNT(*) AS n, CAST(IFNULL(SUM(t.amount), 0) AS INTEGER) AS total
+FROM transactions t
+JOIN accounts a ON a.id = t.account_id AND a.on_budget = 1
+LEFT JOIN categories c ON c.id = t.category_id
+LEFT JOIN transactions t2 ON t2.id = t.transfer_id
+LEFT JOIN accounts ta ON ta.id = t2.account_id
+WHERE (CAST(?1 AS TEXT) = 'all'
+       OR (?1 = 'shared' AND t.for_user_id IS NULL AND t.transfer_id IS NULL AND t.is_starting_balance = 0)
+       OR (?1 = 'user' AND t.for_user_id = CAST(?2 AS INTEGER)))
+  AND (CAST(?3 AS TEXT) = '' OR t.category_id = ?3)
+  AND (CAST(?4 AS TEXT) = '' OR c.group_id = ?4)
+  AND (CAST(?5 AS INTEGER) = 0
+       OR (t.category_id IS NULL AND t.is_starting_balance = 0
+           AND NOT (t.transfer_id IS NOT NULL AND IFNULL(ta.on_budget, 0) = 1)))
+`
+
+type CountOnBudgetRegisterParams struct {
+	Who           string
+	UserID        int64
+	CategoryID    string
+	GroupID       string
+	Uncategorized int64
+}
+
+type CountOnBudgetRegisterRow struct {
+	N     int64
+	Total int64
+}
+
+func (q *Queries) CountOnBudgetRegister(ctx context.Context, arg CountOnBudgetRegisterParams) (CountOnBudgetRegisterRow, error) {
+	row := q.db.QueryRowContext(ctx, countOnBudgetRegister,
+		arg.Who,
+		arg.UserID,
+		arg.CategoryID,
+		arg.GroupID,
+		arg.Uncategorized,
+	)
+	var i CountOnBudgetRegisterRow
+	err := row.Scan(&i.N, &i.Total)
+	return i, err
+}
+
 const countRegister = `-- name: CountRegister :one
 SELECT COUNT(*) FROM transactions WHERE account_id = ?
 `
@@ -69,8 +112,10 @@ SELECT t.id, t.date, t.amount, t.notes, t.cleared, t.reconciled, t.transfer_id,
        t.payee_id, p.name AS payee_name,
        t.category_id, c.name AS category_name,
        ta.id AS transfer_account_id, ta.name AS transfer_account_name,
-       cd.name AS card_name, fu.username AS for_name
+       cd.name AS card_name, fu.username AS for_name,
+       a.id AS account_id, a.name AS account_name
 FROM transactions t
+JOIN accounts a ON a.id = t.account_id
 LEFT JOIN payees p ON p.id = t.payee_id
 LEFT JOIN categories c ON c.id = t.category_id
 LEFT JOIN cards cd ON cd.id = t.card_id
@@ -96,6 +141,8 @@ type GetRegisterRowRow struct {
 	TransferAccountName sql.NullString
 	CardName            sql.NullString
 	ForName             sql.NullString
+	AccountID           string
+	AccountName         string
 }
 
 func (q *Queries) GetRegisterRow(ctx context.Context, id string) (GetRegisterRowRow, error) {
@@ -117,6 +164,8 @@ func (q *Queries) GetRegisterRow(ctx context.Context, id string) (GetRegisterRow
 		&i.TransferAccountName,
 		&i.CardName,
 		&i.ForName,
+		&i.AccountID,
+		&i.AccountName,
 	)
 	return i, err
 }
@@ -195,13 +244,127 @@ func (q *Queries) InsertTransaction(ctx context.Context, arg InsertTransactionPa
 	return err
 }
 
+const listOnBudgetRegister = `-- name: ListOnBudgetRegister :many
+
+SELECT t.id, t.date, t.amount, t.notes, t.cleared, t.reconciled, t.transfer_id,
+       t.payee_id, p.name AS payee_name,
+       t.category_id, c.name AS category_name,
+       ta.id AS transfer_account_id, ta.name AS transfer_account_name,
+       cd.name AS card_name, fu.username AS for_name,
+       a.id AS account_id, a.name AS account_name
+FROM transactions t
+JOIN accounts a ON a.id = t.account_id AND a.on_budget = 1
+LEFT JOIN payees p ON p.id = t.payee_id
+LEFT JOIN categories c ON c.id = t.category_id
+LEFT JOIN cards cd ON cd.id = t.card_id
+LEFT JOIN users fu ON fu.id = t.for_user_id
+LEFT JOIN transactions t2 ON t2.id = t.transfer_id
+LEFT JOIN accounts ta ON ta.id = t2.account_id
+WHERE (CAST(?1 AS TEXT) = 'all'
+       OR (?1 = 'shared' AND t.for_user_id IS NULL AND t.transfer_id IS NULL AND t.is_starting_balance = 0)
+       OR (?1 = 'user' AND t.for_user_id = CAST(?2 AS INTEGER)))
+  AND (CAST(?3 AS TEXT) = '' OR t.category_id = ?3)
+  AND (CAST(?4 AS TEXT) = '' OR c.group_id = ?4)
+  AND (CAST(?5 AS INTEGER) = 0
+       OR (t.category_id IS NULL AND t.is_starting_balance = 0
+           AND NOT (t.transfer_id IS NOT NULL AND IFNULL(ta.on_budget, 0) = 1)))
+ORDER BY t.date DESC, t.is_starting_balance, t.sort_order DESC, t.id
+LIMIT ?7 OFFSET ?6
+`
+
+type ListOnBudgetRegisterParams struct {
+	Who           string
+	UserID        int64
+	CategoryID    string
+	GroupID       string
+	Uncategorized int64
+	Off           int64
+	Lim           int64
+}
+
+type ListOnBudgetRegisterRow struct {
+	ID                  string
+	Date                string
+	Amount              int64
+	Notes               string
+	Cleared             int64
+	Reconciled          int64
+	TransferID          sql.NullString
+	PayeeID             sql.NullString
+	PayeeName           sql.NullString
+	CategoryID          sql.NullString
+	CategoryName        sql.NullString
+	TransferAccountID   sql.NullString
+	TransferAccountName sql.NullString
+	CardName            sql.NullString
+	ForName             sql.NullString
+	AccountID           string
+	AccountName         string
+}
+
+// The combined view: every on-budget account's transactions. who is 'all', 'shared'
+// (no who, and not a transfer or a starting balance) or 'user' (user_id). The category
+// filter is category_id, group_id or uncategorized (the budget's rule: no category,
+// not a starting balance, not a transfer between two on-budget accounts); ” and 0
+// leave them out. CountOnBudgetRegister repeats the same WHERE.
+func (q *Queries) ListOnBudgetRegister(ctx context.Context, arg ListOnBudgetRegisterParams) ([]ListOnBudgetRegisterRow, error) {
+	rows, err := q.db.QueryContext(ctx, listOnBudgetRegister,
+		arg.Who,
+		arg.UserID,
+		arg.CategoryID,
+		arg.GroupID,
+		arg.Uncategorized,
+		arg.Off,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListOnBudgetRegisterRow
+	for rows.Next() {
+		var i ListOnBudgetRegisterRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Date,
+			&i.Amount,
+			&i.Notes,
+			&i.Cleared,
+			&i.Reconciled,
+			&i.TransferID,
+			&i.PayeeID,
+			&i.PayeeName,
+			&i.CategoryID,
+			&i.CategoryName,
+			&i.TransferAccountID,
+			&i.TransferAccountName,
+			&i.CardName,
+			&i.ForName,
+			&i.AccountID,
+			&i.AccountName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listRegister = `-- name: ListRegister :many
 SELECT t.id, t.date, t.amount, t.notes, t.cleared, t.reconciled, t.transfer_id,
        t.payee_id, p.name AS payee_name,
        t.category_id, c.name AS category_name,
        ta.id AS transfer_account_id, ta.name AS transfer_account_name,
-       cd.name AS card_name, fu.username AS for_name
+       cd.name AS card_name, fu.username AS for_name,
+       a.id AS account_id, a.name AS account_name
 FROM transactions t
+JOIN accounts a ON a.id = t.account_id
 LEFT JOIN payees p ON p.id = t.payee_id
 LEFT JOIN categories c ON c.id = t.category_id
 LEFT JOIN cards cd ON cd.id = t.card_id
@@ -235,6 +398,8 @@ type ListRegisterRow struct {
 	TransferAccountName sql.NullString
 	CardName            sql.NullString
 	ForName             sql.NullString
+	AccountID           string
+	AccountName         string
 }
 
 func (q *Queries) ListRegister(ctx context.Context, arg ListRegisterParams) ([]ListRegisterRow, error) {
@@ -262,6 +427,8 @@ func (q *Queries) ListRegister(ctx context.Context, arg ListRegisterParams) ([]L
 			&i.TransferAccountName,
 			&i.CardName,
 			&i.ForName,
+			&i.AccountID,
+			&i.AccountName,
 		); err != nil {
 			return nil, err
 		}

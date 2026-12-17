@@ -47,6 +47,8 @@ type Transaction struct {
 
 type RegisterRow struct {
 	ID                  string
+	AccountID           string
+	AccountName         string // shown in the combined view
 	Date                string
 	Amount              int64
 	Payee               string
@@ -83,6 +85,52 @@ func (l *Ledger) Register(ctx context.Context, accountID string, page int) ([]Re
 	return out, int(total), nil
 }
 
+// RegisterFilter narrows the combined view of every on-budget account. The zero
+// value keeps everything only with Who set to All.
+type RegisterFilter struct {
+	Who           Who    // All; Shared (no who, and not a transfer or a starting balance); or a user
+	CategoryID    string // one category
+	GroupID       string // every category of a group
+	Uncategorized bool   // the budget's uncategorized transactions
+}
+
+// OnBudgetRegister returns one page of every on-budget account's transactions, closed
+// accounts included, newest first, with how many match the filter and their total.
+func (l *Ledger) OnBudgetRegister(ctx context.Context, f RegisterFilter, page int) ([]RegisterRow, int, int64, error) {
+	if page < 1 {
+		page = 1
+	}
+	who, user := "all", int64(0)
+	switch {
+	case f.Who == Shared:
+		who = "shared"
+	case f.Who > 0:
+		who, user = "user", int64(f.Who)
+	}
+	var uncategorized int64
+	if f.Uncategorized {
+		uncategorized = 1
+	}
+	rows, err := l.q().ListOnBudgetRegister(ctx, gen.ListOnBudgetRegisterParams{
+		Who: who, UserID: user, CategoryID: f.CategoryID, GroupID: f.GroupID, Uncategorized: uncategorized,
+		Lim: PageSize, Off: int64((page - 1) * PageSize),
+	})
+	if err != nil {
+		return nil, 0, 0, err
+	}
+	sum, err := l.q().CountOnBudgetRegister(ctx, gen.CountOnBudgetRegisterParams{
+		Who: who, UserID: user, CategoryID: f.CategoryID, GroupID: f.GroupID, Uncategorized: uncategorized,
+	})
+	if err != nil {
+		return nil, 0, 0, err
+	}
+	out := make([]RegisterRow, len(rows))
+	for i, r := range rows {
+		out[i] = toRegisterRow(gen.ListRegisterRow(r))
+	}
+	return out, int(sum.N), sum.Total, nil
+}
+
 // RegisterRow returns one transaction as its account's register shows it.
 func (l *Ledger) RegisterRow(ctx context.Context, id string) (RegisterRow, error) {
 	r, err := l.q().GetRegisterRow(ctx, id)
@@ -94,7 +142,7 @@ func (l *Ledger) RegisterRow(ctx context.Context, id string) (RegisterRow, error
 
 func toRegisterRow(r gen.ListRegisterRow) RegisterRow {
 	return RegisterRow{
-		ID: r.ID, Date: r.Date, Amount: r.Amount, Notes: r.Notes,
+		ID: r.ID, AccountID: r.AccountID, AccountName: r.AccountName, Date: r.Date, Amount: r.Amount, Notes: r.Notes,
 		Payee: r.PayeeName.String, TransferAccountName: r.TransferAccountName.String,
 		Category: r.CategoryName.String, CardName: r.CardName.String, ForName: r.ForName.String,
 		Cleared: r.Cleared == 1, Reconciled: r.Reconciled == 1,

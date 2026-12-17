@@ -1,0 +1,109 @@
+package ledger_test
+
+import (
+	"context"
+	"testing"
+
+	"golang.org/x/crypto/bcrypt"
+
+	"mwga/internal/auth"
+	"mwga/internal/budget"
+	"mwga/internal/db"
+	"mwga/internal/ledger"
+)
+
+func TestOnBudgetRegister(t *testing.T) {
+	auth.PasswordCost = bcrypt.MinCost
+	ctx := context.Background()
+	conn := db.OpenTest(t)
+	l := ledger.New(conn)
+	check := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	id := func(s string, err error) string {
+		t.Helper()
+		check(err)
+		return s
+	}
+	tx := func(in ledger.TxInput) {
+		t.Helper()
+		_, _, err := l.CreateTransaction(ctx, in)
+		check(err)
+	}
+	a := auth.New(conn)
+	check(a.CreateUser(ctx, "me", "pw"))
+	_, err := a.AddUser(ctx, "her")
+	check(err)
+	me, _ := a.UserByName(ctx, "me")
+	her, _ := a.UserByName(ctx, "her")
+
+	checking := id(l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", OnBudget: true, StartingBalance: 100000}))
+	card := id(l.CreateAccount(ctx, ledger.NewAccount{Name: "Card", OnBudget: true}))
+	old := id(l.CreateAccount(ctx, ledger.NewAccount{Name: "Old", OnBudget: true, StartingBalance: 500}))
+	broker := id(l.CreateAccount(ctx, ledger.NewAccount{Name: "Broker", OnBudget: false}))
+	food := id(l.CreateCategoryGroup(ctx, "Food", false))
+	groceries := id(l.CreateCategory(ctx, food, "Groceries"))
+	restaurants := id(l.CreateCategory(ctx, food, "Restaurants"))
+	rent := id(l.CreateCategory(ctx, id(l.CreateCategoryGroup(ctx, "Home", false)), "Rent"))
+
+	tx(ledger.TxInput{AccountID: checking, Date: "2026-12-01", Amount: -5000, PayeeName: "Shop", CategoryID: groceries, ForUserID: me.ID})
+	tx(ledger.TxInput{AccountID: checking, Date: "2026-12-02", Amount: -3000, PayeeName: "Bistro", CategoryID: restaurants, ForUserID: her.ID})
+	tx(ledger.TxInput{AccountID: card, Date: "2026-12-03", Amount: -2000, PayeeName: "Shop", CategoryID: groceries})
+	tx(ledger.TxInput{AccountID: checking, Date: "2026-12-04", Amount: -10000, TransferAccountID: card})
+	tx(ledger.TxInput{AccountID: checking, Date: "2026-12-05", Amount: -20000, TransferAccountID: broker})
+	tx(ledger.TxInput{AccountID: checking, Date: "2026-12-06", Amount: -1500, PayeeName: "Kiosk"})
+	tx(ledger.TxInput{AccountID: old, Date: "2026-12-07", Amount: -500, PayeeName: "Landlord", CategoryID: rent})
+	tx(ledger.TxInput{AccountID: broker, Date: "2026-12-08", Amount: 1200, PayeeName: "Dividend"})
+	check(l.CloseAccount(ctx, old))
+
+	for name, c := range map[string]struct {
+		f     ledger.RegisterFilter
+		count int
+		total int64
+	}{
+		// Both starting balances, all three accounts (Old is closed), both legs of the
+		// on-budget transfer, the leg into Broker, and nothing of Broker's own.
+		"everything": {ledger.RegisterFilter{Who: ledger.All}, 10, 100000 - 5000 - 3000 - 2000 - 10000 + 10000 - 20000 - 1500 + 500 - 500},
+		// No who, and not a transfer or a starting balance.
+		"shared":          {ledger.RegisterFilter{Who: ledger.Shared}, 3, -2000 - 1500 - 500},
+		"me":              {ledger.RegisterFilter{Who: ledger.Who(me.ID)}, 1, -5000},
+		"her":             {ledger.RegisterFilter{Who: ledger.Who(her.ID)}, 1, -3000},
+		"group":           {ledger.RegisterFilter{Who: ledger.All, GroupID: food}, 3, -10000},
+		"category":        {ledger.RegisterFilter{Who: ledger.All, CategoryID: groceries}, 2, -7000},
+		"me in the group": {ledger.RegisterFilter{Who: ledger.Who(me.ID), GroupID: food}, 1, -5000},
+		// The leg into Broker and the kiosk; not the on-budget transfer or starting balances.
+		"uncategorized": {ledger.RegisterFilter{Who: ledger.All, Uncategorized: true}, 2, -21500},
+	} {
+		rows, count, total, err := l.OnBudgetRegister(ctx, c.f, 1)
+		check(err)
+		if count != c.count || total != c.total || len(rows) != c.count {
+			t.Errorf("%s: %d rows, count %d, total %d; want %d and %d", name, len(rows), count, total, c.count, c.total)
+		}
+		for _, r := range rows {
+			if r.AccountID == broker || r.AccountName == "" {
+				t.Errorf("%s: row from Broker or without its account: %+v", name, r)
+			}
+		}
+	}
+
+	// Uncategorized is the same set the Budget page counts.
+	v, err := budget.New(conn).Month(ctx, "2026-12")
+	check(err)
+	if _, n, _, _ := l.OnBudgetRegister(ctx, ledger.RegisterFilter{Who: ledger.All, Uncategorized: true}, 1); int64(n) != v.Uncategorized {
+		t.Fatalf("uncategorized: %d here, %d on the Budget page", n, v.Uncategorized)
+	}
+
+	rows, count, _, err := l.OnBudgetRegister(ctx, ledger.RegisterFilter{Who: ledger.All}, 2)
+	check(err)
+	if len(rows) != 0 || count != 10 {
+		t.Fatalf("page 2: %d rows, count %d", len(rows), count)
+	}
+	rows, _, _, err = l.OnBudgetRegister(ctx, ledger.RegisterFilter{Who: ledger.All}, 1)
+	check(err)
+	if rows[0].Date < rows[len(rows)-1].Date {
+		t.Fatalf("not newest first: %s .. %s", rows[0].Date, rows[len(rows)-1].Date)
+	}
+}
