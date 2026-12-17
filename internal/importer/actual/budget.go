@@ -102,12 +102,12 @@ func loadBudgets(ctx context.Context, src *sql.DB, d *dataset, r *Report) error 
 
 func writeBudgets(ctx context.Context, q *gen.Queries, d dataset) error {
 	for _, b := range d.budgets {
-		if err := q.UpsertBudgetAmount(ctx, gen.UpsertBudgetAmountParams{Month: b.month, CategoryID: b.categoryID, Amount: b.amount}); err != nil {
+		if err := q.UpsertBudgetAmount(ctx, gen.UpsertBudgetAmountParams{Month: b.month, CategoryID: d.id(b.categoryID), Amount: b.amount}); err != nil {
 			return fmt.Errorf("budget %s %s: %w", b.month, b.categoryID, err)
 		}
 	}
 	for _, ro := range d.rollovers {
-		err := q.UpsertRollover(ctx, gen.UpsertRolloverParams{CategoryID: ro.categoryID, FromMonth: ro.fromMonth, Enabled: boolInt(ro.enabled)})
+		err := q.UpsertRollover(ctx, gen.UpsertRolloverParams{CategoryID: d.id(ro.categoryID), FromMonth: ro.fromMonth, Enabled: boolInt(ro.enabled)})
 		if err != nil {
 			return fmt.Errorf("rollover %s %s: %w", ro.fromMonth, ro.categoryID, err)
 		}
@@ -197,7 +197,7 @@ func checkBudgets(ctx context.Context, src, dst *sql.DB, d dataset, budgetID str
 			}
 			prevBalance[c.id] = balance
 
-			got := byID[c.id]
+			got := byID[d.id(c.id)]
 			if got.Budgeted != b || got.Spent != s || got.Balance != balance {
 				r.BudgetMismatches++
 				if len(r.BudgetMismatchSamples) < 10 {

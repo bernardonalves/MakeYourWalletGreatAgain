@@ -179,6 +179,13 @@ func TestImportIntoBudget(t *testing.T) {
 	if err := b.SetBudgets(ctx, ledger.DefaultBudget, "2026-01", map[string]int64{rent: 4000}); err != nil {
 		t.Fatal(err)
 	}
+	// Actual starts every budget file with the same category ids, so mwga can
+	// already have the export's group, category and payee ids, under other names.
+	if _, err := dst.Exec(`INSERT INTO category_groups (id, budget_id, name, sort_order) VALUES ('food', 'default', 'Subsistence', 9);
+		INSERT INTO categories (id, group_id, name, sort_order) VALUES ('groc', 'food', 'Fuel', 1);
+		INSERT INTO payees (id, name) VALUES ('p3', 'Landlord')`); err != nil {
+		t.Fatal(err)
+	}
 	before, err := b.Month(ctx, ledger.DefaultBudget, "2026-01")
 	if err != nil {
 		t.Fatal(err)
@@ -200,8 +207,19 @@ func TestImportIntoBudget(t *testing.T) {
 	if where["Main"] != ledger.DefaultBudget || where["Checking"] != side || where["Savings"] != side || where["Brokerage"] != "" {
 		t.Fatalf("accounts' budgets: %v", where)
 	}
-	if groups, _ := l.CategoryGroups(ctx, side); len(groups) != 2 || groups[0].Name != "Food" {
-		t.Fatalf("Business's groups: %+v", groups)
+	groups, _ := l.CategoryGroups(ctx, side)
+	if len(groups) != 2 || groups[0].Name != "Food" || groups[0].ID == "food" || groups[0].Categories[0].Name != "Groceries" || groups[0].Categories[0].ID == "groc" {
+		t.Fatalf("Business's groups, with new ids for the taken ones: %+v", groups)
+	}
+	if rows, _ := b.Transactions(ctx, "2026-01", groups[0].Categories[0].ID); len(rows) != 1 || rows[0].Amount != -4550 {
+		t.Fatalf("Groceries's transactions under its new id: %+v", rows)
+	}
+	var fuel, landlord, employer string
+	dst.QueryRow(`SELECT name FROM categories WHERE id = 'groc'`).Scan(&fuel)
+	dst.QueryRow(`SELECT name FROM payees WHERE id = 'p3'`).Scan(&landlord)
+	dst.QueryRow(`SELECT p.name FROM transactions t JOIN payees p ON p.id = t.payee_id WHERE t.id = 't2'`).Scan(&employer)
+	if fuel != "Fuel" || landlord != "Landlord" || employer != "Employer" {
+		t.Fatalf("mwga's own rows %q %q, the salary's payee %q", fuel, landlord, employer)
 	}
 	merged := false
 	for _, m := range r.MergedPayees {

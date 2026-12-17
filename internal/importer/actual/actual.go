@@ -147,9 +147,11 @@ func emptyBudget(ctx context.Context, dst *sql.DB, budgetID string) error {
 	return nil
 }
 
-// fit checks the export against what mwga already holds: account names must be free
-// and no id may be taken (that means it was imported before). Payees whose name mwga
-// already has are merged into mwga's.
+// fit checks the export against what mwga already holds. Account names must be
+// free. Accounts and transactions get random ids in Actual, so one mwga already has
+// means the export was imported before. Actual starts every budget file with the
+// same category ids, so a group, category or payee whose id mwga already uses gets
+// a new one (d.renamed). A payee whose name mwga already has is merged into it.
 func fit(ctx context.Context, dst *sql.DB, d *dataset, r *Report) error {
 	names := map[string]string{} // lower-case account name -> mwga's spelling
 	err := query(ctx, dst, `SELECT name FROM accounts`, func(rows *sql.Rows) error {
@@ -174,71 +176,73 @@ func fit(ctx context.Context, dst *sql.DB, d *dataset, r *Report) error {
 		return &Refusal{&NameClashError{Names: clashes}}
 	}
 
-	taken := map[string]bool{}
-	err = query(ctx, dst, `SELECT id FROM accounts UNION ALL SELECT id FROM transactions
-		UNION ALL SELECT id FROM category_groups UNION ALL SELECT id FROM categories`, func(rows *sql.Rows) error {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return err
-		}
-		taken[id] = true
-		return nil
-	})
+	ids := func(q string) (map[string]bool, error) {
+		out := map[string]bool{}
+		return out, query(ctx, dst, q, func(rows *sql.Rows) error {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				return err
+			}
+			out[id] = true
+			return nil
+		})
+	}
+	taken, err := ids(`SELECT id FROM accounts UNION ALL SELECT id FROM transactions`)
 	if err != nil {
 		return err
 	}
-	var mine []string
 	for _, a := range d.accounts {
-		mine = append(mine, a.id)
-	}
-	for _, g := range d.groups {
-		mine = append(mine, g.id)
-	}
-	for _, c := range d.categories {
-		mine = append(mine, c.id)
+		if taken[a.id] {
+			return &Refusal{ErrAlreadyImported}
+		}
 	}
 	for _, t := range d.txns {
-		mine = append(mine, t.id)
-	}
-	for _, id := range mine {
-		if taken[id] {
+		if taken[t.id] {
 			return &Refusal{ErrAlreadyImported}
 		}
 	}
 
-	existing := map[string]gen.Payee{} // lower-case name -> mwga's payee
-	existingIDs := map[string]bool{}
+	used, err := ids(`SELECT id FROM category_groups UNION ALL SELECT id FROM categories UNION ALL SELECT id FROM payees`)
+	if err != nil {
+		return err
+	}
+	d.renamed = map[string]string{}
+	for _, g := range d.groups {
+		if used[g.id] {
+			d.renamed[g.id] = ledger.NewID()
+		}
+	}
+	for _, c := range d.categories {
+		if used[c.id] {
+			d.renamed[c.id] = ledger.NewID()
+		}
+	}
+
+	existing := map[string]string{} // lower-case payee name -> mwga's payee id
 	err = query(ctx, dst, `SELECT id, name FROM payees`, func(rows *sql.Rows) error {
-		var p gen.Payee
-		if err := rows.Scan(&p.ID, &p.Name); err != nil {
+		var id, name string
+		if err := rows.Scan(&id, &name); err != nil {
 			return err
 		}
-		existing[nocase(p.Name)] = p
-		existingIDs[p.ID] = true
+		existing[nocase(name)] = id
 		return nil
 	})
 	if err != nil {
 		return err
 	}
-	remap := map[string]string{}
 	var kept []payee
 	for _, p := range d.payees {
-		if m, ok := existing[nocase(p.name)]; ok {
-			remap[p.id] = m.ID
+		if id, ok := existing[nocase(p.name)]; ok {
+			d.renamed[p.id] = id
 			r.MergedPayees = append(r.MergedPayees, p.name+" (already in mwga)")
 			continue
 		}
-		if existingIDs[p.id] {
-			return &Refusal{ErrAlreadyImported}
+		if used[p.id] {
+			d.renamed[p.id] = ledger.NewID()
 		}
 		kept = append(kept, p)
 	}
 	d.payees = kept
-	for i := range d.txns {
-		if id, ok := remap[d.txns[i].payeeID]; ok {
-			d.txns[i].payeeID = id
-		}
-	}
 	r.Payees = len(d.payees)
 	return nil
 }
@@ -309,6 +313,15 @@ type dataset struct {
 	txns       []txn
 	budgets    []budgetRow
 	rollovers  []rolloverRow
+	renamed    map[string]string // Actual id -> the id it gets in mwga, when not its own
+}
+
+// id is the id an Actual row gets in mwga.
+func (d dataset) id(actualID string) string {
+	if id, ok := d.renamed[actualID]; ok {
+		return id
+	}
+	return actualID
 }
 
 // sourceTxns mirrors Actual's own views (aql/schema/index.ts, v_transactions_internal
@@ -513,7 +526,7 @@ func write(ctx context.Context, dst *sql.DB, d dataset, budgetID string) error {
 	}
 	for _, g := range d.groups {
 		err := q.CreateCategoryGroup(ctx, gen.CreateCategoryGroupParams{
-			ID: g.id, BudgetID: budgetID, Name: g.name, IsIncome: boolInt(g.isIncome), Hidden: boolInt(g.hidden), SortOrder: g.sortOrder,
+			ID: d.id(g.id), BudgetID: budgetID, Name: g.name, IsIncome: boolInt(g.isIncome), Hidden: boolInt(g.hidden), SortOrder: g.sortOrder,
 		})
 		if err != nil {
 			return fmt.Errorf("category group %q: %w", g.name, err)
@@ -521,21 +534,21 @@ func write(ctx context.Context, dst *sql.DB, d dataset, budgetID string) error {
 	}
 	for _, c := range d.categories {
 		err := q.CreateCategory(ctx, gen.CreateCategoryParams{
-			ID: c.id, GroupID: c.groupID, Name: c.name, Hidden: boolInt(c.hidden), SortOrder: c.sortOrder,
+			ID: d.id(c.id), GroupID: d.id(c.groupID), Name: c.name, Hidden: boolInt(c.hidden), SortOrder: c.sortOrder,
 		})
 		if err != nil {
 			return fmt.Errorf("category %q: %w", c.name, err)
 		}
 	}
 	for _, p := range d.payees {
-		if err := q.CreatePayee(ctx, gen.CreatePayeeParams{ID: p.id, Name: p.name}); err != nil {
+		if err := q.CreatePayee(ctx, gen.CreatePayeeParams{ID: d.id(p.id), Name: p.name}); err != nil {
 			return fmt.Errorf("payee %q: %w", p.name, err)
 		}
 	}
 	for _, t := range d.txns {
 		err := q.InsertTransaction(ctx, gen.InsertTransactionParams{
 			ID: t.id, AccountID: t.accountID, Date: t.date, Amount: t.amount,
-			PayeeID: nullString(t.payeeID), CategoryID: nullString(t.categoryID), Notes: t.notes,
+			PayeeID: nullString(d.id(t.payeeID)), CategoryID: nullString(d.id(t.categoryID)), Notes: t.notes,
 			TransferID: nullString(t.transferID), Cleared: boolInt(t.cleared), Reconciled: boolInt(t.reconciled),
 			IsStartingBalance: boolInt(t.startFlag), SortOrder: t.sortOrder,
 		})
