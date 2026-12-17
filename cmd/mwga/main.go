@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 	"text/tabwriter"
@@ -30,7 +31,8 @@ commands:
   rename-user <old> <new>     rename a user, the admin included
   create-token <user> <name>  create an API token for a user and print it once
   revoke-token <user> <name>  delete one of a user's API tokens
-  import-actual <export.zip>  import an Actual Budget export into an empty database
+  import-actual <export.zip>  import an Actual Budget export into an empty database;
+                              add --budget <name> to import it into that empty budget
   delete-account <name>       show what deleting a closed off-budget account removes;
                               add --yes to back up the database and delete it
 
@@ -124,11 +126,7 @@ func run(ctx context.Context, args []string) error {
 	case "delete-account":
 		return deleteAccount(ctx, conn, env("MWGA_DB", "mwga.db"), args, os.Stdout)
 	case "import-actual":
-		path, err := arg()
-		if err != nil {
-			return err
-		}
-		return importActual(ctx, conn, path)
+		return importActual(ctx, conn, args, os.Stdout)
 	default:
 		return fmt.Errorf("unknown command %q\n\n%s", cmd, usage)
 	}
@@ -161,31 +159,58 @@ func readPassword() (string, error) {
 	return string(pw), nil
 }
 
-func importActual(ctx context.Context, conn *sql.DB, path string) error {
-	r, err := actual.Import(ctx, conn, path)
+// importActual imports an Actual export into an empty database's Default budget or,
+// with --budget, into that empty budget (by name or id).
+func importActual(ctx context.Context, conn *sql.DB, args []string, out io.Writer) error {
+	var paths []string
+	ref := ""
+	for i := 0; i < len(args); i++ {
+		if args[i] == "--budget" && i+1 < len(args) {
+			ref = args[i+1]
+			i++
+		} else {
+			paths = append(paths, args[i])
+		}
+	}
+	if len(paths) != 1 {
+		return fmt.Errorf("import-actual takes an export file, and --budget <name> to import into that budget\n\n%s", usage)
+	}
+	var r actual.Report
+	var err error
+	into := ""
+	if ref == "" {
+		r, err = actual.Import(ctx, conn, paths[0])
+	} else {
+		var b ledger.Budget
+		if b, err = budgetNamed(ctx, conn, ref); err != nil {
+			return err
+		}
+		into = " into " + b.Name + ":"
+		r, err = actual.ImportInto(ctx, conn, paths[0], b.ID)
+	}
 	if err != nil {
 		return err
 	}
-	fmt.Printf("Imported %d accounts, %d category groups, %d categories, %d payees, %d transactions.\n",
-		r.Accounts, r.Groups, r.Categories, r.Payees, r.Transactions)
+	fmt.Fprintf(out, "Imported%s %d accounts, %d category groups, %d categories, %d payees, %d transactions.\n",
+		into, r.Accounts, r.Groups, r.Categories, r.Payees, r.Transactions)
 	list := func(title string, items []string) {
 		if len(items) == 0 {
 			return
 		}
-		fmt.Printf("\n%s (%d):\n", title, len(items))
+		fmt.Fprintf(out, "\n%s (%d):\n", title, len(items))
 		for _, s := range items {
-			fmt.Println("  " + s)
+			fmt.Fprintln(out, "  "+s)
 		}
 	}
-	list("Payees merged (same name, different case)", r.MergedPayees)
+	list("Payees merged (same name)", r.MergedPayees)
 	list("Categories skipped (their group was deleted)", r.SkippedCategories)
 	list("Transfers without a matching other leg, imported as plain transactions", r.UnpairedTransfers)
 	if r.OffBudgetCategoriesCleared > 0 {
-		fmt.Printf("\nCategories removed from %d off-budget transactions.\n", r.OffBudgetCategoriesCleared)
+		fmt.Fprintf(out, "\nCategories removed from %d off-budget transactions.\n", r.OffBudgetCategoriesCleared)
 	}
 
-	fmt.Println()
-	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', tabwriter.AlignRight)
+	fmt.Fprintln(out)
+	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', tabwriter.AlignRight)
 	fmt.Fprintln(w, "Account\tActual\tmwga\tActual cleared\tmwga cleared\t")
 	for _, b := range r.Balances {
 		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t\n", b.Account,
@@ -193,17 +218,31 @@ func importActual(ctx context.Context, conn *sql.DB, path string) error {
 			ledger.FormatAmount(b.ActualCleared), ledger.FormatAmount(b.MwgaCleared))
 	}
 	w.Flush()
-	fmt.Printf("\n%d mismatches\n", r.Mismatches)
+	fmt.Fprintf(out, "\n%d mismatches\n", r.Mismatches)
 
-	fmt.Printf("\nImported %d budget amounts and %d rollover changes.\n", r.Budgets, r.Rollovers)
+	fmt.Fprintf(out, "\nImported %d budget amounts and %d rollover changes.\n", r.Budgets, r.Rollovers)
 	list("Rollovers that stop because Actual saved no later months; turn them on again in mwga from that month if they should continue", r.RolloverStops)
 	list("Budget mismatches (first 10)", r.BudgetMismatchSamples)
-	fmt.Printf("\n%d budget mismatches\n", r.BudgetMismatches)
+	fmt.Fprintf(out, "\n%d budget mismatches\n", r.BudgetMismatches)
 
 	if r.Mismatches > 0 || r.BudgetMismatches > 0 {
 		return errors.New("imported numbers don't match Actual")
 	}
 	return nil
+}
+
+// budgetNamed finds a budget by id or by name, in any case.
+func budgetNamed(ctx context.Context, conn *sql.DB, ref string) (ledger.Budget, error) {
+	budgets, err := ledger.New(conn).Budgets(ctx)
+	if err != nil {
+		return ledger.Budget{}, err
+	}
+	for _, b := range budgets {
+		if b.ID == ref || strings.EqualFold(b.Name, strings.TrimSpace(ref)) {
+			return b, nil
+		}
+	}
+	return ledger.Budget{}, fmt.Errorf("no budget named %q", ref)
 }
 
 func env(key, def string) string {

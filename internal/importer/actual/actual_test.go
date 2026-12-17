@@ -7,6 +7,8 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
+	"strings"
 	"testing"
 
 	"mwga/internal/budget"
@@ -197,4 +199,147 @@ func TestImportRejectsDuplicateNames(t *testing.T) {
 	if n != 0 {
 		t.Fatal("failed import left rows behind")
 	}
+}
+
+// An export goes into an empty second budget next to a Default budget with data,
+// which stays exactly as it was. A payee mwga already has is merged into it.
+func TestImportIntoBudget(t *testing.T) {
+	ctx := context.Background()
+	dst := db.OpenTest(t)
+	l, b := ledger.New(dst), budget.New(dst)
+	must := func(s string, err error) string {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	main := must(l.CreateAccount(ctx, ledger.NewAccount{Name: "Main", BudgetID: ledger.DefaultBudget, StartingBalance: 10000}))
+	rent := must(l.CreateCategory(ctx, must(l.CreateCategoryGroup(ctx, ledger.DefaultBudget, "Home", false)), "Rent"))
+	if _, _, err := l.CreateTransaction(ctx, ledger.TxInput{AccountID: main, Date: "2026-01-05", Amount: -3000, PayeeName: "Supermarket", CategoryID: rent}); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.SetBudgets(ctx, ledger.DefaultBudget, "2026-01", map[string]int64{rent: 4000}); err != nil {
+		t.Fatal(err)
+	}
+	before, err := b.Month(ctx, ledger.DefaultBudget, "2026-01")
+	if err != nil {
+		t.Fatal(err)
+	}
+	side := must(l.CreateBudget(ctx, "Business"))
+
+	r, err := ImportInto(ctx, dst, makeExport(t, actualData), side)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Mismatches != 0 || r.BudgetMismatches != 0 || len(r.Balances) != 3 {
+		t.Fatalf("report: %+v", r)
+	}
+	accounts, _ := l.Accounts(ctx)
+	where := map[string]string{}
+	for _, a := range accounts {
+		where[a.Name] = a.BudgetID
+	}
+	if where["Main"] != ledger.DefaultBudget || where["Checking"] != side || where["Savings"] != side || where["Brokerage"] != "" {
+		t.Fatalf("accounts' budgets: %v", where)
+	}
+	if groups, _ := l.CategoryGroups(ctx, side); len(groups) != 2 || groups[0].Name != "Food" {
+		t.Fatalf("Business's groups: %+v", groups)
+	}
+	merged := false
+	for _, m := range r.MergedPayees {
+		merged = merged || m == "Supermarket (already in mwga)"
+	}
+	payees, _ := l.Payees(ctx)
+	n := 0
+	for _, p := range payees {
+		if strings.EqualFold(p.Name, "supermarket") {
+			n++
+		}
+	}
+	if !merged || n != 1 {
+		t.Fatalf("Supermarket merged %v, %d payees named it: %v", merged, n, r.MergedPayees)
+	}
+	after, err := b.Month(ctx, ledger.DefaultBudget, "2026-01")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(before, after) {
+		t.Fatalf("Default changed:\n%+v\n%+v", before, after)
+	}
+	if m, _ := b.Month(ctx, side, "2026-01"); m.ExpenseBudgeted != 6000 || m.IncomeReceived != 300000 {
+		t.Fatalf("Business's January: %+v", m)
+	}
+}
+
+func TestImportIntoRefuses(t *testing.T) {
+	ctx := context.Background()
+	dst := db.OpenTest(t)
+	l := ledger.New(dst)
+	must := func(s string, err error) string {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	export := makeExport(t, actualData)
+	count := func() int {
+		accounts, _ := l.Accounts(ctx)
+		return len(accounts)
+	}
+	withGroup := must(l.CreateBudget(ctx, "With a group"))
+	must(l.CreateCategoryGroup(ctx, withGroup, "Food", false))
+	closed := must(l.CreateBudget(ctx, "Closed"))
+	if err := l.CloseBudget(ctx, closed); err != nil {
+		t.Fatal(err)
+	}
+	must(l.CreateAccount(ctx, ledger.NewAccount{Name: "checking", BudgetID: ledger.DefaultBudget}))
+	empty := must(l.CreateBudget(ctx, "Empty"))
+
+	for name, c := range map[string]struct {
+		budget, want string
+	}{
+		"has accounts": {ledger.DefaultBudget, "isn't empty"},
+		"has a group":  {withGroup, "isn't empty"},
+		"closed":       {closed, "is closed"},
+		"unknown":      {"nope", "no such budget"},
+	} {
+		if _, err := ImportInto(ctx, dst, export, c.budget); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: %v, want %q", name, err, c.want)
+		}
+	}
+	var clash *NameClashError
+	if _, err := ImportInto(ctx, dst, export, empty); !errors.As(err, &clash) || strings.Join(clash.Names, ",") != "checking" {
+		t.Fatalf("name clash: %v", err)
+	}
+	if count() != 1 {
+		t.Fatalf("a refused import changed accounts: %d", count())
+	}
+
+	// The same export twice: refused even with the names freed.
+	if err := l.RenameAccount(ctx, must(accountID(l, "checking")), "Mine"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ImportInto(ctx, dst, export, empty); err != nil {
+		t.Fatal(err)
+	}
+	again := must(l.CreateBudget(ctx, "Again"))
+	for _, a := range []string{"Checking", "Savings", "Brokerage"} {
+		if err := l.RenameAccount(ctx, must(accountID(l, a)), a+" 1"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before := count()
+	if _, err := ImportInto(ctx, dst, export, again); !errors.Is(err, ErrAlreadyImported) {
+		t.Fatalf("the same export twice: %v", err)
+	}
+	if count() != before {
+		t.Fatal("a refused import changed accounts")
+	}
+}
+
+func accountID(l *ledger.Ledger, name string) (string, error) {
+	a, err := l.ResolveAccount(context.Background(), name)
+	return a.ID, err
 }

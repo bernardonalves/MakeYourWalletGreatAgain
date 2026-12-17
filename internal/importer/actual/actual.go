@@ -1,5 +1,6 @@
-// Package actual imports an Actual Budget export (zip with db.sqlite) into an
-// empty mwga database, then checks every account balance against the source.
+// Package actual imports an Actual Budget export (zip with db.sqlite) into an empty
+// mwga budget (Import: an empty database's Default budget; ImportInto: any empty
+// budget), then checks every imported account's balance against the source.
 package actual
 
 import (
@@ -47,16 +48,41 @@ func (e *DuplicateNamesError) Error() string {
 	return "duplicate names in the Actual budget, fix them in Actual and export again:\n  " + strings.Join(e.Names, "\n  ")
 }
 
-// Import copies the export at zipPath into dst, which must have no accounts.
-// Everything is written in one transaction; any error leaves dst unchanged.
+// NameClashError lists Actual accounts whose names mwga already uses. Rename them in
+// Actual or in mwga and import again.
+type NameClashError struct{ Names []string }
+
+func (e *NameClashError) Error() string {
+	return "mwga already has accounts with these names; rename them in Actual or in mwga and import again: " + strings.Join(e.Names, ", ")
+}
+
+// ErrAlreadyImported means the export's rows are already in mwga: it was imported
+// before, into this or another budget.
+var ErrAlreadyImported = errors.New("this export is already in mwga: it was imported before")
+
+// Import copies the export at zipPath into dst, which must have no accounts, putting
+// it in the Default budget. Everything is written in one transaction; any error
+// leaves dst unchanged.
 func Import(ctx context.Context, dst *sql.DB, zipPath string) (Report, error) {
-	var r Report
 	n, err := gen.New(dst).CountAccounts(ctx)
 	if err != nil {
-		return r, err
+		return Report{}, err
 	}
 	if n > 0 {
-		return r, errors.New("the mwga database already has accounts; import only into an empty database")
+		return Report{}, errors.New("the mwga database already has accounts; import into an empty budget instead (--budget)")
+	}
+	return ImportInto(ctx, dst, zipPath, ledger.DefaultBudget)
+}
+
+// ImportInto copies the export at zipPath into an empty open budget of dst: on-budget
+// accounts, category groups, categories, amounts and rollovers go into budgetID;
+// off-budget accounts and payees are shared, and a payee whose name mwga already
+// has is merged into it. Nothing changes when the budget isn't empty, an account
+// name is taken, or the export was imported before.
+func ImportInto(ctx context.Context, dst *sql.DB, zipPath, budgetID string) (Report, error) {
+	var r Report
+	if err := emptyBudget(ctx, dst, budgetID); err != nil {
+		return r, err
 	}
 
 	dir, err := os.MkdirTemp("", "mwga-import-")
@@ -78,13 +104,134 @@ func Import(ctx context.Context, dst *sql.DB, zipPath string) (Report, error) {
 	if err != nil {
 		return r, err
 	}
-	if err := write(ctx, dst, data); err != nil {
+	if err := fit(ctx, dst, &data, &r); err != nil {
+		return r, err
+	}
+	if err := write(ctx, dst, data, budgetID); err != nil {
 		return r, err
 	}
 	if err := check(ctx, src, dst, data, &r); err != nil {
 		return r, err
 	}
-	return r, checkBudgets(ctx, src, dst, data, &r)
+	return r, checkBudgets(ctx, src, dst, data, budgetID, &r)
+}
+
+// emptyBudget refuses a budget that is closed, missing, or already has accounts or
+// category groups.
+func emptyBudget(ctx context.Context, dst *sql.DB, budgetID string) error {
+	var name string
+	var closed, accounts, groups int64
+	err := dst.QueryRowContext(ctx, `SELECT name, closed,
+		(SELECT COUNT(*) FROM accounts WHERE budget_id = b.id),
+		(SELECT COUNT(*) FROM category_groups WHERE budget_id = b.id)
+		FROM budgets b WHERE id = ?`, budgetID).Scan(&name, &closed, &accounts, &groups)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return errors.New("no such budget")
+	case err != nil:
+		return err
+	case closed == 1:
+		return fmt.Errorf("the budget %s is closed", name)
+	case accounts > 0 || groups > 0:
+		return fmt.Errorf("the budget %s isn't empty: import into a new budget", name)
+	}
+	return nil
+}
+
+// fit checks the export against what mwga already holds: account names must be free
+// and no id may be taken (that means it was imported before). Payees whose name mwga
+// already has are merged into mwga's.
+func fit(ctx context.Context, dst *sql.DB, d *dataset, r *Report) error {
+	names := map[string]string{} // lower-case account name -> mwga's spelling
+	err := query(ctx, dst, `SELECT name FROM accounts`, func(rows *sql.Rows) error {
+		var n string
+		if err := rows.Scan(&n); err != nil {
+			return err
+		}
+		names[nocase(n)] = n
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	var clashes []string
+	for _, a := range d.accounts {
+		if n, ok := names[nocase(a.name)]; ok {
+			clashes = append(clashes, n)
+		}
+	}
+	if len(clashes) > 0 {
+		sort.Strings(clashes)
+		return &NameClashError{Names: clashes}
+	}
+
+	taken := map[string]bool{}
+	err = query(ctx, dst, `SELECT id FROM accounts UNION ALL SELECT id FROM transactions
+		UNION ALL SELECT id FROM category_groups UNION ALL SELECT id FROM categories`, func(rows *sql.Rows) error {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return err
+		}
+		taken[id] = true
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	var mine []string
+	for _, a := range d.accounts {
+		mine = append(mine, a.id)
+	}
+	for _, g := range d.groups {
+		mine = append(mine, g.id)
+	}
+	for _, c := range d.categories {
+		mine = append(mine, c.id)
+	}
+	for _, t := range d.txns {
+		mine = append(mine, t.id)
+	}
+	for _, id := range mine {
+		if taken[id] {
+			return ErrAlreadyImported
+		}
+	}
+
+	existing := map[string]gen.Payee{} // lower-case name -> mwga's payee
+	existingIDs := map[string]bool{}
+	err = query(ctx, dst, `SELECT id, name FROM payees`, func(rows *sql.Rows) error {
+		var p gen.Payee
+		if err := rows.Scan(&p.ID, &p.Name); err != nil {
+			return err
+		}
+		existing[nocase(p.Name)] = p
+		existingIDs[p.ID] = true
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	remap := map[string]string{}
+	var kept []payee
+	for _, p := range d.payees {
+		if m, ok := existing[nocase(p.name)]; ok {
+			remap[p.id] = m.ID
+			r.MergedPayees = append(r.MergedPayees, p.name+" (already in mwga)")
+			continue
+		}
+		if existingIDs[p.id] {
+			return ErrAlreadyImported
+		}
+		kept = append(kept, p)
+	}
+	d.payees = kept
+	for i := range d.txns {
+		if id, ok := remap[d.txns[i].payeeID]; ok {
+			d.txns[i].payeeID = id
+		}
+	}
+	r.Payees = len(d.payees)
+	return nil
 }
 
 func extractDB(zipPath, dir string) (string, error) {
@@ -334,21 +481,22 @@ func load(ctx context.Context, src *sql.DB, r *Report) (dataset, error) {
 	return d, nil
 }
 
-func write(ctx context.Context, dst *sql.DB, d dataset) error {
+// write puts on-budget accounts and every group in budgetID; off-budget accounts
+// have no budget.
+func write(ctx context.Context, dst *sql.DB, d dataset, budgetID string) error {
 	tx, err := dst.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
 	q := gen.New(tx)
-	// Everything goes into the Default budget, which migration 00007 creates.
 	for _, a := range d.accounts {
-		var budgetID sql.NullString
+		var accountBudget sql.NullString
 		if !a.offBudget {
-			budgetID = sql.NullString{String: ledger.DefaultBudget, Valid: true}
+			accountBudget = sql.NullString{String: budgetID, Valid: true}
 		}
 		err := q.CreateAccount(ctx, gen.CreateAccountParams{
-			ID: a.id, Name: a.name, OnBudget: boolInt(!a.offBudget), BudgetID: budgetID, Closed: boolInt(a.closed), SortOrder: a.sortOrder,
+			ID: a.id, Name: a.name, OnBudget: boolInt(!a.offBudget), BudgetID: accountBudget, Closed: boolInt(a.closed), SortOrder: a.sortOrder,
 		})
 		if err != nil {
 			return fmt.Errorf("account %q: %w", a.name, err)
@@ -356,7 +504,7 @@ func write(ctx context.Context, dst *sql.DB, d dataset) error {
 	}
 	for _, g := range d.groups {
 		err := q.CreateCategoryGroup(ctx, gen.CreateCategoryGroupParams{
-			ID: g.id, BudgetID: ledger.DefaultBudget, Name: g.name, IsIncome: boolInt(g.isIncome), Hidden: boolInt(g.hidden), SortOrder: g.sortOrder,
+			ID: g.id, BudgetID: budgetID, Name: g.name, IsIncome: boolInt(g.isIncome), Hidden: boolInt(g.hidden), SortOrder: g.sortOrder,
 		})
 		if err != nil {
 			return fmt.Errorf("category group %q: %w", g.name, err)
@@ -414,7 +562,14 @@ func check(ctx context.Context, src, dst *sql.DB, d dataset, r *Report) error {
 	if err != nil {
 		return err
 	}
+	imported := map[string]bool{}
+	for _, a := range d.accounts {
+		imported[a.id] = true
+	}
 	for _, m := range mwga {
+		if !imported[m.ID] {
+			continue // mwga's own accounts aren't in the export
+		}
 		a := actual[m.ID]
 		r.Balances = append(r.Balances, BalanceCheck{
 			Account: m.Name, ActualBalance: a.balance, MwgaBalance: m.Balance,

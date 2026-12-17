@@ -119,7 +119,7 @@ func writeBudgets(ctx context.Context, q *gen.Queries, d dataset) error {
 // Actual's tables with Actual's rules (tracking.ts; spending as in base.ts
 // getSumAmountsByMonth) and compares them with mwga's engine, every category and
 // month from the first month with data to the current month + 12.
-func checkBudgets(ctx context.Context, src, dst *sql.DB, d dataset, r *Report) error {
+func checkBudgets(ctx context.Context, src, dst *sql.DB, d dataset, budgetID string, r *Report) error {
 	rows, err := readBudgets(ctx, src, d)
 	if err != nil {
 		return err
@@ -176,7 +176,7 @@ func checkBudgets(ctx context.Context, src, dst *sql.DB, d dataset, r *Report) e
 	eng := budget.New(dst)
 	prevBalance := map[string]int64{}
 	for m := start; m <= end; m = budget.AddMonths(m, 1) {
-		cats, err := eng.Categories(ctx, ledger.DefaultBudget, m)
+		cats, err := eng.Categories(ctx, budgetID, m)
 		if err != nil {
 			return err
 		}
