@@ -41,16 +41,16 @@ One query, `ListOnBudgetRegister`, with the register's columns plus `account_id`
 
 ```go
 type RegisterFilter struct {
-	Who        stats.Who // All, Shared or a user id, as on Statistics
-	CategoryID string    // "" for all
-	GroupID    string
+	Who           Who    // All, Shared or a user id, as on Statistics
+	CategoryID    string // "" for all
+	GroupID       string
 	Uncategorized bool
 }
 
 func (l *Ledger) OnBudgetRegister(ctx context.Context, f RegisterFilter, page int) (rows []RegisterRow, count int, total int64, err error)
 ```
 
-`RegisterRow` gains `AccountID` and `AccountName`. (If `stats.Who` can't be imported from `ledger` without a cycle, the type moves somewhere both can use.)
+`RegisterRow` gains `AccountID` and `AccountName`. `Who` moves from `stats` to `ledger` (`stats` already imports `ledger` through `budget`, so the reverse would be a cycle), and `stats` uses `ledger.Who`.
 
 ## Pages
 
