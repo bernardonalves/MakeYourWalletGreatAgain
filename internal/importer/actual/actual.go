@@ -48,6 +48,13 @@ func (e *DuplicateNamesError) Error() string {
 	return "duplicate names in the Actual budget, fix them in Actual and export again:\n  " + strings.Join(e.Names, "\n  ")
 }
 
+// Refusal is an import that didn't happen because of the budget, the export or what
+// mwga already holds; nothing changed. Err says why.
+type Refusal struct{ Err error }
+
+func (e *Refusal) Error() string { return e.Err.Error() }
+func (e *Refusal) Unwrap() error { return e.Err }
+
 // NameClashError lists Actual accounts whose names mwga already uses. Rename them in
 // Actual or in mwga and import again.
 type NameClashError struct{ Names []string }
@@ -92,7 +99,7 @@ func ImportInto(ctx context.Context, dst *sql.DB, zipPath, budgetID string) (Rep
 	defer os.RemoveAll(dir)
 	dbPath, err := extractDB(zipPath, dir)
 	if err != nil {
-		return r, err
+		return r, &Refusal{err}
 	}
 	src, err := sql.Open("sqlite", "file:"+dbPath+"?mode=ro")
 	if err != nil {
@@ -102,7 +109,7 @@ func ImportInto(ctx context.Context, dst *sql.DB, zipPath, budgetID string) (Rep
 
 	data, err := load(ctx, src, &r)
 	if err != nil {
-		return r, err
+		return r, &Refusal{err} // the export isn't one mwga can read
 	}
 	if err := fit(ctx, dst, &data, &r); err != nil {
 		return r, err
@@ -119,21 +126,23 @@ func ImportInto(ctx context.Context, dst *sql.DB, zipPath, budgetID string) (Rep
 // emptyBudget refuses a budget that is closed, missing, or already has accounts or
 // category groups.
 func emptyBudget(ctx context.Context, dst *sql.DB, budgetID string) error {
-	var name string
-	var closed, accounts, groups int64
-	err := dst.QueryRowContext(ctx, `SELECT name, closed,
-		(SELECT COUNT(*) FROM accounts WHERE budget_id = b.id),
-		(SELECT COUNT(*) FROM category_groups WHERE budget_id = b.id)
-		FROM budgets b WHERE id = ?`, budgetID).Scan(&name, &closed, &accounts, &groups)
-	switch {
-	case errors.Is(err, sql.ErrNoRows):
-		return errors.New("no such budget")
-	case err != nil:
+	l := ledger.New(dst)
+	b, err := l.Budget(ctx, budgetID)
+	if errors.Is(err, ledger.ErrNotFound) {
+		return &Refusal{errors.New("no such budget")}
+	}
+	if err != nil {
 		return err
-	case closed == 1:
-		return fmt.Errorf("the budget %s is closed", name)
-	case accounts > 0 || groups > 0:
-		return fmt.Errorf("the budget %s isn't empty: import into a new budget", name)
+	}
+	if b.Closed {
+		return &Refusal{fmt.Errorf("the budget %s is closed", b.Name)}
+	}
+	empty, err := l.EmptyBudgets(ctx)
+	if err != nil {
+		return err
+	}
+	if !empty[b.ID] {
+		return &Refusal{fmt.Errorf("the budget %s isn't empty: import into a new budget", b.Name)}
 	}
 	return nil
 }
@@ -162,7 +171,7 @@ func fit(ctx context.Context, dst *sql.DB, d *dataset, r *Report) error {
 	}
 	if len(clashes) > 0 {
 		sort.Strings(clashes)
-		return &NameClashError{Names: clashes}
+		return &Refusal{&NameClashError{Names: clashes}}
 	}
 
 	taken := map[string]bool{}
@@ -193,7 +202,7 @@ func fit(ctx context.Context, dst *sql.DB, d *dataset, r *Report) error {
 	}
 	for _, id := range mine {
 		if taken[id] {
-			return ErrAlreadyImported
+			return &Refusal{ErrAlreadyImported}
 		}
 	}
 
@@ -220,7 +229,7 @@ func fit(ctx context.Context, dst *sql.DB, d *dataset, r *Report) error {
 			continue
 		}
 		if existingIDs[p.id] {
-			return ErrAlreadyImported
+			return &Refusal{ErrAlreadyImported}
 		}
 		kept = append(kept, p)
 	}
@@ -237,7 +246,7 @@ func fit(ctx context.Context, dst *sql.DB, d *dataset, r *Report) error {
 func extractDB(zipPath, dir string) (string, error) {
 	zr, err := zip.OpenReader(zipPath)
 	if err != nil {
-		return "", err
+		return "", errors.New("that file isn't a zip: export the budget from Actual's Settings > Export")
 	}
 	defer zr.Close()
 	for _, f := range zr.File {

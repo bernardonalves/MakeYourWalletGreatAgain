@@ -27,3 +27,8 @@ SELECT COUNT(*) FROM accounts WHERE budget_id = ? AND closed = 0;
 
 -- name: CountOpenBudgets :one
 SELECT COUNT(*) FROM budgets WHERE closed = 0;
+
+-- name: ListEmptyBudgets :many
+SELECT id FROM budgets b
+WHERE NOT EXISTS (SELECT 1 FROM accounts a WHERE a.budget_id = b.id)
+  AND NOT EXISTS (SELECT 1 FROM category_groups g WHERE g.budget_id = b.id);

@@ -34,6 +34,7 @@ func newTestServer(t *testing.T) testServer {
 	}
 	srv := New(ledger.New(conn), a, budget.New(conn), stats.New(conn))
 	srv.Version = "v9.9.9-test"
+	srv.DB = conn
 	ts := testServer{h: srv.Handler(), l: ledger.New(conn), b: budget.New(conn), a: a}
 
 	rec := ts.post(t, "/login", url.Values{"username": {"me"}, "password": {"pw"}})

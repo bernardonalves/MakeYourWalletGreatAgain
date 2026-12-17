@@ -2,12 +2,15 @@ package web
 
 import (
 	"errors"
+	"io"
 	"net/http"
+	"os"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
 
 	"mwga/internal/auth"
+	"mwga/internal/importer/actual"
 	"mwga/internal/importer/actualcsv"
 	"mwga/internal/ledger"
 	"mwga/internal/web/views"
@@ -77,4 +80,71 @@ func readImport(w http.ResponseWriter, r *http.Request) (actualcsv.File, error) 
 	}
 	defer file.Close()
 	return actualcsv.Parse(file)
+}
+
+// maxActualImport bounds an Actual export upload; years of data are a few MB.
+const maxActualImport = 64 << 20
+
+// importActualPage is Settings > Budgets > Import from Actual: the form that imports
+// an Actual export into the empty budget {id}.
+func (s *Server) importActualPage(w http.ResponseWriter, r *http.Request) {
+	b, err := s.ledger.Budget(r.Context(), chi.URLParam(r, "id"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.render(w, r, http.StatusOK, views.ImportActual(views.ImportActualPage{Budget: b}))
+}
+
+// importActual imports the uploaded export into {id} and shows the result; a refused
+// import shows the form again with the reason.
+func (s *Server) importActual(w http.ResponseWriter, r *http.Request) {
+	b, err := s.ledger.Budget(r.Context(), chi.URLParam(r, "id"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	rep, err := s.importUpload(w, r, b.ID)
+	var refused *actual.Refusal
+	if errors.As(err, &refused) {
+		s.render(w, r, http.StatusUnprocessableEntity, views.ImportActual(views.ImportActualPage{Budget: b, Error: refused.Error()}))
+		return
+	}
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	s.render(w, r, http.StatusOK, views.ImportActual(views.ImportActualPage{Budget: b, Report: &rep}))
+}
+
+// importUpload copies the uploaded "file" to a temporary file, since the importer
+// opens the export as a zip on disk, and imports it into budgetID.
+func (s *Server) importUpload(w http.ResponseWriter, r *http.Request, budgetID string) (actual.Report, error) {
+	choose := &actual.Refusal{Err: errors.New("choose the .zip exported from Actual")}
+	r.Body = http.MaxBytesReader(w, r.Body, maxActualImport)
+	if err := r.ParseMultipartForm(8 << 20); err != nil {
+		var tooBig *http.MaxBytesError
+		if errors.As(err, &tooBig) {
+			return actual.Report{}, &actual.Refusal{Err: errors.New("the file is larger than 64 MB")}
+		}
+		return actual.Report{}, choose
+	}
+	f, _, err := r.FormFile("file")
+	if err != nil {
+		return actual.Report{}, choose
+	}
+	defer f.Close()
+	tmp, err := os.CreateTemp("", "mwga-actual-*.zip")
+	if err != nil {
+		return actual.Report{}, err
+	}
+	defer os.Remove(tmp.Name())
+	_, err = io.Copy(tmp, f)
+	if cerr := tmp.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return actual.Report{}, err
+	}
+	return actual.ImportInto(r.Context(), s.DB, tmp.Name(), budgetID)
 }

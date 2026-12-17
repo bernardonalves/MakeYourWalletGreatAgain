@@ -3,6 +3,7 @@ package web
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"io/fs"
 	"log/slog"
@@ -37,6 +38,8 @@ type Server struct {
 	Dev bool
 	// Version is the build shown under the profile ("v0.2.2", or "dev" locally).
 	Version string
+	// DB is for importing an Actual export, which writes with its own queries.
+	DB *sql.DB
 }
 
 func New(l *ledger.Ledger, a *auth.Service, b *budget.Budget, st *stats.Stats) *Server {
@@ -121,6 +124,8 @@ func (s *Server) Handler() http.Handler {
 				r.Post("/budgets/{id}/reopen", s.reopenBudget)
 				r.Get("/budgets/{id}/copy", s.copyPage)
 				r.Post("/budgets/{id}/copy", s.copyCategories)
+				r.Get("/budgets/{id}/import", s.importActualPage)
+				r.Post("/budgets/{id}/import", s.importActual)
 			})
 			r.Get("/transactions/{id}/edit", s.editTransaction)
 			r.Post("/transactions/{id}", s.updateTransaction)

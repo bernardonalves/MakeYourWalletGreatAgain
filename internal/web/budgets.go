@@ -78,12 +78,12 @@ func (s *Server) pickBudget(w http.ResponseWriter, r *http.Request) {
 
 // budgets is Settings > Budgets, for the admin.
 func (s *Server) budgets(w http.ResponseWriter, r *http.Request) {
-	all, err := s.ledger.Budgets(r.Context())
+	p, err := s.budgetsPage(r)
 	if err != nil {
 		s.serverError(w, r, err)
 		return
 	}
-	s.render(w, r, http.StatusOK, views.Budgets(views.BudgetsPage{Budgets: all}))
+	s.render(w, r, http.StatusOK, views.Budgets(p))
 }
 
 // budgetsChanged re-renders #budgets after a change, with a validation error at the top.
@@ -95,12 +95,22 @@ func (s *Server) budgetsChanged(w http.ResponseWriter, r *http.Request, err erro
 		s.fail(w, r, err)
 		return
 	}
-	all, err := s.ledger.Budgets(r.Context())
+	p, err := s.budgetsPage(r)
 	if err != nil {
 		s.serverError(w, r, err)
 		return
 	}
-	s.render(w, r, status, views.BudgetsBody(views.BudgetsPage{Budgets: all, Error: msg}))
+	p.Error = msg
+	s.render(w, r, status, views.BudgetsBody(p))
+}
+
+func (s *Server) budgetsPage(r *http.Request) (views.BudgetsPage, error) {
+	all, err := s.ledger.Budgets(r.Context())
+	if err != nil {
+		return views.BudgetsPage{}, err
+	}
+	empty, err := s.ledger.EmptyBudgets(r.Context())
+	return views.BudgetsPage{Budgets: all, Empty: empty}, err
 }
 
 func (s *Server) createBudget(w http.ResponseWriter, r *http.Request) {

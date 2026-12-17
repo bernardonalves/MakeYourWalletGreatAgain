@@ -23,6 +23,7 @@ func serve(ctx context.Context, conn *sql.DB) error {
 	defer stop()
 
 	s := web.New(ledger.New(conn), auth.New(conn), budget.New(conn), stats.New(conn))
+	s.DB = conn
 	s.Dev = os.Getenv("MWGA_DEV") == "1"
 	s.Version = version
 	srv := &http.Server{

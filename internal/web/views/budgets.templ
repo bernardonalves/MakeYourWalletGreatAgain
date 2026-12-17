@@ -1,6 +1,11 @@
 package views
 
-import "mwga/internal/ledger"
+import (
+	"fmt"
+
+	"mwga/internal/importer/actual"
+	"mwga/internal/ledger"
+)
 
 // BudgetPicker switches the budget the Budget, Statistics and Categories pages show,
 // for this browser. It shows only when there are two or more open budgets; each
@@ -28,6 +33,7 @@ func budgetVals(id string) string {
 // reorder, close, copy categories), the closed ones (reopen), and adding one.
 type BudgetsPage struct {
 	Budgets []ledger.Budget // open first, then closed
+	Empty   map[string]bool // budgets with no accounts and no groups: Import from Actual
 	Notice  string          // after copying categories
 	Error   string
 }
@@ -60,6 +66,9 @@ templ BudgetsBody(p BudgetsPage) {
 						</div>
 						<div class="flex flex-wrap gap-2 px-1">
 							<a href={ templ.URL("/budgets/" + b.ID + "/copy") } class={ subtle }>Copy categories</a>
+							if p.Empty[b.ID] {
+								<a href={ templ.URL("/budgets/" + b.ID + "/import") } class={ subtle }>Import from Actual</a>
+							}
 							<button type="button" hx-post={ "/budgets/" + b.ID + "/close" } hx-confirm={ "Close " + b.Name + "? It leaves the menus; nothing in it is deleted, and it can be reopened." } hx-target="#budgets" hx-swap="outerHTML" class={ subtle }>Close</button>
 						</div>
 					</li>
@@ -147,4 +156,94 @@ templ CopyCategories(p CopyPage) {
 			</form>
 		}
 	}
+}
+
+// ImportActualPage imports an Actual export into an empty budget. After an import,
+// Report says what came in and how it compares with Actual.
+type ImportActualPage struct {
+	Budget ledger.Budget
+	Report *actual.Report
+	Error  string
+}
+
+templ ImportActual(p ImportActualPage) {
+	@Layout("Import from Actual", true) {
+		<h1 class="mb-1 text-xl font-semibold">Import from Actual into { p.Budget.Name }</h1>
+		if p.Report == nil {
+			<p class="mb-4 text-sm text-navy-500">Upload the .zip from Actual's Settings &gt; Export. Its on-budget accounts, categories, transactions and budget amounts go into { p.Budget.Name }. Off-budget accounts and payees are shared, and a payee mwga already has is used instead of a copy. If anything stops the import, nothing changes.</p>
+			@ErrorBanner(p.Error)
+			<form method="post" action={ templ.SafeURL("/budgets/" + p.Budget.ID + "/import") } enctype="multipart/form-data" class="space-y-4">
+				<div>
+					<label for="actual-file" class={ label }>Actual export</label>
+					<input id="actual-file" name="file" type="file" accept=".zip,application/zip" required class={ fileInput }/>
+				</div>
+				<div class="flex gap-2">
+					<button class={ button + " flex-1" }>Import</button>
+					<a href="/budgets" class={ subtle + " flex items-center" }>Cancel</a>
+				</div>
+			</form>
+		} else {
+			@importReport(p.Budget, *p.Report)
+		}
+	}
+}
+
+templ importReport(b ledger.Budget, r actual.Report) {
+	if r.Mismatches == 0 && r.BudgetMismatches == 0 {
+		<p role="status" class="mb-4 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-900 ring-1 ring-emerald-200 dark:bg-emerald-950 dark:text-emerald-200 dark:ring-emerald-900">{ actualSummary(r) } Every balance and every budget month matches Actual.</p>
+	} else {
+		<p role="alert" class="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-200 dark:bg-amber-950 dark:text-amber-200 dark:ring-amber-900">{ actualSummary(r) } { itoa(int64(r.Mismatches)) } { plural(r.Mismatches, "account differs", "accounts differ") } and { itoa(int64(r.BudgetMismatches)) } budget { plural(r.BudgetMismatches, "figure differs", "figures differ") } from Actual; see below.</p>
+	}
+	<div class={ card + " mb-4 overflow-x-auto" }>
+		<table class="w-full text-sm">
+			<thead class="text-navy-500">
+				<tr>
+					<th class="px-4 py-2 text-left font-medium">Account</th>
+					<th class="px-4 py-2 text-right font-medium">Actual</th>
+					<th class="px-4 py-2 text-right font-medium">mwga</th>
+				</tr>
+			</thead>
+			<tbody class="divide-y divide-navy-200 dark:divide-navy-800">
+				for _, a := range r.Balances {
+					<tr class={ templ.KV("text-rose-700 dark:text-rose-300", a.ActualBalance != a.MwgaBalance || a.ActualCleared != a.MwgaCleared) }>
+						<td class="px-4 py-2">{ a.Account }</td>
+						<td class="money px-4 py-2 text-right tabular-nums">{ money(a.ActualBalance) }</td>
+						<td class="money px-4 py-2 text-right tabular-nums">{ money(a.MwgaBalance) }</td>
+					</tr>
+				}
+			</tbody>
+		</table>
+	</div>
+	<div class="mb-4 space-y-2">
+		@reportList("Payees merged (same name)", r.MergedPayees)
+		@reportList("Categories skipped (their group was deleted)", r.SkippedCategories)
+		@reportList("Transfers without their other side, imported as plain transactions", r.UnpairedTransfers)
+		@reportList("Rollovers that stop because Actual saved no later months", r.RolloverStops)
+		@reportList("Budget figures that differ (the first 10)", r.BudgetMismatchSamples)
+	</div>
+	<form method="post" action="/budgets/current" class="flex gap-2">
+		<input type="hidden" name="back" value="/budget"/>
+		<button name="budget" value={ b.ID } class={ button + " flex-1" }>Open { b.Name }</button>
+		<a href="/budgets" class={ subtle + " flex items-center" }>Budgets</a>
+	</form>
+}
+
+templ reportList(title string, items []string) {
+	if len(items) > 0 {
+		<details class={ card + " px-4 py-2 text-sm" }>
+			<summary class="cursor-pointer font-medium">{ title } ({ itoa(int64(len(items))) })</summary>
+			<ul class="mt-2 space-y-1 text-navy-500">
+				for _, s := range items {
+					<li>{ s }</li>
+				}
+			</ul>
+		</details>
+	}
+}
+
+func actualSummary(r actual.Report) string {
+	return fmt.Sprintf("Imported %d %s, %d %s, %d %s, %d new %s and %d %s.",
+		r.Accounts, plural(r.Accounts, "account", "accounts"), r.Groups, plural(r.Groups, "group", "groups"),
+		r.Categories, plural(r.Categories, "category", "categories"), r.Payees, plural(r.Payees, "payee", "payees"),
+		r.Transactions, plural(r.Transactions, "transaction", "transactions"))
 }

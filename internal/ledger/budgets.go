@@ -54,6 +54,17 @@ func (l *Ledger) Budget(ctx context.Context, id string) (Budget, error) {
 	return toBudget(r), nil
 }
 
+// EmptyBudgets returns the ids of the budgets with no accounts and no category
+// groups: the ones an Actual export can be imported into.
+func (l *Ledger) EmptyBudgets(ctx context.Context) (map[string]bool, error) {
+	ids, err := l.q().ListEmptyBudgets(ctx)
+	out := map[string]bool{}
+	for _, id := range ids {
+		out[id] = true
+	}
+	return out, err
+}
+
 func toBudget(r gen.Budget) Budget {
 	return Budget{ID: r.ID, Name: r.Name, Budgeting: r.Budgeting == 1, Closed: r.Closed == 1}
 }

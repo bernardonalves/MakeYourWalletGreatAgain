@@ -97,6 +97,35 @@ func (q *Queries) ListBudgets(ctx context.Context) ([]Budget, error) {
 	return items, nil
 }
 
+const listEmptyBudgets = `-- name: ListEmptyBudgets :many
+SELECT id FROM budgets b
+WHERE NOT EXISTS (SELECT 1 FROM accounts a WHERE a.budget_id = b.id)
+  AND NOT EXISTS (SELECT 1 FROM category_groups g WHERE g.budget_id = b.id)
+`
+
+func (q *Queries) ListEmptyBudgets(ctx context.Context) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listEmptyBudgets)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const nextBudgetSortOrder = `-- name: NextBudgetSortOrder :one
 SELECT CAST(IFNULL(MAX(sort_order), 0) + 1 AS REAL) FROM budgets
 `

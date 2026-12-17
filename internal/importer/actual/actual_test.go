@@ -1,34 +1,17 @@
 package actual
 
 import (
-	"archive/zip"
 	"context"
-	"database/sql"
 	"errors"
-	"os"
-	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 
 	"mwga/internal/budget"
 	"mwga/internal/db"
+	"mwga/internal/importer/actual/actualtest"
 	"mwga/internal/ledger"
 )
-
-// Columns are a subset of Actual's schema (sql/init.sql plus migrations) covering what the importer reads.
-const actualSchema = `
-CREATE TABLE accounts (id TEXT PRIMARY KEY, name TEXT, offbudget INTEGER DEFAULT 0, closed INTEGER DEFAULT 0, sort_order REAL, tombstone INTEGER DEFAULT 0);
-CREATE TABLE category_groups (id TEXT PRIMARY KEY, name TEXT, is_income INTEGER DEFAULT 0, sort_order REAL, hidden BOOLEAN NOT NULL DEFAULT 0, tombstone INTEGER DEFAULT 0);
-CREATE TABLE categories (id TEXT PRIMARY KEY, name TEXT, is_income INTEGER DEFAULT 0, cat_group TEXT, sort_order REAL, hidden BOOLEAN NOT NULL DEFAULT 0, tombstone INTEGER DEFAULT 0);
-CREATE TABLE category_mapping (id TEXT PRIMARY KEY, transferId TEXT);
-CREATE TABLE payees (id TEXT PRIMARY KEY, name TEXT, category TEXT, tombstone INTEGER DEFAULT 0, transfer_acct TEXT);
-CREATE TABLE payee_mapping (id TEXT PRIMARY KEY, targetId TEXT);
-CREATE TABLE transactions (id TEXT PRIMARY KEY, isParent INTEGER DEFAULT 0, isChild INTEGER DEFAULT 0, acct TEXT, category TEXT,
-  amount INTEGER, description TEXT, notes TEXT, date INTEGER, starting_balance_flag INTEGER DEFAULT 0, transferred_id TEXT,
-  sort_order REAL, tombstone INTEGER DEFAULT 0, cleared INTEGER DEFAULT 1, parent_id TEXT, reconciled INTEGER DEFAULT 0);
-CREATE TABLE reflect_budgets (id TEXT PRIMARY KEY, month INTEGER, category TEXT, amount INTEGER DEFAULT 0, carryover INTEGER DEFAULT 0, goal INTEGER DEFAULT null, long_goal INTEGER DEFAULT null);
-`
 
 const actualData = `
 INSERT INTO accounts VALUES ('chk', 'Checking', 0, 0, 1, 0), ('sav', 'Savings', 0, 0, 2, 0),
@@ -62,36 +45,10 @@ INSERT INTO reflect_budgets (id, month, category, amount, carryover) VALUES
   ('202601-orph', 202601, 'orph', 99, 0), ('202601-dead', 202601, 'dead', 77, 0);
 `
 
-func makeExport(t *testing.T, sqlText string) string {
-	t.Helper()
-	dir := t.TempDir()
-	dbPath := filepath.Join(dir, "db.sqlite")
-	conn, err := sql.Open("sqlite", "file:"+dbPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := conn.Exec(actualSchema + sqlText); err != nil {
-		t.Fatal(err)
-	}
-	conn.Close()
-
-	zipPath := filepath.Join(dir, "export.zip")
-	f, _ := os.Create(zipPath)
-	zw := zip.NewWriter(f)
-	w, _ := zw.Create("My-Budget/db.sqlite")
-	b, _ := os.ReadFile(dbPath)
-	w.Write(b)
-	m, _ := zw.Create("My-Budget/metadata.json")
-	m.Write([]byte(`{"budgetName":"My Budget"}`))
-	zw.Close()
-	f.Close()
-	return zipPath
-}
-
 func TestImport(t *testing.T) {
 	ctx := context.Background()
 	dst := db.OpenTest(t)
-	r, err := Import(ctx, dst, makeExport(t, actualData))
+	r, err := Import(ctx, dst, actualtest.Export(t, actualData))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -160,7 +117,7 @@ func TestImport(t *testing.T) {
 	}
 
 	// A second import must not run.
-	if _, err := Import(ctx, dst, makeExport(t, actualData)); err == nil {
+	if _, err := Import(ctx, dst, actualtest.Export(t, actualData)); err == nil {
 		t.Fatal("import into non-empty database should fail")
 	}
 }
@@ -168,7 +125,7 @@ func TestImport(t *testing.T) {
 func TestBudgetCheckCatchesDifferences(t *testing.T) {
 	// Actual counts categorized spending in a deleted on-budget account; mwga doesn't import it.
 	data := actualData + `INSERT INTO transactions (id, acct, category, amount, date, sort_order) VALUES ('x1', 'old', 'groc', -100, 20260215, 11);`
-	r, err := Import(context.Background(), db.OpenTest(t), makeExport(t, data))
+	r, err := Import(context.Background(), db.OpenTest(t), actualtest.Export(t, data))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -179,7 +136,7 @@ func TestBudgetCheckCatchesDifferences(t *testing.T) {
 
 func TestImportRejectsSplits(t *testing.T) {
 	data := actualData + `INSERT INTO transactions (id, acct, amount, date, isParent, sort_order) VALUES ('s1', 'chk', -100, 20260201, 1, 11);`
-	_, err := Import(context.Background(), db.OpenTest(t), makeExport(t, data))
+	_, err := Import(context.Background(), db.OpenTest(t), actualtest.Export(t, data))
 	if err == nil {
 		t.Fatal("expected split error")
 	}
@@ -189,7 +146,7 @@ func TestImportRejectsDuplicateNames(t *testing.T) {
 	data := actualData + `INSERT INTO categories VALUES ('groc2', 'GROCERIES', 0, 'food', 9, 0, 0);
 		INSERT INTO accounts VALUES ('chk2', 'checking', 0, 0, 9, 0);`
 	dst := db.OpenTest(t)
-	_, err := Import(context.Background(), dst, makeExport(t, data))
+	_, err := Import(context.Background(), dst, actualtest.Export(t, data))
 	var dup *DuplicateNamesError
 	if !errors.As(err, &dup) || len(dup.Names) != 2 {
 		t.Fatalf("expected 2 duplicates, got %v", err)
@@ -228,7 +185,7 @@ func TestImportIntoBudget(t *testing.T) {
 	}
 	side := must(l.CreateBudget(ctx, "Business"))
 
-	r, err := ImportInto(ctx, dst, makeExport(t, actualData), side)
+	r, err := ImportInto(ctx, dst, actualtest.Export(t, actualData), side)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -283,7 +240,7 @@ func TestImportIntoRefuses(t *testing.T) {
 		}
 		return s
 	}
-	export := makeExport(t, actualData)
+	export := actualtest.Export(t, actualData)
 	count := func() int {
 		accounts, _ := l.Accounts(ctx)
 		return len(accounts)
