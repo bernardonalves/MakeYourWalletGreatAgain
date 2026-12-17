@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -16,7 +17,8 @@ import (
 )
 
 // A "from" value names the page section an inline editor lives in, so saving can
-// re-render it: "register:<account id>:<page>" or "budget:<month>:<category id>".
+// re-render it: "register:<account id>:<page>", "budget:<month>:<category id>" or
+// "combined:<page>:<filters>" (see combinedFrom).
 func registerFrom(accountID string, page int) string {
 	return fmt.Sprintf("register:%s:%d", accountID, page)
 }
@@ -37,6 +39,11 @@ func (s *Server) renderFrom(w http.ResponseWriter, r *http.Request, from string)
 		page, _ := strconv.Atoi(parts[2])
 		w.Header().Set("HX-Retarget", "#register")
 		s.renderRegisterBody(w, r, http.StatusOK, parts[1], page, views.RegisterPage{})
+	case "combined":
+		page, _ := strconv.Atoi(parts[1])
+		filters, _ := url.ParseQuery(parts[2])
+		w.Header().Set("HX-Retarget", "#register")
+		s.renderCombined(w, r, filters, page, true)
 	default:
 		http.Error(w, "bad from", http.StatusBadRequest)
 	}
@@ -160,8 +167,14 @@ func (s *Server) setCleared(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, err)
 		return
 	}
+	// The combined view has no account header, so no cleared total to update.
+	from := r.URL.Query().Get("from")
+	if strings.HasPrefix(from, "combined:") {
+		s.render(w, r, http.StatusOK, views.TxRow(row, views.RowView{From: from, ShowAccount: true}))
+		return
+	}
 	s.render(w, r, http.StatusOK, templ.Join(
-		views.TxRow(row, r.URL.Query().Get("from"), !a.OnBudget),
+		views.TxRow(row, views.RowView{From: from, OffBudget: !a.OnBudget}),
 		views.ClearedBalance(a.ClearedBalance, true),
 	))
 }

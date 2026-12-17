@@ -196,15 +196,17 @@ templ iconAdd() {
 // SidebarAccounts is also sent out of band after transaction changes, so balances stay current.
 templ SidebarAccounts(accounts []ledger.Account, active string, oob bool) {
 	<div id="sidebar-accounts" { oobAttr(oob)... } class="space-y-4 text-sm">
-		@accountGroup("On budget", filterAccounts(accounts, func(a ledger.Account) bool { return a.OnBudget }), active)
-		@accountGroup("Off budget", filterAccounts(accounts, func(a ledger.Account) bool { return !a.OnBudget }), active)
+		@accountGroup("On budget", filterAccounts(accounts, func(a ledger.Account) bool { return a.OnBudget }), active, true)
+		@accountGroup("Off budget", filterAccounts(accounts, func(a ledger.Account) bool { return !a.OnBudget }), active, false)
 		if len(accounts) == 0 {
 			<p class="px-3 py-2 text-navy-500">No open accounts</p>
 		}
 	</div>
 }
 
-templ accountGroup(title string, accounts []ledger.Account, active string) {
+// accountGroup lists one group's accounts; combined adds the Combined view link
+// under them.
+templ accountGroup(title string, accounts []ledger.Account, active string, combined bool) {
 	if len(accounts) > 0 {
 		<section>
 			<div class="flex justify-between px-3 py-1.5 font-semibold text-white">
@@ -220,9 +222,27 @@ templ accountGroup(title string, accounts []ledger.Account, active string) {
 						</a>
 					</li>
 				}
+				if combined {
+					<li>
+						<a href="/accounts/on-budget" class={ "flex items-center gap-2 rounded-md px-3 py-2 " + accountItem(active == "on-budget") }>
+							@iconList("size-4 shrink-0")
+							<span class="truncate">Combined view</span>
+						</a>
+					</li>
+				}
 			</ul>
 		</section>
 	}
+}
+
+// iconList is three lines with bullets: the combined view.
+templ iconList(class string) {
+	<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" class={ class } aria-hidden="true">
+		<path d="M9 6h11M9 12h11M9 18h11"></path>
+		<circle cx="4.5" cy="6" r="1" fill="currentColor" stroke="none"></circle>
+		<circle cx="4.5" cy="12" r="1" fill="currentColor" stroke="none"></circle>
+		<circle cx="4.5" cy="18" r="1" fill="currentColor" stroke="none"></circle>
+	</svg>
 }
 
 // iconNinja is a masked head with headband tails: narrowed eyes while amounts are

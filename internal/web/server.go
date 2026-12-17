@@ -81,6 +81,7 @@ func (s *Server) Handler() http.Handler {
 			r.Get("/accounts/new", s.newAccountPage)
 			r.Post("/accounts/import", s.importAccount)
 			r.Post("/accounts", s.createAccount)
+			r.Get("/accounts/on-budget", s.combined)
 			r.Get("/accounts/{id}", s.register)
 			r.Post("/accounts/{id}", s.renameAccount)
 			r.Post("/accounts/{id}/close", s.closeAccount)
@@ -254,7 +255,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, c te
 // requests swap fragments and never render the layout, so they skip this.
 func (s *Server) pageContext(r *http.Request) context.Context {
 	ctx := r.Context()
-	if r.Header.Get("HX-Request") == "true" {
+	if partial(r) {
 		return ctx
 	}
 	var p views.Prefs
@@ -308,9 +309,15 @@ func (s *Server) serverError(w http.ResponseWriter, r *http.Request, err error) 
 	s.message(w, r, http.StatusInternalServerError, "Something went wrong", "The error was logged on the server.")
 }
 
+// partial is an htmx request that swaps one section. htmx also sends full-page
+// requests (HX-Request-Type: full), when the back button restores a pushed URL.
+func partial(r *http.Request) bool {
+	return r.Header.Get("HX-Request") == "true" && r.Header.Get("HX-Request-Type") != "full"
+}
+
 // message renders a full page, or for htmx requests just a banner in place of the target.
 func (s *Server) message(w http.ResponseWriter, r *http.Request, status int, title, msg string) {
-	if r.Header.Get("HX-Request") == "true" {
+	if partial(r) {
 		s.render(w, r, status, views.ErrorBanner(title+": "+msg))
 		return
 	}

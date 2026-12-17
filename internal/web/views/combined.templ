@@ -1,0 +1,116 @@
+package views
+
+import (
+	"net/url"
+	"strconv"
+
+	"mwga/internal/ledger"
+)
+
+// CombinedPage is the combined view: every on-budget account's transactions, filtered
+// by who and category. Query holds the filters as URL parameters, without the page.
+type CombinedPage struct {
+	Rows     []ledger.RegisterRow
+	Count    int
+	Total    int64
+	Page     int
+	Pages    int
+	Who      ledger.Who
+	Category string // "", "none", "group:<id>" or a category id
+	Choices  []WhoChoice
+	Groups   []ledger.CategoryGroup
+	Query    string
+	From     string
+}
+
+templ Combined(p CombinedPage) {
+	@Layout("Combined view", true) {
+		@CombinedBody(p)
+	}
+}
+
+// CombinedBody is swapped as a whole when a filter changes or an edit saves; it uses
+// the register's #register so the editor and the cleared checks work as there.
+templ CombinedBody(p CombinedPage) {
+	<div id="register">
+		<div class="mb-4">
+			<h1 class="text-xl font-semibold">Combined view</h1>
+			<p class="text-sm text-navy-500">On-budget accounts</p>
+		</div>
+		<form action="/accounts/on-budget" hx-get="/accounts/on-budget" hx-trigger="change" hx-target="#register" hx-swap="outerHTML" hx-push-url="true" class="mb-4 flex flex-wrap items-end gap-3">
+			if len(p.Choices) > 2 {
+				<div class="min-w-40 flex-1 lg:flex-none">
+					<label for="combined-who" class={ label }>Who</label>
+					<select id="combined-who" name="who" class={ input }>
+						for _, c := range p.Choices {
+							<option value={ c.Who.String() } selected?={ c.Who == p.Who }>{ c.Label }</option>
+						}
+					</select>
+				</div>
+			}
+			<div class="min-w-40 flex-1 lg:flex-none">
+				<label for="combined-category" class={ label }>Category</label>
+				<select id="combined-category" name="category" class={ input }>
+					<option value="" selected?={ p.Category == "" }>All categories</option>
+					<option value="none" selected?={ p.Category == "none" }>Uncategorized</option>
+					for _, g := range p.Groups {
+						<optgroup label={ hiddenLabel(g.Name, g.Hidden) }>
+							<option value={ "group:" + g.ID } selected?={ p.Category == "group:"+g.ID }>All of { g.Name }</option>
+							for _, c := range g.Categories {
+								<option value={ c.ID } selected?={ p.Category == c.ID }>{ hiddenLabel(c.Name, c.Hidden) }</option>
+							}
+						</optgroup>
+					}
+				</select>
+			</div>
+			<noscript>
+				<button class={ subtle }>Filter</button>
+			</noscript>
+		</form>
+		<p class="mb-2 px-1 text-sm text-navy-500">
+			{ strconv.Itoa(p.Count) } { plural(p.Count, "transaction", "transactions") }, <span class={ amountClass(p.Total) }><span class="money">{ money(p.Total) }</span></span>
+		</p>
+		<ul class={ card + " divide-y divide-navy-200 dark:divide-navy-800" }>
+			@registerHeader(RowView{ShowAccount: true})
+			for _, r := range p.Rows {
+				@TxRow(r, RowView{From: p.From, ShowAccount: true})
+			}
+			if len(p.Rows) == 0 {
+				<li class="px-4 py-6 text-center text-navy-500">No transactions match.</li>
+			}
+		</ul>
+		if p.Pages > 1 {
+			<nav class="mt-4 flex items-center justify-between text-sm">
+				if p.Page > 1 {
+					<a href={ templ.URL(combinedURL(p.Query, p.Page-1)) } class={ subtle }>Newer</a>
+				} else {
+					<span></span>
+				}
+				<span class="text-navy-500">Page { strconv.Itoa(p.Page) } of { strconv.Itoa(p.Pages) }</span>
+				if p.Page < p.Pages {
+					<a href={ templ.URL(combinedURL(p.Query, p.Page+1)) } class={ subtle }>Older</a>
+				} else {
+					<span></span>
+				}
+			</nav>
+		}
+	</div>
+}
+
+func combinedURL(query string, page int) string {
+	v, _ := url.ParseQuery(query)
+	if page > 1 {
+		v.Set("page", strconv.Itoa(page))
+	}
+	if len(v) == 0 {
+		return "/accounts/on-budget"
+	}
+	return "/accounts/on-budget?" + v.Encode()
+}
+
+func hiddenLabel(name string, hidden bool) string {
+	if hidden {
+		return name + " (hidden)"
+	}
+	return name
+}

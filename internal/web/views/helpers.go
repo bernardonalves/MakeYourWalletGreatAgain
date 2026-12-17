@@ -215,8 +215,19 @@ func joinNonEmpty(parts ...string) string {
 
 // registerColumns are the desktop table columns: date, payee, category (on-budget
 // accounts only), notes and amount.
-func registerColumns(offBudget bool) string {
-	if offBudget {
+// RowView says how a register row shows: which section re-renders after an edit
+// (From), and which columns it has.
+type RowView struct {
+	From        string
+	OffBudget   bool // no Category column
+	ShowAccount bool // an Account column, in the combined view
+}
+
+func registerColumns(v RowView) string {
+	switch {
+	case v.ShowAccount:
+		return "lg:grid-cols-[6.5rem_minmax(0,0.8fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.2fr)_7.5rem]"
+	case v.OffBudget:
 		return "lg:grid-cols-[6.5rem_minmax(0,1fr)_minmax(0,1.5fr)_7.5rem]"
 	}
 	return "lg:grid-cols-[6.5rem_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.5fr)_7.5rem]"

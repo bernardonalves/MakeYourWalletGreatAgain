@@ -105,7 +105,7 @@ templ RegisterBody(p RegisterPage) {
 		}
 		@accountSettings(p)
 		<ul class={ card + " divide-y divide-navy-200 dark:divide-navy-800" }>
-			@registerHeader(!p.Account.OnBudget)
+			@registerHeader(RowView{OffBudget: !p.Account.OnBudget})
 			if !p.Account.Closed {
 				<li id="add-row" hidden?={ !p.AddOpen && len(p.Rows) > 0 } class="bg-navy-100 px-4 py-4 dark:bg-navy-800/60">
 					<form hx-post="/transactions" hx-target="#register" hx-swap="outerHTML" hx-disable="find button[type=submit]" class="space-y-4">
@@ -119,7 +119,7 @@ templ RegisterBody(p RegisterPage) {
 				</li>
 			}
 			for _, r := range p.Rows {
-				@TxRow(r, p.From, !p.Account.OnBudget)
+				@TxRow(r, RowView{From: p.From, OffBudget: !p.Account.OnBudget})
 			}
 			if len(p.Rows) == 0 {
 				<li class="px-4 py-6 text-center text-navy-500">No transactions yet.</li>
@@ -188,12 +188,15 @@ templ accountSettings(p RegisterPage) {
 
 // registerHeader names the columns of the desktop table; phones show two-line rows
 // without a header. The last, unnamed column holds the cleared checks.
-templ registerHeader(offBudget bool) {
+templ registerHeader(v RowView) {
 	<li class="hidden items-center text-xs font-medium tracking-wide text-navy-500 uppercase lg:flex">
-		<div class={ "grid flex-1 gap-3 py-2 pr-1 pl-4", registerColumns(offBudget) }>
+		<div class={ "grid flex-1 gap-3 py-2 pr-1 pl-4", registerColumns(v) }>
 			<span>Date</span>
+			if v.ShowAccount {
+				<span>Account</span>
+			}
 			<span>Payee</span>
-			if !offBudget {
+			if !v.OffBudget {
 				<span>Category</span>
 			}
 			<span>Notes</span>
@@ -207,13 +210,13 @@ templ registerHeader(offBudget bool) {
 // off-budget accounts have no categories, so their rows lead with the notes (or the
 // date) instead. On desktop it is a table row. The cleared check sits outside the
 // row's button, at the end, in both layouts.
-templ TxRow(r ledger.RegisterRow, from string, offBudget bool) {
+templ TxRow(r ledger.RegisterRow, v RowView) {
 	<li id={ "tx-" + r.ID } class="flex items-center lg:hover:bg-navy-50 lg:dark:hover:bg-navy-800/40">
-		<button type="button" hx-get={ "/transactions/" + r.ID + "/edit?from=" + url.QueryEscape(from) } hx-target={ "#tx-" + r.ID } hx-swap="outerHTML" class="block min-w-0 flex-1 text-left">
-			@txCells(r, offBudget)
+		<button type="button" hx-get={ "/transactions/" + r.ID + "/edit?from=" + url.QueryEscape(v.From) } hx-target={ "#tx-" + r.ID } hx-swap="outerHTML" class="block min-w-0 flex-1 text-left">
+			@txCells(r, v)
 			<div class="flex items-center gap-3 py-3 pr-1 pl-4 lg:hidden">
 				<div class="min-w-0 flex-1">
-					if offBudget {
+					if v.OffBudget {
 						<p class="truncate">{ offBudgetTitle(r) }</p>
 						if sub := offBudgetSubtitle(r); sub != "" {
 							<p class="truncate text-sm text-navy-500">{ sub }</p>
@@ -233,6 +236,9 @@ templ TxRow(r ledger.RegisterRow, from string, offBudget bool) {
 						</p>
 						<p class="truncate text-sm text-navy-500">
 							{ r.Date }
+							if v.ShowAccount {
+								- { r.AccountName }
+							}
 							if r.Payee != "" {
 								- { r.Payee }
 							}
@@ -252,15 +258,19 @@ templ TxRow(r ledger.RegisterRow, from string, offBudget bool) {
 			</div>
 		</button>
 		<div class="flex w-10 shrink-0 justify-center">
-			@clearedCheck(r, from)
+			@clearedCheck(r, v.From)
 		</div>
 	</li>
 }
 
-// txCells is the desktop table row: date, payee (with the card), category, notes, amount.
-templ txCells(r ledger.RegisterRow, offBudget bool) {
-	<div class={ "hidden items-center gap-3 py-2.5 pr-1 pl-4 text-sm lg:grid", registerColumns(offBudget) }>
+// txCells is the desktop table row: date, the account (combined view), payee (with
+// the card), category, notes, amount.
+templ txCells(r ledger.RegisterRow, v RowView) {
+	<div class={ "hidden items-center gap-3 py-2.5 pr-1 pl-4 text-sm lg:grid", registerColumns(v) }>
 		<span class="text-navy-500 tabular-nums">{ r.Date }</span>
+		if v.ShowAccount {
+			<span class="truncate">{ r.AccountName }</span>
+		}
 		<span class="min-w-0">
 			<span class="block truncate">
 				if r.TransferAccountName != "" {
@@ -273,7 +283,7 @@ templ txCells(r ledger.RegisterRow, offBudget bool) {
 				<span class="block truncate text-xs text-navy-400">{ sub }</span>
 			}
 		</span>
-		if !offBudget {
+		if !v.OffBudget {
 			<span class="truncate">
 				if r.Category != "" {
 					{ r.Category }

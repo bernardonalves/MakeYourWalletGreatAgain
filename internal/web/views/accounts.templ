@@ -8,13 +8,14 @@ templ Accounts(accounts []ledger.Account) {
 			<h1 class="text-xl font-semibold">Accounts</h1>
 			<a href="/accounts/new" class={ subtle }>New account</a>
 		</div>
-		@accountSection("On budget", accounts, func(a ledger.Account) bool { return a.OnBudget && !a.Closed })
-		@accountSection("Off budget", accounts, func(a ledger.Account) bool { return !a.OnBudget && !a.Closed })
-		@accountSection("Closed", accounts, func(a ledger.Account) bool { return a.Closed })
+		@accountSection("On budget", accounts, func(a ledger.Account) bool { return a.OnBudget && !a.Closed }, true)
+		@accountSection("Off budget", accounts, func(a ledger.Account) bool { return !a.OnBudget && !a.Closed }, false)
+		@accountSection("Closed", accounts, func(a ledger.Account) bool { return a.Closed }, false)
 	}
 }
 
-templ accountSection(title string, accounts []ledger.Account, include func(ledger.Account) bool) {
+// accountSection is one card of accounts; combined puts the Combined view link first.
+templ accountSection(title string, accounts []ledger.Account, include func(ledger.Account) bool, combined bool) {
 	if rows := filterAccounts(accounts, include); len(rows) > 0 {
 		<section class="mb-6">
 			<div class="mb-2 flex justify-between px-1 text-sm font-medium text-navy-500">
@@ -22,6 +23,14 @@ templ accountSection(title string, accounts []ledger.Account, include func(ledge
 				<span class={ amountClass(totalBalance(rows)) }><span class="money">{ money(totalBalance(rows)) }</span></span>
 			</div>
 			<ul class={ card + " divide-y divide-navy-200 dark:divide-navy-800" }>
+				if combined {
+					<li>
+						<a href="/accounts/on-budget" class="flex items-center gap-2 px-4 py-3">
+							@iconList("size-5 shrink-0 text-navy-500")
+							<span>Combined view</span>
+						</a>
+					</li>
+				}
 				for _, a := range rows {
 					<li>
 						<a href={ templ.URL("/accounts/" + a.ID) } class="flex justify-between px-4 py-3">
