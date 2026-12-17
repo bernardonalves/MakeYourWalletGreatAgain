@@ -2,7 +2,7 @@
 
 Goal: two things Actual does that mwga doesn't yet.
 - **Rules** fill in new transactions: rename a messy payee ("CONTINENTE BATALHA 1234" becomes "Continente") and set a category ("notes contain gasolina" becomes Fuel), so the Shortcut and the form need fewer taps.
-- **Reconciliation** matches an account against a bank statement, then locks what matched, so a balance you already checked can't drift.
+- **Reconciliation** checks an account against what the bank or the card apps show. When they match, every transaction is cleared and locked, so a balance you already checked can't drift.
 
 How Actual does both, with links to its source: [research](../research/actual-budget-features.md), "Rules: ..." sections and "Reconciliation flow". Typical Actual rules look like `notes contains "gasolina" -> category Fuel` and `payee is <payee> -> category <category>`.
 
@@ -11,7 +11,8 @@ Out of scope:
 - **Stages and ranking:** Actual's pre/default/post stages and specificity scores. mwga uses list order (see Decisions).
 - **Category learning:** Actual makes rules by itself after 3 of a payee's last 5 transactions share a category. mwga has **Make a rule** on a transaction instead.
 - **Importing Actual's rules:** a household's few rules take a minute to make by hand.
-- **Statement dates and reconciliation history pages:** the account shows its last reconciliation only.
+- **Statement dates, partial reconciliation and history pages:** an account is checked as a whole, up to now, and shows its last reconciliation only.
+- **Adjustment transactions:** when the numbers don't match, you find and fix the difference; mwga doesn't add one for it.
 
 ## Done when
 
@@ -20,8 +21,8 @@ Out of scope:
 3. A rule's page shows the existing transactions it would change and can apply it to them.
 4. A transaction's editor has **Make a rule**, which opens a new rule filled in from it.
 5. The Shortcuts offer **Let rules decide** at the top of the category list.
-6. An account's page has **Reconcile**: enter the statement balance, tick cleared transactions until the difference is 0, then lock them, or lock with an adjustment for the difference.
-7. A locked (reconciled) transaction's amount, account and cleared flag can't change, and it can't be deleted, until it is unlocked. The database refuses it too.
+6. An account's page has **Reconcile**: enter each card's balance (or the account's, without cards). When they all match mwga, every transaction of the account becomes cleared and locked. When they don't, nothing changes and the differences are shown.
+7. A locked transaction shows a lock before its date; tapping it unlocks it. Until then it can't be edited, its cleared check doesn't change and it can't be deleted. The database refuses it too.
 8. `mise run lint`, `mise run check-generated` and `mise run coverage` pass, and an `import-actual` of a real export still prints `0 mismatches`.
 
 ## Rules
@@ -83,27 +84,37 @@ Rules are shown as sentences: `If payee contains "continente" -> payee Continent
 ### Flow
 
 1. **Reconcile** is a fourth tile on the account page's toolbar.
-2. It opens a bar above the list: **Statement balance** (prefilled with the cleared balance), the cleared balance and the **difference**. The statement balance lives in the URL (`/accounts/{id}?reconcile=1234.56`), so a reload keeps it and nothing is stored until you lock.
-3. Ticking and unticking cleared checks updates the difference out of band, the way `#cleared-balance` updates today.
-4. **When the difference is 0:** **Lock N transactions** marks every cleared, unlocked transaction of the account reconciled.
-5. **When it isn't:** **Lock with an adjustment of X** first adds a cleared transaction for the difference, dated today, with payee "Reconciliation", notes "Reconciliation balance adjustment" and no category. On an on-budget account it shows in the Budget page's uncategorized note.
-6. **After locking:** the bar closes, and the account header shows "Reconciled 17 Dec 2026 at 1,234.56".
+2. It opens a form asking for what the bank or the card apps show, each field empty so you type it rather than confirm mwga's number:
+   - **an account with cards:** one amount per card;
+   - **an account without cards:** the account balance.
+3. **Check** (`POST /accounts/{id}/reconcile`), in one database transaction:
+   - with cards: every amount equals that card's balance in mwga, and the cards add up to the account balance;
+   - without cards: the amount equals the account balance, cleared or not.
+4. **A match:** every unlocked transaction of the account becomes cleared and locked. The account header shows "Reconciled 17 Dec 2026 at 1,234.56".
+5. **No match:** nothing changes. The form comes back (422) with, for each card or the account, what you typed, what mwga has and the difference. Every card can match while the account still doesn't, when transactions have no card (the cards' amber dot today); then it says how many have no card.
 
-### Locking
+### Locked transactions
 
-- **Locked:** a reconciled transaction's amount, account and cleared flag, and deleting it. The ledger refuses with "this transaction is reconciled; unlock it first" (422), and triggers refuse it in the database.
-- **Still editable:** payee, category, date, notes, who and card.
-- **Unlock:** the editor of a locked transaction shows **Unlock**, which clears `reconciled` and keeps it cleared. Each leg of a transfer locks and unlocks on its own, so changing a transfer's amount needs both legs unlocked.
-- **`delete-account`** still deletes a closed off-budget account's locked transactions; its preview says how many.
+- **The lock** sits before the date, in both layouts. Tapping it asks "Unlock this transaction? You can edit it again; the next Reconcile locks it again." and unlocks it (`POST /transactions/{id}/unlock`); it stays cleared.
+- **Until it is unlocked:**
+  - the row doesn't open the editor;
+  - its cleared check shows but doesn't change;
+  - it can't be deleted.
+- **Refused in the ledger:** editing, clearing or deleting a locked transaction ("this transaction is locked; unlock it first", 422). Triggers refuse changing its amount, account, date or cleared flag, or deleting it.
+- **Transfers:** each leg locks and unlocks on its own. An edit of an unlocked leg that would change a locked other leg (amount, date) is refused, naming the other account.
+- **Housekeeping still works** on locked transactions: merging or renaming payees, renaming categories, deleting a card (the transaction loses the card). Rules' **Apply to existing** skips them. `delete-account` deletes them, and its preview says how many.
 
 ### Reconciliation decisions
 
 | Topic | Decision | Why |
 |---|---|---|
-| Check at lock time | The server recomputes the cleared balance in the locking transaction and refuses if it no longer equals the statement balance ("the cleared balance changed; check again") | Another person or tab may tick something in between |
-| Lock enforcement | In the ledger and in triggers | Actual only warns; a lock that can be edited through isn't a lock |
-| What's still editable | Everything that doesn't change the balance | Fixing a category or a typo in the notes shouldn't need an unlock |
-| History | A `reconciliations` row per lock: date, balance, how many were locked, the adjustment, who | Shows the last one now; a history page can come later |
+| What you enter | Each card's balance, or the account's without cards | That is what the card apps and the bank show |
+| Empty fields | You type every amount | Prefilled with mwga's numbers, Reconcile would become one tap that checks nothing |
+| Compared with | The whole balance, cleared or not, and each card's stored balance | After a match everything is cleared, so nothing is left pending |
+| All or nothing | One account at a time; one card off locks nothing | A partial lock would leave part of the balance unchecked |
+| Locked means | Nothing changes until unlocked | One rule is easier to trust than a list of fields |
+| Enforcement | In the ledger and in triggers | Actual only warns; a lock that can be edited through isn't a lock |
+| History | A `reconciliations` row per match: date, balance, how many were locked, who | Shows the last one now; a history page can come later |
 | Accounts | Any open account, on or off budget | Statements exist for both |
 
 ## Schema (migration `00008`)
@@ -134,13 +145,12 @@ CREATE TABLE reconciliations (
   reconciled_on TEXT NOT NULL,  -- YYYY-MM-DD, the server's today
   balance       INTEGER NOT NULL,
   locked        INTEGER NOT NULL,
-  adjustment_id TEXT REFERENCES transactions(id) ON DELETE SET NULL,
   created_by    INTEGER REFERENCES users(id)
 );
 ```
 
 Triggers:
-- `transactions_reconciled_update`: refuses changing `amount`, `account_id` or `cleared` while `OLD.reconciled = 1 AND NEW.reconciled = 1`. Unlocking (`reconciled` 1 to 0) in the same statement is allowed.
+- `transactions_reconciled_update`: refuses changing `amount`, `account_id`, `date` or `cleared` while `OLD.reconciled = 1 AND NEW.reconciled = 1`. Locking and unlocking (`reconciled` changing) are allowed.
 - `transactions_reconciled_delete`: refuses deleting a row with `reconciled = 1`. `ledger.DeleteAccount` unlocks the account's rows first, in its own database transaction.
 
 ## Code
@@ -149,13 +159,13 @@ Triggers:
   - CRUD: `Rule`, `Condition`, `Rules`, `Rule`, `CreateRule`, `UpdateRule`, `DeleteRule`, `MoveRule`.
   - **Running:** `applyRules(ctx, q, &in, account)`, called by `CreateTransaction` and the CSV import's inserts.
   - **Existing transactions:** `RuleChanges(ctx, id)` for the preview, `ApplyRule(ctx, id)`.
-- **`ledger/reconcile.go`:** `Reconcile(ctx, accountID, statement int64, adjust bool, by int64)`, `Unlock(ctx, transactionID)`, `LastReconciliation(ctx, accountID)`.
-  - **The lock check** goes in `UpdateTransaction`, `SetCleared` and `DeleteTransaction`.
+- **`ledger/reconcile.go`:** `Reconcile(ctx, accountID, amounts map[string]int64, by int64)` (card id to amount, or `""` for the account), returning the differences on no match; `Unlock(ctx, transactionID)`; `LastReconciliation(ctx, accountID)`.
+  - **The lock check** goes in `UpdateTransaction` (both legs), `SetCleared` and `DeleteTransaction`.
   - **Others that change:** `MergePayee` repoints rules; `DeletePayee` and `DeleteCategory` refuse a payee or category a rule uses; `DeleteAccount` deletes the rules on its account and unlocks its rows.
 - **Web:**
   - rules: `GET /rules`, `GET /rules/new`, `GET /rules/{id}`, `POST /rules`, `POST /rules/{id}`, `/{id}/move`, `/{id}/delete`, `/{id}/apply`;
-  - reconciling: `POST /accounts/{id}/reconcile` and `POST /transactions/{id}/unlock`, plus the account page's `?reconcile=`;
-  - a Rules link in Settings, the Reconcile tile, Make a rule and Unlock in the editor.
+  - reconciling: `GET /accounts/{id}/reconcile` (the form), `POST /accounts/{id}/reconcile`, `POST /transactions/{id}/unlock`;
+  - a Rules link in Settings, the Reconcile tile, the lock before the date, Make a rule in the editor.
 - **API:** no new endpoints. `POST /transactions` runs rules because `CreateTransaction` does.
 - **Shortcuts:** both `.cherri` files put "Let rules decide" first in the category list; picking it sends no category.
 
@@ -172,15 +182,15 @@ Triggers:
   - a merge repointing a rule;
   - deleting a used payee or category refused.
 - **`ledger` (reconciling):**
-  - lock at 0 difference, and with an adjustment;
-  - refused when the cleared balance changed;
-  - locked amount, account, cleared and delete refused in the ledger and, through raw SQL, by the triggers;
-  - unlock; the transfer legs;
+  - a match without cards, and with cards: everything cleared and locked, a `reconciliations` row;
+  - no match: one card off, cards matching but transactions without a card, the account off; nothing changed, the differences returned;
+  - a locked transaction's edit, cleared change and delete refused in the ledger, and amount, account, date, cleared and delete refused by the triggers through raw SQL;
+  - unlock; a transfer whose other leg is locked;
   - `delete-account` with locked rows and with rules on the account.
-- **`web`:** the rules pages (list, editor with Add condition, 422, apply), Make a rule, the reconcile bar's difference after a tick, lock, Unlock.
+- **`web`:** the rules pages (list, editor with Add condition, 422, apply), Make a rule, the reconcile form (match and the differences on no match), a locked row without the editor, the lock's unlock.
 - **`api`:** a POST with no category gets the rule's category, and the 201 body shows it.
 - **`db`:** migration `00008` up and down.
-- **In the browser:** a rename and a category rule from the form and the Add page, and a full reconcile on desktop and phone.
+- **In the browser:** a rename and a category rule from the form and the Add page, and a reconcile with cards and one without, on desktop and phone.
 
 ## Implementation order
 
@@ -190,7 +200,7 @@ Triggers:
 | 2 | Rules page, editor, Make a rule, Apply to existing | 2 to 3 h |
 | 3 | The Shortcuts' "Let rules decide" | 30 min |
 | 4 | Ledger: locking, triggers, `Reconcile`, `Unlock`, with tests | 1.5 h |
-| 5 | Reconcile bar, lock, Unlock, the header line | 2 h |
+| 5 | Reconcile form, the lock before the date, the header line | 1.5 h |
 | 6 | Docs: `architecture.md`, decision 32, the Shortcut guide, README, `AGENTS.md` status | 30 min |
 
 Rules (1-3) and reconciliation (4-5) don't depend on each other, so each can be pushed alone.
@@ -200,5 +210,5 @@ Rules (1-3) and reconciliation (4-5) don't depend on each other, so each can be 
 1. **Actions:** rename payee and set category only. Later candidates: set who (a card is always one person's), append notes.
 2. **A picked category:** kept, so rules only fill an empty category on new transactions.
 3. **Shortcuts:** add "Let rules decide" at the top of the category list.
-4. **Locking:** enforced (amount, account, cleared, delete) until Unlock, instead of today's warning only.
+4. **No match:** you find and fix the difference; there is no "lock anyway with an adjustment".
 5. **Build order:** rules first (daily use through the Shortcuts), then reconciliation.
