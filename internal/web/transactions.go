@@ -43,7 +43,7 @@ func (s *Server) renderFrom(w http.ResponseWriter, r *http.Request, from string)
 		page, _ := strconv.Atoi(parts[1])
 		filters, _ := url.ParseQuery(parts[2])
 		w.Header().Set("HX-Retarget", "#register")
-		s.renderCombined(w, r, filters, page, true)
+		s.renderCombinedBody(w, r, filters, page)
 	default:
 		http.Error(w, "bad from", http.StatusBadRequest)
 	}

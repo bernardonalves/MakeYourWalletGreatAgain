@@ -59,6 +59,7 @@ func TestOnBudgetRegister(t *testing.T) {
 	tx(ledger.TxInput{AccountID: broker, Date: "2026-12-08", Amount: 1200, PayeeName: "Dividend"})
 	check(l.CloseAccount(ctx, old))
 
+	everyone := ledger.RegisterFilter{}
 	for name, c := range map[string]struct {
 		f     ledger.RegisterFilter
 		count int
@@ -66,16 +67,22 @@ func TestOnBudgetRegister(t *testing.T) {
 	}{
 		// Both starting balances, all three accounts (Old is closed), both legs of the
 		// on-budget transfer, the leg into Broker, and nothing of Broker's own.
-		"everything": {ledger.RegisterFilter{Who: ledger.All}, 10, 100000 - 5000 - 3000 - 2000 - 10000 + 10000 - 20000 - 1500 + 500 - 500},
+		"everything": {everyone, 10, 100000 - 5000 - 3000 - 2000 - 10000 + 10000 - 20000 - 1500 + 500 - 500},
 		// No who, and not a transfer or a starting balance.
-		"shared":          {ledger.RegisterFilter{Who: ledger.Shared}, 3, -2000 - 1500 - 500},
-		"me":              {ledger.RegisterFilter{Who: ledger.Who(me.ID)}, 1, -5000},
-		"her":             {ledger.RegisterFilter{Who: ledger.Who(her.ID)}, 1, -3000},
-		"group":           {ledger.RegisterFilter{Who: ledger.All, GroupID: food}, 3, -10000},
-		"category":        {ledger.RegisterFilter{Who: ledger.All, CategoryID: groceries}, 2, -7000},
-		"me in the group": {ledger.RegisterFilter{Who: ledger.Who(me.ID), GroupID: food}, 1, -5000},
+		"shared":      {ledger.RegisterFilter{Who: []ledger.Who{ledger.Shared}}, 3, -2000 - 1500 - 500},
+		"me":          {ledger.RegisterFilter{Who: []ledger.Who{ledger.Who(me.ID)}}, 1, -5000},
+		"me and her":  {ledger.RegisterFilter{Who: []ledger.Who{ledger.Who(me.ID), ledger.Who(her.ID)}}, 2, -8000},
+		"me, shared":  {ledger.RegisterFilter{Who: []ledger.Who{ledger.Who(me.ID), ledger.Shared}}, 4, -5000 - 2000 - 1500 - 500},
+		"group":       {ledger.RegisterFilter{GroupIDs: []string{food}}, 3, -10000},
+		"category":    {ledger.RegisterFilter{CategoryIDs: []string{groceries}}, 2, -7000},
+		"two of them": {ledger.RegisterFilter{CategoryIDs: []string{groceries, rent}}, 3, -7500},
+		// A group and a category from another group add up.
+		"group and rent": {ledger.RegisterFilter{GroupIDs: []string{food}, CategoryIDs: []string{rent}}, 4, -10500},
 		// The leg into Broker and the kiosk; not the on-budget transfer or starting balances.
-		"uncategorized": {ledger.RegisterFilter{Who: ledger.All, Uncategorized: true}, 2, -21500},
+		"uncategorized":           {ledger.RegisterFilter{Uncategorized: true}, 2, -21500},
+		"group and uncategorized": {ledger.RegisterFilter{GroupIDs: []string{food}, Uncategorized: true}, 5, -31500},
+		"her in the group":        {ledger.RegisterFilter{Who: []ledger.Who{ledger.Who(her.ID)}, GroupIDs: []string{food}}, 1, -3000},
+		"shared groceries":        {ledger.RegisterFilter{Who: []ledger.Who{ledger.Shared}, CategoryIDs: []string{groceries}}, 1, -2000},
 	} {
 		rows, count, total, err := l.OnBudgetRegister(ctx, c.f, 1)
 		check(err)
@@ -92,16 +99,16 @@ func TestOnBudgetRegister(t *testing.T) {
 	// Uncategorized is the same set the Budget page counts.
 	v, err := budget.New(conn).Month(ctx, "2026-12")
 	check(err)
-	if _, n, _, _ := l.OnBudgetRegister(ctx, ledger.RegisterFilter{Who: ledger.All, Uncategorized: true}, 1); int64(n) != v.Uncategorized {
+	if _, n, _, _ := l.OnBudgetRegister(ctx, ledger.RegisterFilter{Uncategorized: true}, 1); int64(n) != v.Uncategorized {
 		t.Fatalf("uncategorized: %d here, %d on the Budget page", n, v.Uncategorized)
 	}
 
-	rows, count, _, err := l.OnBudgetRegister(ctx, ledger.RegisterFilter{Who: ledger.All}, 2)
+	rows, count, _, err := l.OnBudgetRegister(ctx, everyone, 2)
 	check(err)
 	if len(rows) != 0 || count != 10 {
 		t.Fatalf("page 2: %d rows, count %d", len(rows), count)
 	}
-	rows, _, _, err = l.OnBudgetRegister(ctx, ledger.RegisterFilter{Who: ledger.All}, 1)
+	rows, _, _, err = l.OnBudgetRegister(ctx, everyone, 1)
 	check(err)
 	if rows[0].Date < rows[len(rows)-1].Date {
 		t.Fatalf("not newest first: %s .. %s", rows[0].Date, rows[len(rows)-1].Date)

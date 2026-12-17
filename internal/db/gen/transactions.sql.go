@@ -51,21 +51,23 @@ JOIN accounts a ON a.id = t.account_id AND a.on_budget = 1
 LEFT JOIN categories c ON c.id = t.category_id
 LEFT JOIN transactions t2 ON t2.id = t.transfer_id
 LEFT JOIN accounts ta ON ta.id = t2.account_id
-WHERE (CAST(?1 AS TEXT) = 'all'
-       OR (?1 = 'shared' AND t.for_user_id IS NULL AND t.transfer_id IS NULL AND t.is_starting_balance = 0)
-       OR (?1 = 'user' AND t.for_user_id = CAST(?2 AS INTEGER)))
-  AND (CAST(?3 AS TEXT) = '' OR t.category_id = ?3)
-  AND (CAST(?4 AS TEXT) = '' OR c.group_id = ?4)
-  AND (CAST(?5 AS INTEGER) = 0
-       OR (t.category_id IS NULL AND t.is_starting_balance = 0
+WHERE (CAST(?1 AS INTEGER) = 0
+       OR (CAST(?2 AS INTEGER) = 1 AND t.for_user_id IS NULL AND t.transfer_id IS NULL AND t.is_starting_balance = 0)
+       OR t.for_user_id IN (SELECT value FROM json_each(CAST(?3 AS TEXT))))
+  AND (CAST(?4 AS INTEGER) = 0
+       OR c.group_id IN (SELECT value FROM json_each(CAST(?5 AS TEXT)))
+       OR t.category_id IN (SELECT value FROM json_each(CAST(?6 AS TEXT)))
+       OR (CAST(?7 AS INTEGER) = 1 AND t.category_id IS NULL AND t.is_starting_balance = 0
            AND NOT (t.transfer_id IS NOT NULL AND IFNULL(ta.on_budget, 0) = 1)))
 `
 
 type CountOnBudgetRegisterParams struct {
-	Who           string
-	UserID        int64
-	CategoryID    string
-	GroupID       string
+	AnyWho        int64
+	Shared        int64
+	UserIds       string
+	AnyCategory   int64
+	GroupIds      string
+	CategoryIds   string
 	Uncategorized int64
 }
 
@@ -76,10 +78,12 @@ type CountOnBudgetRegisterRow struct {
 
 func (q *Queries) CountOnBudgetRegister(ctx context.Context, arg CountOnBudgetRegisterParams) (CountOnBudgetRegisterRow, error) {
 	row := q.db.QueryRowContext(ctx, countOnBudgetRegister,
-		arg.Who,
-		arg.UserID,
-		arg.CategoryID,
-		arg.GroupID,
+		arg.AnyWho,
+		arg.Shared,
+		arg.UserIds,
+		arg.AnyCategory,
+		arg.GroupIds,
+		arg.CategoryIds,
 		arg.Uncategorized,
 	)
 	var i CountOnBudgetRegisterRow
@@ -260,23 +264,25 @@ LEFT JOIN cards cd ON cd.id = t.card_id
 LEFT JOIN users fu ON fu.id = t.for_user_id
 LEFT JOIN transactions t2 ON t2.id = t.transfer_id
 LEFT JOIN accounts ta ON ta.id = t2.account_id
-WHERE (CAST(?1 AS TEXT) = 'all'
-       OR (?1 = 'shared' AND t.for_user_id IS NULL AND t.transfer_id IS NULL AND t.is_starting_balance = 0)
-       OR (?1 = 'user' AND t.for_user_id = CAST(?2 AS INTEGER)))
-  AND (CAST(?3 AS TEXT) = '' OR t.category_id = ?3)
-  AND (CAST(?4 AS TEXT) = '' OR c.group_id = ?4)
-  AND (CAST(?5 AS INTEGER) = 0
-       OR (t.category_id IS NULL AND t.is_starting_balance = 0
+WHERE (CAST(?1 AS INTEGER) = 0
+       OR (CAST(?2 AS INTEGER) = 1 AND t.for_user_id IS NULL AND t.transfer_id IS NULL AND t.is_starting_balance = 0)
+       OR t.for_user_id IN (SELECT value FROM json_each(CAST(?3 AS TEXT))))
+  AND (CAST(?4 AS INTEGER) = 0
+       OR c.group_id IN (SELECT value FROM json_each(CAST(?5 AS TEXT)))
+       OR t.category_id IN (SELECT value FROM json_each(CAST(?6 AS TEXT)))
+       OR (CAST(?7 AS INTEGER) = 1 AND t.category_id IS NULL AND t.is_starting_balance = 0
            AND NOT (t.transfer_id IS NOT NULL AND IFNULL(ta.on_budget, 0) = 1)))
 ORDER BY t.date DESC, t.is_starting_balance, t.sort_order DESC, t.id
-LIMIT ?7 OFFSET ?6
+LIMIT ?9 OFFSET ?8
 `
 
 type ListOnBudgetRegisterParams struct {
-	Who           string
-	UserID        int64
-	CategoryID    string
-	GroupID       string
+	AnyWho        int64
+	Shared        int64
+	UserIds       string
+	AnyCategory   int64
+	GroupIds      string
+	CategoryIds   string
 	Uncategorized int64
 	Off           int64
 	Lim           int64
@@ -302,17 +308,21 @@ type ListOnBudgetRegisterRow struct {
 	AccountName         string
 }
 
-// The combined view: every on-budget account's transactions. who is 'all', 'shared'
-// (no who, and not a transfer or a starting balance) or 'user' (user_id). The category
-// filter is category_id, group_id or uncategorized (the budget's rule: no category,
-// not a starting balance, not a transfer between two on-budget accounts); ” and 0
-// leave them out. CountOnBudgetRegister repeats the same WHERE.
+// The combined view: every on-budget account's transactions. Each filter applies when
+// its any_ flag is 1: who is any of user_ids, or shared (no who, and not a transfer
+// or a starting balance); the category is in any of group_ids or category_ids, or
+// uncategorized (the budget's rule: no category, not a starting balance, not a
+// transfer between two on-budget accounts). The id lists are JSON arrays, read with
+// json_each; sqlc.slice binds out of order next to LIMIT and OFFSET. CountOnBudgetRegister
+// repeats the same WHERE.
 func (q *Queries) ListOnBudgetRegister(ctx context.Context, arg ListOnBudgetRegisterParams) ([]ListOnBudgetRegisterRow, error) {
 	rows, err := q.db.QueryContext(ctx, listOnBudgetRegister,
-		arg.Who,
-		arg.UserID,
-		arg.CategoryID,
-		arg.GroupID,
+		arg.AnyWho,
+		arg.Shared,
+		arg.UserIds,
+		arg.AnyCategory,
+		arg.GroupIds,
+		arg.CategoryIds,
 		arg.Uncategorized,
 		arg.Off,
 		arg.Lim,

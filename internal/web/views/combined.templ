@@ -2,25 +2,27 @@ package views
 
 import (
 	"net/url"
+	"slices"
 	"strconv"
+	"strings"
 
 	"mwga/internal/ledger"
 )
 
 // CombinedPage is the combined view: every on-budget account's transactions, filtered
-// by who and category. Query holds the filters as URL parameters, without the page.
+// by who, group and category. Query holds the filters as URL parameters, without the
+// page.
 type CombinedPage struct {
-	Rows     []ledger.RegisterRow
-	Count    int
-	Total    int64
-	Page     int
-	Pages    int
-	Who      ledger.Who
-	Category string // "", "none", "group:<id>" or a category id
-	Choices  []WhoChoice
-	Groups   []ledger.CategoryGroup
-	Query    string
-	From     string
+	Rows    []ledger.RegisterRow
+	Count   int
+	Total   int64
+	Page    int
+	Pages   int
+	Filter  ledger.RegisterFilter
+	Choices []WhoChoice // Shared and the users; empty in a one-user household
+	Groups  []ledger.CategoryGroup
+	Query   string
+	From    string
 }
 
 templ Combined(p CombinedPage) {
@@ -29,44 +31,69 @@ templ Combined(p CombinedPage) {
 	}
 }
 
-// CombinedBody is swapped as a whole when a filter changes or an edit saves; it uses
-// the register's #register so the editor and the cleared checks work as there.
+// CombinedBody is the whole view, re-rendered after an edit; it uses the register's
+// #register so the editor and the cleared checks work as there. Ticking a filter
+// swaps only #combined-list (CombinedFiltered), so an open list stays open.
 templ CombinedBody(p CombinedPage) {
 	<div id="register">
 		<div class="mb-4">
 			<h1 class="text-xl font-semibold">Combined view</h1>
 			<p class="text-sm text-navy-500">On-budget accounts</p>
 		</div>
-		<form action="/accounts/on-budget" hx-get="/accounts/on-budget" hx-trigger="change" hx-target="#register" hx-swap="outerHTML" hx-push-url="true" class="mb-4 flex flex-wrap items-end gap-3">
-			if len(p.Choices) > 2 {
-				<div class="min-w-40 flex-1 lg:flex-none">
-					<label for="combined-who" class={ label }>Who</label>
-					<select id="combined-who" name="who" class={ input }>
+		<form action="/accounts/on-budget" hx-get="/accounts/on-budget" hx-trigger="change" hx-target="#combined-list" hx-swap="outerHTML" hx-push-url="true" class="mb-4 space-y-3">
+			if len(p.Choices) > 0 {
+				<fieldset>
+					<legend class={ label }>Who</legend>
+					<div class="flex flex-wrap gap-2">
 						for _, c := range p.Choices {
-							<option value={ c.Who.String() } selected?={ c.Who == p.Who }>{ c.Label }</option>
+							<label class={ chip }>
+								<input type="checkbox" name="who" value={ c.Who.String() } checked?={ whoOn(p.Filter, c.Who) } class="sr-only"/>
+								{ c.Label }
+							</label>
 						}
-					</select>
-				</div>
+					</div>
+				</fieldset>
 			}
-			<div class="min-w-40 flex-1 lg:flex-none">
-				<label for="combined-category" class={ label }>Category</label>
-				<select id="combined-category" name="category" class={ input }>
-					<option value="" selected?={ p.Category == "" }>All categories</option>
-					<option value="none" selected?={ p.Category == "none" }>Uncategorized</option>
+			<div class="relative flex flex-wrap items-center gap-2">
+				@filterMenu("Groups", "group-summary", groupSummary(p)) {
 					for _, g := range p.Groups {
-						<optgroup label={ hiddenLabel(g.Name, g.Hidden) }>
-							<option value={ "group:" + g.ID } selected?={ p.Category == "group:"+g.ID }>All of { g.Name }</option>
-							for _, c := range g.Categories {
-								<option value={ c.ID } selected?={ p.Category == c.ID }>{ hiddenLabel(c.Name, c.Hidden) }</option>
-							}
-						</optgroup>
+						@filterBox("group", g.ID, hiddenLabel(g.Name, g.Hidden), slices.Contains(p.Filter.GroupIDs, g.ID))
 					}
-				</select>
+				}
+				@filterMenu("Categories", "category-summary", categorySummary(p)) {
+					@filterBox("category", "none", "Uncategorized", p.Filter.Uncategorized)
+					for _, g := range p.Groups {
+						if len(g.Categories) > 0 {
+							<p class="px-2 pt-3 pb-1 text-xs font-medium tracking-wide text-navy-500 uppercase">{ hiddenLabel(g.Name, g.Hidden) }</p>
+							for _, c := range g.Categories {
+								@filterBox("category", c.ID, hiddenLabel(c.Name, c.Hidden), slices.Contains(p.Filter.CategoryIDs, c.ID))
+							}
+						}
+					}
+				}
+				@clearLink(p, false)
+				<noscript>
+					<button class={ subtle }>Filter</button>
+				</noscript>
 			</div>
-			<noscript>
-				<button class={ subtle }>Filter</button>
-			</noscript>
 		</form>
+		@CombinedList(p)
+	</div>
+}
+
+// CombinedFiltered answers a filter change: the list, and the filter buttons' titles
+// and the Clear link out of band.
+templ CombinedFiltered(p CombinedPage) {
+	@CombinedList(p)
+	@filterSummary("group-summary", groupSummary(p), true)
+	@filterSummary("category-summary", categorySummary(p), true)
+	@clearLink(p, true)
+}
+
+// CombinedList is what the filters narrow: the matches and their total, the rows and
+// the page links.
+templ CombinedList(p CombinedPage) {
+	<div id="combined-list">
 		<p class="mb-2 px-1 text-sm text-navy-500">
 			{ strconv.Itoa(p.Count) } { plural(p.Count, "transaction", "transactions") }, <span class={ amountClass(p.Total) }><span class="money">{ money(p.Total) }</span></span>
 		</p>
@@ -95,6 +122,81 @@ templ CombinedBody(p CombinedPage) {
 			</nav>
 		}
 	</div>
+}
+
+// filterMenu is a button that opens a checkbox list; app.js closes it on a click
+// outside or Escape. On phones the list spans the filter row, so it stays on screen.
+templ filterMenu(title, summaryID, summary string) {
+	<details data-dropdown class="relative max-sm:static">
+		<summary class={ subtle + " flex cursor-pointer list-none items-center gap-1 bg-white py-2.5 text-base dark:bg-navy-900 [&::-webkit-details-marker]:hidden" }>
+			{ title }: @filterSummary(summaryID, summary, false)
+			<svg viewBox="0 0 20 20" fill="currentColor" class="size-4 text-navy-500" aria-hidden="true"><path d="M5.2 7.7a.75.75 0 0 1 1.06.04L10 11.6l3.74-3.86a.75.75 0 1 1 1.08 1.04l-4.28 4.42a.75.75 0 0 1-1.08 0L5.16 8.78a.75.75 0 0 1 .04-1.07Z"></path></svg>
+		</summary>
+		<div class="absolute left-0 z-30 mt-1 max-h-80 w-72 overflow-y-auto overscroll-contain rounded-lg bg-white p-1 shadow-lg ring-1 ring-navy-200 max-sm:right-0 max-sm:w-auto dark:bg-navy-900 dark:ring-navy-700">
+			{ children... }
+		</div>
+	</details>
+}
+
+templ filterSummary(id, text string, oob bool) {
+	<span id={ id } { oobAttr(oob)... } class="font-medium">{ text }</span>
+}
+
+templ filterBox(name, value, text string, checked bool) {
+	<label class="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 hover:bg-navy-100 dark:hover:bg-navy-800">
+		<input type="checkbox" name={ name } value={ value } checked?={ checked } class="size-4 shrink-0 accent-navy-700 dark:accent-navy-400"/>
+		<span class="truncate">{ text }</span>
+	</label>
+}
+
+// clearLink drops every filter; it shows only while something is ticked.
+templ clearLink(p CombinedPage, oob bool) {
+	<span id="combined-clear" { oobAttr(oob)... }>
+		if p.Query != "" {
+			<a href="/accounts/on-budget" class="px-2 text-sm text-navy-500 underline">Clear</a>
+		}
+	</span>
+}
+
+func whoOn(f ledger.RegisterFilter, w ledger.Who) bool {
+	return slices.Contains(f.Who, w)
+}
+
+// groupSummary and categorySummary title the filter buttons: "All", up to two names,
+// or how many are ticked.
+func groupSummary(p CombinedPage) string {
+	var names []string
+	for _, g := range p.Groups {
+		if slices.Contains(p.Filter.GroupIDs, g.ID) {
+			names = append(names, g.Name)
+		}
+	}
+	return summarize(names)
+}
+
+func categorySummary(p CombinedPage) string {
+	var names []string
+	if p.Filter.Uncategorized {
+		names = append(names, "Uncategorized")
+	}
+	for _, g := range p.Groups {
+		for _, c := range g.Categories {
+			if slices.Contains(p.Filter.CategoryIDs, c.ID) {
+				names = append(names, c.Name)
+			}
+		}
+	}
+	return summarize(names)
+}
+
+func summarize(names []string) string {
+	switch {
+	case len(names) == 0:
+		return "All"
+	case len(names) <= 2:
+		return strings.Join(names, ", ")
+	}
+	return strconv.Itoa(len(names)) + " selected"
 }
 
 func combinedURL(query string, page int) string {

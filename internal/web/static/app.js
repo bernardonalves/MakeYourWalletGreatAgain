@@ -171,3 +171,15 @@ document.addEventListener("click", async (e) => {
     button.textContent = "Select it to copy";
   }
 });
+
+// Filter lists ([data-dropdown] <details>) close on a click outside them, which also
+// closes one when another opens, and on Escape.
+document.addEventListener("click", (e) => {
+  document.querySelectorAll("details[data-dropdown][open]").forEach((d) => {
+    if (!d.contains(e.target)) d.open = false;
+  });
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  document.querySelectorAll("details[data-dropdown][open]").forEach((d) => (d.open = false));
+});

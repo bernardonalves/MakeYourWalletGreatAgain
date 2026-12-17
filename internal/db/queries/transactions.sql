@@ -62,11 +62,13 @@ UPDATE transactions SET cleared = ? WHERE id = ?;
 -- name: DeleteTransaction :exec
 DELETE FROM transactions WHERE id = ?;
 
--- The combined view: every on-budget account's transactions. who is 'all', 'shared'
--- (no who, and not a transfer or a starting balance) or 'user' (user_id). The category
--- filter is category_id, group_id or uncategorized (the budget's rule: no category,
--- not a starting balance, not a transfer between two on-budget accounts); '' and 0
--- leave them out. CountOnBudgetRegister repeats the same WHERE.
+-- The combined view: every on-budget account's transactions. Each filter applies when
+-- its any_ flag is 1: who is any of user_ids, or shared (no who, and not a transfer
+-- or a starting balance); the category is in any of group_ids or category_ids, or
+-- uncategorized (the budget's rule: no category, not a starting balance, not a
+-- transfer between two on-budget accounts). The id lists are JSON arrays, read with
+-- json_each; sqlc.slice binds out of order next to LIMIT and OFFSET. CountOnBudgetRegister
+-- repeats the same WHERE.
 
 -- name: ListOnBudgetRegister :many
 SELECT t.id, t.date, t.amount, t.notes, t.cleared, t.reconciled, t.transfer_id,
@@ -83,13 +85,13 @@ LEFT JOIN cards cd ON cd.id = t.card_id
 LEFT JOIN users fu ON fu.id = t.for_user_id
 LEFT JOIN transactions t2 ON t2.id = t.transfer_id
 LEFT JOIN accounts ta ON ta.id = t2.account_id
-WHERE (CAST(sqlc.arg(who) AS TEXT) = 'all'
-       OR (sqlc.arg(who) = 'shared' AND t.for_user_id IS NULL AND t.transfer_id IS NULL AND t.is_starting_balance = 0)
-       OR (sqlc.arg(who) = 'user' AND t.for_user_id = CAST(sqlc.arg(user_id) AS INTEGER)))
-  AND (CAST(sqlc.arg(category_id) AS TEXT) = '' OR t.category_id = sqlc.arg(category_id))
-  AND (CAST(sqlc.arg(group_id) AS TEXT) = '' OR c.group_id = sqlc.arg(group_id))
-  AND (CAST(sqlc.arg(uncategorized) AS INTEGER) = 0
-       OR (t.category_id IS NULL AND t.is_starting_balance = 0
+WHERE (CAST(sqlc.arg(any_who) AS INTEGER) = 0
+       OR (CAST(sqlc.arg(shared) AS INTEGER) = 1 AND t.for_user_id IS NULL AND t.transfer_id IS NULL AND t.is_starting_balance = 0)
+       OR t.for_user_id IN (SELECT value FROM json_each(CAST(sqlc.arg(user_ids) AS TEXT))))
+  AND (CAST(sqlc.arg(any_category) AS INTEGER) = 0
+       OR c.group_id IN (SELECT value FROM json_each(CAST(sqlc.arg(group_ids) AS TEXT)))
+       OR t.category_id IN (SELECT value FROM json_each(CAST(sqlc.arg(category_ids) AS TEXT)))
+       OR (CAST(sqlc.arg(uncategorized) AS INTEGER) = 1 AND t.category_id IS NULL AND t.is_starting_balance = 0
            AND NOT (t.transfer_id IS NOT NULL AND IFNULL(ta.on_budget, 0) = 1)))
 ORDER BY t.date DESC, t.is_starting_balance, t.sort_order DESC, t.id
 LIMIT sqlc.arg(lim) OFFSET sqlc.arg(off);
@@ -101,11 +103,11 @@ JOIN accounts a ON a.id = t.account_id AND a.on_budget = 1
 LEFT JOIN categories c ON c.id = t.category_id
 LEFT JOIN transactions t2 ON t2.id = t.transfer_id
 LEFT JOIN accounts ta ON ta.id = t2.account_id
-WHERE (CAST(sqlc.arg(who) AS TEXT) = 'all'
-       OR (sqlc.arg(who) = 'shared' AND t.for_user_id IS NULL AND t.transfer_id IS NULL AND t.is_starting_balance = 0)
-       OR (sqlc.arg(who) = 'user' AND t.for_user_id = CAST(sqlc.arg(user_id) AS INTEGER)))
-  AND (CAST(sqlc.arg(category_id) AS TEXT) = '' OR t.category_id = sqlc.arg(category_id))
-  AND (CAST(sqlc.arg(group_id) AS TEXT) = '' OR c.group_id = sqlc.arg(group_id))
-  AND (CAST(sqlc.arg(uncategorized) AS INTEGER) = 0
-       OR (t.category_id IS NULL AND t.is_starting_balance = 0
+WHERE (CAST(sqlc.arg(any_who) AS INTEGER) = 0
+       OR (CAST(sqlc.arg(shared) AS INTEGER) = 1 AND t.for_user_id IS NULL AND t.transfer_id IS NULL AND t.is_starting_balance = 0)
+       OR t.for_user_id IN (SELECT value FROM json_each(CAST(sqlc.arg(user_ids) AS TEXT))))
+  AND (CAST(sqlc.arg(any_category) AS INTEGER) = 0
+       OR c.group_id IN (SELECT value FROM json_each(CAST(sqlc.arg(group_ids) AS TEXT)))
+       OR t.category_id IN (SELECT value FROM json_each(CAST(sqlc.arg(category_ids) AS TEXT)))
+       OR (CAST(sqlc.arg(uncategorized) AS INTEGER) = 1 AND t.category_id IS NULL AND t.is_starting_balance = 0
            AND NOT (t.transfer_id IS NOT NULL AND IFNULL(ta.on_budget, 0) = 1)));

@@ -33,6 +33,8 @@ const (
 	label  = "block text-sm font-medium text-navy-600 dark:text-navy-400 mb-1"
 	button = "rounded-lg bg-navy-900 px-4 py-2.5 font-medium text-white hover:bg-navy-800 active:bg-navy-950 disabled:opacity-50 dark:bg-navy-600 dark:hover:bg-navy-500 dark:active:bg-navy-700"
 	subtle = "rounded-lg border border-navy-300 px-3 py-2 text-sm dark:border-navy-700"
+	// chip is a checkbox drawn as a toggle pill: filled while ticked.
+	chip   = "cursor-pointer rounded-full px-3 py-1.5 text-sm ring-1 ring-navy-300 select-none hover:bg-navy-100 has-checked:bg-navy-900 has-checked:text-white has-checked:ring-navy-900 has-focus-visible:outline-2 has-focus-visible:outline-navy-500 dark:ring-navy-700 dark:hover:bg-navy-800 dark:has-checked:bg-navy-600 dark:has-checked:ring-navy-600"
 	danger = "rounded-lg border border-rose-300 px-3 py-2 text-sm text-rose-700 dark:border-rose-800 dark:text-rose-400"
 	card   = "rounded-xl bg-white shadow-sm ring-1 ring-navy-200 dark:bg-navy-900 dark:ring-navy-800"
 

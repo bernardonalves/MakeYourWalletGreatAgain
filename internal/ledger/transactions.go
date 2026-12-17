@@ -3,6 +3,7 @@ package ledger
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"strings"
 	"time"
@@ -85,13 +86,15 @@ func (l *Ledger) Register(ctx context.Context, accountID string, page int) ([]Re
 	return out, int(total), nil
 }
 
-// RegisterFilter narrows the combined view of every on-budget account. The zero
-// value keeps everything only with Who set to All.
+// RegisterFilter narrows the combined view of every on-budget account. Inside each
+// list any item matches; an empty list doesn't filter. Who and the categories must
+// both match, and GroupIDs, CategoryIDs and Uncategorized add up: a group's
+// categories, these categories, or uncategorized ones.
 type RegisterFilter struct {
-	Who           Who    // All; Shared (no who, and not a transfer or a starting balance); or a user
-	CategoryID    string // one category
-	GroupID       string // every category of a group
-	Uncategorized bool   // the budget's uncategorized transactions
+	Who           []Who    // Shared (no who, and not a transfer or a starting balance) and user ids
+	GroupIDs      []string // every category of these groups
+	CategoryIDs   []string // these categories
+	Uncategorized bool     // the budget's uncategorized transactions
 }
 
 // OnBudgetRegister returns one page of every on-budget account's transactions, closed
@@ -100,27 +103,30 @@ func (l *Ledger) OnBudgetRegister(ctx context.Context, f RegisterFilter, page in
 	if page < 1 {
 		page = 1
 	}
-	who, user := "all", int64(0)
-	switch {
-	case f.Who == Shared:
-		who = "shared"
-	case f.Who > 0:
-		who, user = "user", int64(f.Who)
+	var shared int64
+	users := []int64{}
+	for _, w := range f.Who {
+		switch {
+		case w == Shared:
+			shared = 1
+		case w > 0:
+			users = append(users, int64(w))
+		}
 	}
-	var uncategorized int64
-	if f.Uncategorized {
-		uncategorized = 1
+	p := gen.CountOnBudgetRegisterParams{
+		AnyWho: flag(len(f.Who) > 0), Shared: shared, UserIds: jsonList(users),
+		AnyCategory: flag(len(f.GroupIDs) > 0 || len(f.CategoryIDs) > 0 || f.Uncategorized),
+		GroupIds:    jsonList(f.GroupIDs), CategoryIds: jsonList(f.CategoryIDs), Uncategorized: flag(f.Uncategorized),
 	}
 	rows, err := l.q().ListOnBudgetRegister(ctx, gen.ListOnBudgetRegisterParams{
-		Who: who, UserID: user, CategoryID: f.CategoryID, GroupID: f.GroupID, Uncategorized: uncategorized,
+		AnyWho: p.AnyWho, Shared: p.Shared, UserIds: p.UserIds, AnyCategory: p.AnyCategory,
+		GroupIds: p.GroupIds, CategoryIds: p.CategoryIds, Uncategorized: p.Uncategorized,
 		Lim: PageSize, Off: int64((page - 1) * PageSize),
 	})
 	if err != nil {
 		return nil, 0, 0, err
 	}
-	sum, err := l.q().CountOnBudgetRegister(ctx, gen.CountOnBudgetRegisterParams{
-		Who: who, UserID: user, CategoryID: f.CategoryID, GroupID: f.GroupID, Uncategorized: uncategorized,
-	})
+	sum, err := l.q().CountOnBudgetRegister(ctx, p)
 	if err != nil {
 		return nil, 0, 0, err
 	}
@@ -129,6 +135,22 @@ func (l *Ledger) OnBudgetRegister(ctx context.Context, f RegisterFilter, page in
 		out[i] = toRegisterRow(gen.ListRegisterRow(r))
 	}
 	return out, int(sum.N), sum.Total, nil
+}
+
+func flag(b bool) int64 {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+// jsonList encodes ids as a JSON array, which the queries read with json_each.
+func jsonList[T int64 | string](ids []T) string {
+	if ids == nil {
+		return "[]"
+	}
+	b, _ := json.Marshal(ids)
+	return string(b)
 }
 
 // RegisterRow returns one transaction as its account's register shows it.
