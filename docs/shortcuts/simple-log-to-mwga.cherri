@@ -61,15 +61,21 @@ for item in accounts {
 const account = chooseFromList(@accountNames, "Account")
 
 // The picked account's budget's categories; hidden ones are left out, like in the budget.
+// "Let rules decide" first sends no category, so mwga's rules pick it.
 const accountParam = urlEncode("{account}")
 const categories = downloadURL("{serverURL}/api/v1/categories?visible=true&account={accountParam}", {"Authorization": "Bearer {apiToken}"})
 @categoryNames: array
+@categoryNames += "Let rules decide"
 for item in categories {
     const categoryEntry = getDictionary(@item)
     const categoryName = getValue(categoryEntry, "name")
     @categoryNames += categoryName
 }
 const category = chooseFromList(@categoryNames, "Category")
+@sentCategory = "{category}"
+if @sentCategory == "Let rules decide" {
+    @sentCategory = ""
+}
 
 // Prefilled with what was paid. Card payments are money out, so it is sent negative,
 // and left uncleared until it shows up on the statement.
@@ -77,7 +83,7 @@ const amount = prompt("Amount", "Number", @amountDefault)
 
 const response = jsonRequest("{serverURL}/api/v1/transactions", "POST", {
     "account": "{account}",
-    "category": "{category}",
+    "category": "{sentCategory}",
     "amount": "-{amount}",
     "payee": "{payee}",
     "cleared": false
