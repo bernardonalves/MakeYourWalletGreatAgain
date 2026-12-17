@@ -20,8 +20,8 @@ func TestDeleteAccountCommand(t *testing.T) {
 	}
 	defer conn.Close()
 	l := ledger.New(conn)
-	checking, _ := l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", OnBudget: true, StartingBalance: 10000})
-	broker, _ := l.CreateAccount(ctx, ledger.NewAccount{Name: "Old Broker", OnBudget: false})
+	checking, _ := l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", BudgetID: ledger.DefaultBudget, StartingBalance: 10000})
+	broker, _ := l.CreateAccount(ctx, ledger.NewAccount{Name: "Old Broker"})
 	if _, _, err := l.CreateTransaction(ctx, ledger.TxInput{AccountID: checking, Date: "2026-12-01", Amount: -500, TransferAccountID: broker}); err != nil {
 		t.Fatal(err)
 	}
@@ -96,7 +96,7 @@ func TestDeleteAccountCommandWithMoneyLeft(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Close()
-	if _, err := ledger.New(conn).CreateAccount(ctx, ledger.NewAccount{Name: "Old Loan", OnBudget: false, StartingBalance: 128973}); err != nil {
+	if _, err := ledger.New(conn).CreateAccount(ctx, ledger.NewAccount{Name: "Old Loan", StartingBalance: 128973}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := conn.Exec(`UPDATE accounts SET closed = 1 WHERE name = 'Old Loan'`); err != nil {
