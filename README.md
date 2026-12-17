@@ -8,7 +8,7 @@
 
 Folks, this is mwga. The greatest budgeting app in the history of budgeting apps, maybe ever. Self-hosted, server-first, and it replaces Actual Budget. Many people are saying it. Very smart people.
 
-Specs, beautiful specs: [phase 1](docs/specs/phase-1.md), [phase 2](docs/specs/phase-2.md).
+Specs, beautiful specs, one for every feature: [docs/specs](docs/specs/).
 
 ## Why mwga? We had a sync problem. A total disaster.
 
@@ -24,14 +24,14 @@ So we did something nobody thought was possible. One server. A very strong serve
 - **Your household, your people:** the main account adds everyone else, with a password that shows up once, and can reset it, rename them or switch them off. Say who every transaction was for, or Shared. And mwga remembers who typed it in, even when it came from the Shortcut. Total transparency.
 - **Cards:** every account can have its cards, and every card has its balance. Pay with a card and its balance goes down, all by itself. If the cards don't add up to the account, mwga tells you to look for the missing transaction. Nothing gets past us.
 - **Several budgets:** a household budget, a side-business budget, as many as you like, each with its own accounts and categories. Copy categories from one to another with a few ticks. Everything you have today lands in Default. Nobody has ever seen budgets like these.
-- **Combined view:** every on-budget transaction in one list, from every account. Tick any mix of people, whole groups and single categories (uncategorized too), and see the total. Edit right there. Incredible.
+- **Combined view:** every transaction of a budget in one list, from all its accounts. Tick any mix of people, whole groups and single categories (uncategorized too), and see the total. Edit right there. Incredible.
 - **Statistics:** every month as a beautiful Sankey. Income flows into your groups, your groups into categories, and what's left is Saved. Look at everyone, at shared money, or at one person. Many people are saying it's the most beautiful chart they've ever seen.
 - **Tracking budget:** budgeted, spent and balance for every category, every month. Rollover that actually rolls over, not like the other guys, where it quietly stopped after a year. Don't want to budget? Turn it off and just see what you spend in every category. Your choice. Total freedom.
 - **Edit everything in place:** tap a transaction, a budget amount, a category, and change it right there. No running around between pages. Very efficient.
 - **Import from Actual:** brings over accounts, categories, payees, transactions, budgets and rollovers, then checks every balance and every budget month against Actual. It has to say "0 mismatches". Got more than one Actual budget? Make a budget in mwga for each and import them one by one, from Settings > Budgets. Perfect import, totally perfect.
 - **One account at a time, from Actual's CSV:** export an account from its menu in Actual, then pick the file on the New account page, or in an account's settings to add what's new. Already there? Skipped. No duplicates. We don't do duplicates.
 - **On your iPhone:** install it from Safari's "Add to Home Screen". Bottom tabs: Accounts, Budget, Home, Add, Statistics. Settings is a button on Home. Home is the logo and one of the great quotes, a different one every time. Beautiful.
-- **Apple Shortcuts:** a JSON API with tokens, which everyone makes for themselves in Settings, no server access needed. Add a transaction without even opening the app. Tap your card, pick the account and category, done: [here's how](docs/iphone-shortcut.md). Trigger running late? Screenshot the payment in Wallet and share it; the shortcut reads the amount, the store and the date right off the picture. Incredible.
+- **Apple Shortcuts:** a JSON API with tokens, which everyone makes for themselves in Settings, no server access needed. Add a transaction without even opening the app. Tap your card, pick the account and the category (or let the rules decide), done: [here's how](docs/iphone-shortcut.md). Trigger running late? Screenshot the payment in Wallet and share it; the shortcut reads the amount, the store and the date right off the picture. Incredible.
 - **Embezzle and Bestow:** one tap blurs every amount on the screen. For when people are looking at your phone. And they are always looking, believe me. Bestow brings them back.
 - **Light and Dark:** both very beautiful, and it follows your phone until you choose.
 
