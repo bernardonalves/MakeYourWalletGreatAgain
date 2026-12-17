@@ -8,6 +8,7 @@ templ Settings(username string, admin bool) {
 		<ul class={ card + " mb-6 divide-y divide-navy-200 dark:divide-navy-800" }>
 			@settingsLink("/categories", "Categories")
 			@settingsLink("/payees", "Payees")
+			@settingsLink("/rules", "Rules")
 			if admin {
 				@settingsLink("/people", "People")
 				@settingsLink("/budgets", "Budgets")
