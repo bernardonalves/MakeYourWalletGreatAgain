@@ -67,7 +67,7 @@ Each entry records a choice, why it was made, and what it costs. Add one when yo
   - a `navy` scale around `#1F2638`;
   - the logo from `assets/mwga.png`;
   - the name "Make ur Wallet Great Again";
-  - login taglines, the README and some labels ("Embezzle", "Bestow") in a Trump-parody voice, with a parody disclaimer in the README.
+  - login taglines, the README and some labels ("Embezzle", "Bestow") in a Trump-parody voice, with parody disclaimers in the README (top, bottom, and "License and disclaimers", which says the MIT license grants no rights in the AI-generated caricature, and that deploying or using mwga accepts the disclaimers).
 - **Why:** the owner's branding.
 - **Cost:** keep the quotes unattributed so they read as parody, not as things he said.
 

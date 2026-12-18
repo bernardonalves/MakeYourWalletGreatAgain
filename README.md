@@ -6,6 +6,8 @@
 
 <p align="center"><b>Make ur Wallet Great Again.</b> It's huge. Really huge.</p>
 
+<p align="center"><sub>A parody. mwga is not affiliated with, endorsed by, or connected to Donald J. Trump or any campaign. The logo is an AI-generated caricature, and every quote is made up.</sub></p>
+
 Folks, this is mwga. The greatest budgeting app in the history of budgeting apps, maybe ever. Self-hosted, server-first, and it replaces Actual Budget. Many people are saying it. Very smart people.
 
 Specs, beautiful specs, one for every feature: [docs/specs](docs/specs/).
@@ -98,6 +100,17 @@ Setup, one time:
 2. Create a token for `release-bot` (its User settings, Applications) with the `write:package` scope, and add it to this repository as an Actions secret named `RELEASE_TOKEN`.
 3. The tag and the release are created with the workflow's own `GITEA_TOKEN`, so the bot needs no access to this repository.
 4. The runner needs the Docker socket in job containers (act_runner mounts it by default) and must run jobs as root (the default runner images do), because the workflows install mise and, if it's missing, `jq`.
+
+## License and disclaimers
+
+The code is [MIT](LICENSE). The logo and the app icons (`assets/mwga.png`, `internal/web/static/*.png`) are an AI-generated parody caricature of a public figure, there only as mwga's look: the license covers the code and grants no rights in anyone's name or likeness.
+
+By deploying or using mwga, you confirm that you have read and accept these disclaimers:
+
+- **Parody:** mwga, its name, logo, taglines and labels are parody. It is not affiliated with, endorsed by, or connected to Donald J. Trump or any campaign, and every quote is made up.
+- **No warranty:** mwga is provided as is, without warranty of any kind, as the [MIT license](LICENSE) says.
+- **Not financial advice:** mwga records and adds up what you enter. Nothing it shows is financial, tax or legal advice.
+- **Your instance, your data:** whoever deploys mwga runs it, secures it and backs up its data. The authors never see that data and aren't responsible for it.
 
 ---
 

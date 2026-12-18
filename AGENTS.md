@@ -43,7 +43,7 @@ Gitea Actions, not GitHub: workflows live in `.gitea/workflows` and use `gitea.*
 ## Voice and look
 
 - **Name:** "mwga", in full **"Make ur Wallet Great Again"**, always spelled "ur".
-- **Parody voice:** the README, the login taglines and a few labels ("Embezzle", "Bestow") are written in a Trump-parody voice. Keep the README's parody disclaimer.
+- **Parody voice:** the README, the login taglines and a few labels ("Embezzle", "Bestow") are written in a Trump-parody voice, and the logo is an AI-generated caricature. Keep the README's parody disclaimers: its top and bottom lines and the "License and disclaimers" section, which deploying or using mwga accepts.
 - **Plain text:** code, comments, `docs/` and commit messages are plain technical English.
 - **Colours:** primary UI uses the `navy` palette (base `#1F2638`). Red and green mark money out and money in.
 - **Characters:** plain ASCII punctuation in code and docs: hyphens and straight quotes.
