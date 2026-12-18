@@ -21,8 +21,9 @@ Status: phases 1 (ledger, API, importer) and 2 (tracking budget), cards ([docs/s
    - `mise run check-generated`
    - `mise run coverage` (70% minimum)
 
-   Also run `mise run test-race` when you touch goroutines or shared state; CI can't run it.
-4. Work on a branch and commit at each working step. Commit subjects are imperative sentences ("Add X", "Shortcut: leave card payments uncleared"). `master` is the main branch. Push only when the owner asks.
+   Also run `mise run test-race` when you touch goroutines or shared state; only GitHub's CI runs it.
+4. **`master` is public:** every push to it is mirrored to GitHub (decision 34). Commits must not name private hosts, organizations or accounts, or carry personal data; those live in Gitea's Actions variables and secrets.
+5. Work on a branch and commit at each working step. Commit subjects are imperative sentences ("Add X", "Shortcut: leave card payments uncleared"). `master` is the main branch. Push only when the owner asks.
 
 ## Code rules
 
@@ -38,7 +39,11 @@ Status: phases 1 (ledger, API, importer) and 2 (tracking budget), cards ([docs/s
 
 ## CI
 
-Gitea Actions, not GitHub: workflows live in `.gitea/workflows` and use `gitea.*` contexts. The only action is the short form `actions/checkout@v6`; every other step is shell plus mise tasks. The runner is an arm64 Raspberry Pi with network and kernel limits, listed in `docs/operations.md`.
+One set of workflows in `.github/workflows` (`ci.yml`, `release.yml`, `mirror.yml`) runs on both the private Gitea and GitHub (decision 34). Never add a `.gitea/workflows` folder: Gitea would run it instead.
+- **Contexts:** use `github.*` and `secrets.GITHUB_TOKEN`, which Gitea provides too. Private names come from `vars` and `secrets`, set only in Gitea.
+- **Differences:** a step that must differ checks `GITHUB_SERVER_URL` (`https://github.com` on GitHub). `test-race` runs on GitHub only, and `mirror.yml` on Gitea only.
+- **Gitea's runner** is an arm64 Raspberry Pi with network and kernel limits, listed in `docs/operations.md`.
+- **Steps:** the only actions are the short-form `actions/checkout@v6` and, in the release, Docker's official `docker/setup-buildx-action`, `docker/login-action` and `docker/build-push-action` (decision 35). Every other step is shell plus mise tasks, including the release itself, one call to the releases API that both places share.
 
 ## Voice and look
 

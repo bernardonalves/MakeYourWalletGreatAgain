@@ -1,0 +1,31 @@
+name: Mirror
+
+# On the private Gitea only: pushes master, and nothing else, to the public GitHub
+# repository. No other branches and no tags, so GitHub keeps its own releases. It
+# runs on every push, docs too; GitHub's CI checks what arrives. A push GitHub
+# refuses (master moved there) fails here instead of overwriting it.
+on:
+  push:
+    branches: [master]
+
+jobs:
+  mirror:
+    if: ${{ github.server_url != 'https://github.com' }}
+    runs-on: ubuntu-latest
+    env:
+      # Set in the Gitea repository's Actions settings (docs/operations.md). The
+      # token needs Contents and Workflows write on the GitHub repository, since
+      # commits can change .github/workflows.
+      MIRROR_REPO: ${{ vars.MIRROR_REPO }}
+      MIRROR_TOKEN: ${{ secrets.MIRROR_TOKEN }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Push master to GitHub
+        run: |
+          if [ -z "$MIRROR_REPO" ] || [ -z "$MIRROR_TOKEN" ]; then
+            echo "No MIRROR_REPO variable or MIRROR_TOKEN secret: nothing to mirror"; exit 0
+          fi
+          git push "https://x-access-token:${MIRROR_TOKEN}@github.com/${MIRROR_REPO}.git" HEAD:refs/heads/master

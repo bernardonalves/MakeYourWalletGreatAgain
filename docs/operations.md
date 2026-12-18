@@ -1,6 +1,8 @@
 # Operations
 
-How to deploy, back up, upgrade, run CI and release. First-time setup (running the image, creating users and tokens, the one-time release setup) is in the [README](../README.md); this file covers the work after that, plus what to do when CI breaks.
+How to deploy, back up, upgrade, run CI and release. First-time setup (running the image, creating users and tokens) is in the [README](../README.md); this file covers the work after that, the one-time CI setup, and what to do when CI breaks.
+
+mwga lives in two places (decision 34): a private Gitea, where it is developed and released for the household, and a public GitHub repository that Gitea mirrors `master` to. Both run the same workflows from `.github/workflows`; where they differ, a workflow checks `GITHUB_SERVER_URL`.
 
 ## Back up
 
@@ -32,53 +34,79 @@ docker exec mwga /mwga delete-account "Old Broker" --yes
 ## Upgrade
 
 1. Back up (above).
-2. `docker pull git.example.com/example/mwga:<version>`
+2. `docker pull ghcr.io/bernardonalves/mwga:<version>`, or the image from your Gitea's registry.
 3. Recreate the container with the same `/data` volume and environment.
 
 Migrations run on every start (goose, embedded in the binary). If one fails, `serve` exits with the error, and the database keeps its previous schema, since each migration runs in a transaction. `/mwga version` prints the running version.
 
-## CI runner
+## Gitea: one-time setup
 
-Every workflow runs on `raspi_runner_global`, so each of its limits shapes `.gitea/workflows`:
+In the repository's Settings, Actions:
+
+| Name | Kind | Value |
+|---|---|---|
+| `IMAGE_OWNER` | variable | the organization that owns the image: Gitea lets only the owner write a user account's packages ([decision 17](decisions.md)) |
+| `REGISTRY_USER` | variable | the account that pushes the image; its team in that organization needs **Packages: Write** |
+| `RELEASE_TOKEN` | secret | a token of `REGISTRY_USER` with the `write:package` scope |
+| `MIRROR_REPO` | variable | the GitHub repository, as `owner/name` |
+| `MIRROR_TOKEN` | secret | a GitHub fine-grained token for that one repository with **Contents** and **Workflows** read and write (pushes can change `.github/workflows`) |
+
+Without the two mirror settings, `mirror.yml` does nothing. Names can't start with `GITHUB_` or `GITEA_`: both platforms keep those for themselves. The tag and release use the workflow's automatic `GITEA_TOKEN`.
+
+## GitHub: one-time setup
+
+Nothing to add: the workflows use the automatic `GITHUB_TOKEN`. After the first release, open the `mwga` package (the profile's Packages tab), **Package settings**, and make it **public**, so `docker pull` works without logging in.
+
+## Gitea CI runner
+
+On Gitea every workflow runs on `raspi_runner_global`, so each of its limits shapes `.github/workflows`:
 
 | Fact | Consequence |
 |---|---|
 | arm64 Raspberry Pi, Alpine host; jobs run in `docker.gitea.com/runner-images:ubuntu-latest` as root | Workflows install mise themselves (`curl https://mise.run`); `jq` and `docker` are already there. |
-| It cannot reach gitea.com | Use the short form `actions/checkout@v6`. Write every other step as shell plus `mise run <task>`. |
-| The kernel has a 39-bit address space | `go test -race` fails ("unsupported VMA range"). The race detector is the local `mise run test-race` task only. |
+| It cannot reach gitea.com | Use short-form actions, which it fetches from github.com: `actions/checkout@v6` and Docker's official actions in the release (decision 35). Write every other step as shell plus `mise run <task>`. |
+| The kernel has a 39-bit address space | `go test -race` fails ("unsupported VMA range"). Gitea CI leaves it out; GitHub CI runs `mise run test-race`. |
 | BuildKit fails pulling `gcr.io` over IPv6 | Base images come from Docker Hub only. The final image is `FROM scratch`. |
 | The Docker socket is mounted into jobs | The release builds multi-arch images with a `docker-container` buildx builder, removed at the end. |
 
 ## Reading CI results
 
-With the `tea` CLI logged in to git.example.com:
+On Gitea, with the `tea` CLI logged in to your Gitea and `<repo>` as `owner/name`:
 
 ```sh
-tea api '/repos/<owner>/<repo>/actions/runs?limit=5' | jq -r '.workflow_runs[] | "\(.id) \(.path) \(.status) \(.conclusion) \(.head_sha[0:7])"'
-tea api /repos/<owner>/<repo>/actions/runs/<run>/jobs | jq -r '.jobs[] | .id, (.steps[] | "  \(.name): \(.conclusion)")'
-tea api /repos/<owner>/<repo>/actions/jobs/<job>/logs > job.log
+tea api '/repos/<repo>/actions/runs?limit=5' | jq -r '.workflow_runs[] | "\(.id) \(.path) \(.status) \(.conclusion) \(.head_sha[0:7])"'
+tea api /repos/<repo>/actions/runs/<run>/jobs | jq -r '.jobs[] | .id, (.steps[] | "  \(.name): \(.conclusion)")'
+tea api /repos/<repo>/actions/jobs/<job>/logs > job.log
+```
+
+On GitHub, with the `gh` CLI:
+
+```sh
+gh run list --limit 5
+gh run view <run> --log-failed
 ```
 
 ## Release
 
-1. Check that CI is green for the commit on `master`. A commit that only changed docs has no CI run of its own; the last code commit's run counts.
-2. Actions tab, **Release**, **Run workflow**, enter the version (`v1.2.3`, one higher than the last tag).
-3. Check the result: the release page lists the image, and `docker pull git.example.com/example/mwga:<version without v>` works.
+The two places number their releases on their own: Gitea's tags never reach GitHub, and GitHub's start at v1.0.0.
 
-What the release relies on:
-- **Image owner:** the image is owned by the `Example` organization, because Gitea only lets the owner write a user account's packages ([decision 17](decisions.md)).
-- **Registry login:** `release-bot` logs in with `RELEASE_TOKEN`, which must be the bot's own token with `write:package`.
-- **Team permission:** the bot's org team (`Deployers`) needs **Packages: Write**.
-- **Tag and release:** created with the workflow's automatic `GITEA_TOKEN`.
+1. Check that CI is green for the commit on `master`. A commit that only changed docs has no CI run of its own; the last code commit's run counts.
+2. Actions tab, **Release**, **Run workflow**, enter the version (`v1.2.3`, one higher than that place's last tag).
+3. Check the result: the release page lists the image, and `docker pull` of it works.
+
+What a Gitea release relies on: the variables and secret in "Gitea: one-time setup", with `REGISTRY_USER`'s team allowed to write the organization's packages. A GitHub release relies only on the workflow's `packages: write` permission.
 
 ## When a release fails
 
 | Log line | Cause | Fix |
 |---|---|---|
-| `401 Unauthorized: reqPackageAccess` on a blob upload, after `Login Succeeded` | The account that logged in may not write the image owner's packages. Either the token belongs to another account than `REGISTRY_USER`, the token lacks `write:package`, or the bot's team lacks Packages: Write. | In Gitea, open the token list in `release-bot`'s Settings, Applications: the token must be there, with package Read and Write. Then check the team's permissions in the org. |
+| Gitea: `401 Unauthorized: reqPackageAccess` on a blob upload, after `Login Succeeded` | The account that logged in may not write the image owner's packages. Either the token belongs to another account than `REGISTRY_USER`, the token lacks `write:package`, or that account's team lacks Packages: Write. | In Gitea, open the token list in `REGISTRY_USER`'s Settings, Applications: the token must be there, with package Read and Write. Then check the team's permissions in the organization. |
+| Gitea: `Set the IMAGE_OWNER and REGISTRY_USER variables...` | A setting from "Gitea: one-time setup" is missing. | Add it in the repository's Settings, Actions. |
 | `network is unreachable` pulling from `gcr.io` | The runner's IPv6 route (see CI runner). | Use a Docker Hub base image. |
 | `Tag vX.Y.Z already exists` | The version was released before. | Release the next version. |
 | `Job cancelled` / `context canceled` in the middle of a step | Someone cancelled the run, or the runner restarted. | Run it again. |
-| 403 or 404 from `/releases` in the last step | The workflow token may not create releases here. | Give `release-bot` Write access to the repository, add the `write:repository` scope to its token, and use `RELEASE_TOKEN` in that step. |
+| Gitea: 403 or 404 from `/releases` in the last step | The workflow token may not create releases here. | Give `REGISTRY_USER` Write access to the repository, add the `write:repository` scope to its token, and use `RELEASE_TOKEN` in that step. |
+| Gitea mirror: `rejected` or `non-fast-forward` | `master` on GitHub has commits Gitea doesn't. | Bring them into Gitea (or drop them on GitHub), then push again. Never force-push over GitHub's `master`. |
+| Gitea mirror: `refusing to allow ... to create or update workflow` | The GitHub token lacks Workflows write. | Give `MIRROR_TOKEN` Workflows read and write. |
 
 A failure after the image push leaves the image in the registry with no tag or release. Running the release again with the same version pushes the image again and finishes the job.

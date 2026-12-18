@@ -54,7 +54,7 @@ The same checks CI runs. You can run them yourself, nobody has to tell you:
 | `mise run lint` | golangci-lint (`.golangci.yml`): vet, staticcheck, errcheck, gofmt and more. Very strict |
 | `mise run check-generated` | Regenerates the code and the CSS, fails if any committed file changes |
 | `mise run coverage` | Tests, fails below `COVERAGE_MIN` (70%) of hand-written code |
-| `mise run test-race` | Tests with the race detector. Not in CI: the Raspberry Pi runner's kernel can't run it. Sad! |
+| `mise run test-race` | Tests with the race detector. GitHub's CI runs it; the Raspberry Pi runner's kernel can't. Sad! |
 
 Before you touch the code, read [AGENTS.md](AGENTS.md). It has the rules, and it points to the architecture, the decisions and the operations runbook in `docs/`. Tremendous documentation. People say it's the best documentation they've ever seen.
 
@@ -63,7 +63,7 @@ Before you touch the code, read [AGENTS.md](AGENTS.md). It has the rules, and it
 Built from scratch. Literally `FROM scratch`. No operating system, no shell, nothing to attack. Just the binary, with the time zones baked right in. About 6 megabytes. People can't believe how small it is. Data lives in `/data`.
 
 ```sh
-docker run -d --name mwga -p 8080:8080 -v mwga-data:/data git.example.com/example/mwga:latest
+docker run -d --name mwga -p 8080:8080 -v mwga-data:/data ghcr.io/bernardonalves/mwga:latest
 docker exec -it mwga /mwga create-user <username>
 docker exec mwga /mwga create-token <username> iphone-shortcuts   # optional: users can also make their own in Settings > API tokens
 docker exec mwga /mwga rename-user <old> <new>                     # any user, the admin included
@@ -73,6 +73,8 @@ docker exec mwga /mwga delete-account <name>                       # a closed of
 docker cp actual-export.zip mwga:/data/actual-export.zip
 docker exec mwga /mwga import-actual /data/actual-export.zip
 ```
+
+Rather build it yourself? `docker build -t mwga .` and run `mwga` instead of the `ghcr.io` name. Same tiny image.
 
 Put it behind a TLS proxy that forwards the `Host` header. Set `TZ` (for example `-e TZ=Europe/Lisbon`) so "today" and the current budget month are your today, not somebody else's.
 
@@ -87,19 +89,15 @@ mise exec -- go build -o mwga ./cmd/mwga     # cross-compile with GOOS=linux GOA
 
 Environment: `MWGA_DB` (default `./mwga.db`), `MWGA_ADDR` (default `127.0.0.1:8080`; the image uses `0.0.0.0:8080`), `MWGA_DEV=1` for plain-http development.
 
-## CI and releases, Gitea Actions, the best actions
+## CI and releases, the best actions
 
-The workflows live in `.gitea/workflows`:
+mwga lives in two places. A private Gitea, where it's developed and released for one household, and this public GitHub repository, which gets `master` from Gitea on every push. The same workflows in `.github/workflows` run on both. One set, two places. Nobody thought it was possible:
 
-- `ci.yml` lints, checks the generated files and runs the tests, in one job, on every push to `master` and every pull request. Every single one, except the ones that only touch docs.
-- `release.yml` runs when you say so: Actions tab, "Release", enter a version like `v0.1.0`. It pushes `git.example.com/example/mwga:<version>` and `:latest` for linux/amd64 and linux/arm64, then creates the `v0.1.0` tag and a Gitea release with everything that changed since the last one. Lint and Test already ran on the push, so it doesn't waste time doing them twice. A beautiful release.
+- `ci.yml` lints, checks the generated files and runs the tests on every push to `master` and every pull request, except the ones that only touch docs. GitHub runs the race detector too.
+- `release.yml` runs when you say so: Actions tab, "Release", enter a version like `v1.0.0`. It pushes the image for linux/amd64 and linux/arm64 (`ghcr.io/<owner>/mwga` on GitHub, the Gitea registry on Gitea), then creates the tag and the release. Lint and tests already ran on the push, so it doesn't do them twice. A beautiful release.
+- `mirror.yml` runs on Gitea only, and pushes `master` to GitHub.
 
-Setup, one time:
-
-1. The image lives under the `Example` organization, pushed by `release-bot`. Gitea only lets the owner write packages in a user account, so it can't go under a user account. In the organization, the bot's team (`Deployers`) needs **Packages: Write**.
-2. Create a token for `release-bot` (its User settings, Applications) with the `write:package` scope, and add it to this repository as an Actions secret named `RELEASE_TOKEN`.
-3. The tag and the release are created with the workflow's own `GITEA_TOKEN`, so the bot needs no access to this repository.
-4. The runner needs the Docker socket in job containers (act_runner mounts it by default) and must run jobs as root (the default runner images do), because the workflows install mise and, if it's missing, `jq`.
+Setup, one time: on GitHub, nothing but making the package public after the first release; on Gitea, a few Actions variables and secrets. Both are in [docs/operations.md](docs/operations.md). Pull requests are welcome here; they land through Gitea, so the mirror keeps working.
 
 ## License and disclaimers
 

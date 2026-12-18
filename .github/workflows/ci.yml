@@ -1,0 +1,57 @@
+name: CI
+
+# Runs on both places: GitHub, and the private Gitea, which reads .github/workflows
+# because there is no .gitea/workflows (decision 34). Docs alone skip it.
+on:
+  push:
+    branches: [master]
+    paths-ignore:
+      - "docs/**"
+      - "**.md"
+  pull_request:
+    paths-ignore:
+      - "docs/**"
+      - "**.md"
+
+permissions:
+  contents: read
+
+jobs:
+  # One job, so the Gitea runner (a Raspberry Pi) compiles the dependencies once for
+  # lint and tests instead of twice at the same time.
+  ci:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      # On GitHub the token lets mise download the pinned tools without hitting rate
+      # limits. Gitea hands out its own token under the same name, which github.com
+      # would refuse, so mise only gets it on GitHub.
+      - name: Install mise and the tools pinned in mise.toml
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ "$GITHUB_SERVER_URL" = "https://github.com" ]; then export MISE_GITHUB_TOKEN="$TOKEN"; fi
+          curl -fsSL https://mise.run | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          "$HOME/.local/bin/mise" trust --yes
+          "$HOME/.local/bin/mise" install
+
+      - name: golangci-lint (vet, staticcheck, errcheck, gofmt, ...)
+        run: mise run lint
+
+      # The rest run even when lint fails, so one run reports everything.
+      - name: Generated code and CSS are committed and current
+        if: ${{ !cancelled() }}
+        run: mise run check-generated
+
+      # The minimum lives in mise.toml (COVERAGE_MIN), so it is the same locally.
+      - name: Tests with a coverage minimum
+        if: ${{ !cancelled() }}
+        run: mise run coverage
+
+      # The Raspberry Pi's kernel has a 39-bit address space, too small for the race
+      # detector, so only GitHub runs it.
+      - name: Tests with the race detector
+        if: ${{ !cancelled() && github.server_url == 'https://github.com' }}
+        run: mise run test-race

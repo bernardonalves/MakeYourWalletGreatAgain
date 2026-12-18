@@ -88,6 +88,7 @@ Each entry records a choice, why it was made, and what it costs. Add one when yo
   - the only action is the short-form `actions/checkout@v6` (the runner can't reach gitea.com);
   - every other step is shell plus mise tasks, so CI runs exactly what developers run.
 - **Why:** the code lives on Gitea, not GitHub.
+- **Superseded** by decision 34: the workflows moved to `.github/workflows`, use `github.*` contexts, and run on both Gitea and GitHub. Shell plus mise tasks stay; decision 35 adds Docker's official actions to `actions/checkout@v6`.
 
 ## 15. CI coverage minimum, no race detector in CI (2026-12-07)
 
@@ -100,10 +101,10 @@ Each entry records a choice, why it was made, and what it costs. Add one when yo
 - **Why:** the runner's BuildKit fails pulling `gcr.io` (distroless) over IPv6 without falling back; `scratch` needs no pull and is smaller. mwga never calls out over TLS, so no CA certificates are needed.
 - **Cost:** if mwga ever makes outbound HTTPS calls, CA certificates have to be added.
 
-## 17. Release image in the Example organization, pushed by release-bot (2026-12-07)
+## 17. Gitea release image in an organization, pushed by a bot account (2026-12-07)
 
 - **Decision:**
-  - the release pushes `git.example.com/example/mwga`, logging in as `release-bot` with `RELEASE_TOKEN`;
+  - the Gitea release pushes `<gitea host>/<organization>/mwga`, logging in as a bot account with `RELEASE_TOKEN`; the organization and the account are Actions variables (decision 34);
   - the workflow's own token creates the tag and release;
   - the release doesn't re-run lint and tests (they run on every push).
 - **Why:** Gitea lets only the owner write a *user's* packages (`determineAccessMode` in Gitea's `services/context/package.go`). An organization grants package write per team; the bot's team needs Packages: Write.
@@ -229,4 +230,28 @@ Each entry records a choice, why it was made, and what it costs. Add one when yo
   - no automatic category learning: Make a rule turns a transaction into a rule in one tap instead;
   - a rule's category belongs to one budget, and the rule sets nothing in other budgets' accounts;
   - payees, categories and accounts a rule uses can't be deleted without changing the rule first (accounts deleted with `delete-account` take their rules along).
+
+## 34. Public on GitHub, mirrored from a private Gitea (2026-12-18)
+
+- **Decision:**
+  - Gitea stays where mwga is developed and released for the household, with CI on the Raspberry Pi; `mirror.yml` pushes `master`, and only `master`, to the public GitHub repository on every push;
+  - one set of workflows in `.github/workflows` runs on both: Gitea reads that folder because there is no `.gitea/workflows` (it uses the first of the two that exists, `WorkflowDirs` in Gitea's `modules/setting/actions.go`), and Gitea hands out its token as `secrets.GITHUB_TOKEN` too. Where the two differ, the workflow checks `GITHUB_SERVER_URL`: the race detector runs on GitHub only, the release picks `ghcr.io` or the Gitea registry, and the mirror runs on Gitea only;
+  - each place releases on its own: images on `ghcr.io` and versions from v1.0.0 on GitHub, the Gitea registry on Gitea; Gitea's tags never go to GitHub;
+  - private names (hosts, organization, accounts) live in Gitea Actions variables and secrets, never in the repository, and commits use the GitHub noreply address; the history was rewritten once, before publishing, to remove them.
+- **Why:** open the code without opening the household's infrastructure, and keep the Pi's CI and the private registry.
+- **Cost:**
+  - a `.gitea/workflows` folder must never come back: Gitea would run it and ignore `.github/workflows`;
+  - the workflows branch on the platform in a few places, so a change has to work on both;
+  - Gitea's built-in push mirror can't be used: it pushes every tag and, in mirror mode, deletes tags that exist only on GitHub (`services/mirror/mirror_push.go`);
+  - everything pushed to `master` is public within minutes, docs included;
+  - changes made on GitHub (a merged pull request) have to come into Gitea first, or the next mirror push is refused.
+
+## 35. Docker's official actions build the release image (2026-12-18)
+
+- **Decision:** the release builds and pushes the image with `docker/setup-buildx-action@v3`, `docker/login-action@v3` and `docker/build-push-action@v6`, on both GitHub and Gitea. The tag and the release stay one `curl` call to the releases API. `docker/metadata-action` isn't used: the workflow sets the two tags and four labels itself.
+- **Why:** Docker maintains these actions, they replace the hand-written builder, login and build commands, and they work on Gitea's runner too (Gitea's own runner builds its images with `build-push-action`). No release action works on both: `softprops/action-gh-release` is GitHub's, `gitea-release-action` is Gitea's and lives on gitea.com, which the runner can't reach; the shared API call needs neither.
+- **Cost:**
+  - three third-party actions the release depends on, pinned by major version;
+  - `metadata-action` would read the repository through the platform's API, which Gitea may not answer like GitHub, so its labels are written by hand;
+  - `build-push-action`'s build summary uses GitHub's artifact service, so it is switched off on Gitea.
 

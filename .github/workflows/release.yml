@@ -1,0 +1,112 @@
+name: Release
+
+# Run by hand from the Actions tab, on GitHub or on the private Gitea. It pushes a
+# multi-arch image with Docker's official actions, then creates the tag and the
+# release through the releases API, which Gitea copies from GitHub. The two places
+# number their releases on their own (GitHub from v1.0.0); tags are never mirrored.
+# CI runs on every push, so lint and tests are not repeated here.
+#
+#   GitHub: ghcr.io/<owner>/mwga, with the automatic token (packages: write).
+#   Gitea:  <gitea host>/<IMAGE_OWNER>/mwga. Gitea lets only the owner write a user's
+#           packages, so the image goes to an organization; REGISTRY_USER pushes it
+#           with RELEASE_TOKEN (docs/operations.md, "Gitea: one-time setup").
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to release, like v1.0.0
+        required: true
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ github.event.inputs.version }}
+      IMAGE_OWNER: ${{ vars.IMAGE_OWNER }}
+      REGISTRY_USER: ${{ vars.REGISTRY_USER }}
+      HAS_RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN != '' }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Check the version and tag, and pick the registry
+        id: target
+        run: |
+          if ! echo "$VERSION" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "Version must look like v1.2.3, got '$VERSION'"; exit 1
+          fi
+          if git rev-parse -q --verify "refs/tags/$VERSION" >/dev/null; then
+            echo "Tag $VERSION already exists"; exit 1
+          fi
+          if [ "$GITHUB_SERVER_URL" = "https://github.com" ]; then
+            registry=ghcr.io owner="${GITHUB_REPOSITORY%%/*}" user="$GITHUB_ACTOR" api=https://api.github.com
+          else
+            if [ -z "$IMAGE_OWNER" ] || [ -z "$REGISTRY_USER" ] || [ "$HAS_RELEASE_TOKEN" != "true" ]; then
+              echo "Set the IMAGE_OWNER and REGISTRY_USER variables and the RELEASE_TOKEN secret (docs/operations.md)"; exit 1
+            fi
+            registry="${GITHUB_SERVER_URL#*://}" owner="$IMAGE_OWNER" user="$REGISTRY_USER" api="$GITHUB_SERVER_URL/api/v1"
+          fi
+          # Always "mwga", whatever the repository is called (on GitHub it is MakeYourWalletGreatAgain).
+          image=$(echo "$registry/$owner/mwga" | tr '[:upper:]' '[:lower:]')
+          {
+            echo "registry=$registry"
+            echo "username=$user"
+            echo "image=$image"
+            echo "api=$api"
+            echo "version=${VERSION#v}"
+          } >> "$GITHUB_OUTPUT"
+          command -v jq >/dev/null || (apt-get update -q && apt-get install -yq jq)
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ steps.target.outputs.registry }}
+          username: ${{ steps.target.outputs.username }}
+          password: ${{ github.server_url == 'https://github.com' && secrets.GITHUB_TOKEN || secrets.RELEASE_TOKEN }}
+
+      - name: Build and push the image (linux/amd64, linux/arm64)
+        uses: docker/build-push-action@v6
+        env:
+          # The build summary goes through GitHub's artifact service, so only GitHub keeps it.
+          DOCKER_BUILD_SUMMARY: ${{ github.server_url == 'https://github.com' }}
+          DOCKER_BUILD_RECORD_UPLOAD: ${{ github.server_url == 'https://github.com' }}
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          build-args: VERSION=${{ github.event.inputs.version }}
+          tags: |
+            ${{ steps.target.outputs.image }}:${{ steps.target.outputs.version }}
+            ${{ steps.target.outputs.image }}:latest
+          labels: |
+            org.opencontainers.image.version=${{ github.event.inputs.version }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.licenses=MIT
+
+      - name: Create the tag and the release
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE: ${{ steps.target.outputs.image }}
+          API: ${{ steps.target.outputs.api }}
+        run: |
+          previous=$(git describe --tags --abbrev=0 2>/dev/null || true)
+          if [ -n "$previous" ]; then
+            changes=$(git log --no-merges --pretty='- %s' "$previous"..HEAD)
+          else
+            changes="The first release here."
+          fi
+          body=$(printf '## Image\n\n```\ndocker pull %s:%s\n```\n\n## Changes\n\n%s\n' "$IMAGE" "${VERSION#v}" "$changes")
+          jq -n --arg tag "$VERSION" --arg sha "$GITHUB_SHA" --arg body "$body" \
+            '{tag_name: $tag, target_commitish: $sha, name: $tag, body: $body}' |
+          curl -fsS -X POST "$API/repos/$GITHUB_REPOSITORY/releases" \
+            -H "Authorization: token $TOKEN" \
+            -H "Content-Type: application/json" \
+            --data @- >/dev/null
+          echo "Released $VERSION: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$VERSION"
