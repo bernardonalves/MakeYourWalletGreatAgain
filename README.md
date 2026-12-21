@@ -25,6 +25,7 @@ So we did something nobody thought was possible. One server. A very strong serve
 - **Reconcile:** type what each card's app (or the bank) shows. If mwga agrees, every transaction gets cleared and locked, and a locked transaction stays exactly as it was until you unlock it. Nobody can touch it. Not even you. Very secure, the most secure.
 - **Your household, your people:** the main account adds everyone else, with a password that shows up once, and can reset it, rename them or switch them off. Say who every transaction was for, or Shared. And mwga remembers who typed it in, even when it came from the Shortcut. Total transparency.
 - **Cards:** every account can have its cards, and every card has its balance. Pay with a card and its balance goes down, all by itself. Move money from one card to another, and mwga does the math. The best math. If the cards don't add up to the account, mwga tells you to look for the missing transaction. Nothing gets past us.
+- **Interest:** tell mwga what the account pays (TANB) and what the tax man takes, daily or monthly, and every morning at 05:00 it adds the interest by itself. Server was off? It catches up. Never pays a day twice. Your money makes money, and you do nothing. The best kind of nothing.
 - **Several budgets:** a household budget, a side-business budget, as many as you like, each with its own accounts and categories. Copy categories from one to another with a few ticks. Everything you have today lands in Default. Nobody has ever seen budgets like these.
 - **Combined view:** every transaction of a budget in one list, from all its accounts. Tick any mix of people, whole groups and single categories (uncategorized too), and see the total. Edit right there. Incredible.
 - **Statistics:** every month as a beautiful Sankey. Income flows into your groups, your groups into categories, and what's left is Saved. Look at everyone, at shared money, or at one person. Many people are saying it's the most beautiful chart they've ever seen.
@@ -76,7 +77,7 @@ docker exec mwga /mwga import-actual /data/actual-export.zip
 
 Rather build it yourself? `docker build -t mwga .` and run `mwga` instead of the `ghcr.io` name. Same tiny image.
 
-Put it behind a TLS proxy that forwards the `Host` header. Set `TZ` (for example `-e TZ=Europe/Lisbon`) so "today" and the current budget month are your today, not somebody else's.
+Put it behind a TLS proxy that forwards the `Host` header. Set `TZ` (for example `-e TZ=Europe/Lisbon`) so "today", the current budget month and the 05:00 interest run are on your time, not somebody else's.
 
 ## Run the binary
 

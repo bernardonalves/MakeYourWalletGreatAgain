@@ -16,6 +16,16 @@ docker start mwga
 
 To restore, stop mwga and copy the files back into the volume.
 
+## Interest that didn't show up
+
+mwga adds interest when it starts and every day at 05:00 in the container's `TZ` (UTC without it). When a run fails, the account's **Account Settings** button gets an amber dot, and the log says why:
+
+```sh
+docker logs mwga 2>&1 | grep "adding interest failed"
+```
+
+Once the cause is fixed, press **Add missing interest** in that account's settings, restart mwga, or wait for the next 05:00: each adds everything missing, with its own dates, and never a day twice.
+
 ## Delete an old account
 
 `delete-account` permanently deletes a closed off-budget account, with its cards and transactions. Without `--yes` it only shows what would go:

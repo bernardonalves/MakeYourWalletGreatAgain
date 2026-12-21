@@ -96,8 +96,8 @@ func ParsePercent(s string) (int64, error)              // "2,5" and "2.125" -> 
 - **Inserting** goes through the same code as `CreateTransaction`, split so it can run inside an open database transaction. Rules, validation and card balances work as for any other transaction.
 - **The sums** use `math/big`, never floats.
 - **Turning it on:** daily starts with today. Monthly starts with the 1st of the current month, since the bank pays the whole month. Neither goes back to a day already counted, so off and on again never pays twice.
-- **Saving while on:** the days up to yesterday are counted with the old values first, then the new values are stored.
-- **Turning it off:** what was counted but not paid is dropped. The confirmation says so.
+- **Saving while on:** finished periods are paid and, when the rate, tax, year or schedule changed, the days up to yesterday are counted with the old values first. Then the new values are stored.
+- **Turning it off:** what was counted but not paid is dropped. The form says so before saving.
 - **Validation:** TANB above 0 and up to 100, tax from 0 to 100, up to three decimals, both required (an empty tax is refused, never read as 0); the category must belong to the account's budget, the card to the account.
 
 ## Server (`cmd/mwga/serve.go`)
@@ -110,7 +110,7 @@ A goroutine calls `PayInterest` at start and every day at 05:00, logs errors, an
   - **This account earns interest:** a checkbox; the fields show only while it is ticked (CSS, no script).
   - **Fields:** Paid (Daily, Monthly), TANB %, Withholding tax % (starts empty, with the hint "0 if you're exempt"), Days in the year (365, the default, or 360), Category (on budget only) and Card (only with cards).
   - **Save** (`POST /accounts/{id}/interest`) re-renders `#register`. An error returns 422 with the dialog open and the typed values kept.
-  - **Status line**, while it is on: `Up to date: counted through 2026-12-20`. When a period has ended and the 05:00 run after it has passed without counting it: `Interest is missing since 2026-12-18`, with an **Add missing interest** button. Between midnight and 05:00 nothing is missing yet.
+  - **Status line**, while it is on: `Up to date. The next interest is dated 2026-12-21, added at 05:00 the day after.` When a period has ended and the 05:00 run after it has passed without counting it: `Interest is missing since 2026-12-18`, with an **Add missing interest** button. Between midnight and 05:00 nothing is missing yet.
   - **Add missing interest** (`POST /accounts/{id}/interest/run`) runs `PayAccountInterest` with the saved settings and re-renders `#register` with the dialog open, so the status line shows the result. If it fails again, the dialog shows an error and the log has the cause.
 - **Account Settings tile:** an amber dot while interest is missing, like the one on Card Details, since a failed run is otherwise seen only by opening the dialog.
 - **Account header:** `Earns 2.5% TANB, paid daily`, while it is on.

@@ -271,3 +271,16 @@ Each entry records a choice, why it was made, and what it costs. Add one when yo
   - no history: a wrong move is undone by moving the amount back;
   - unlike Edit balances, sending the same form twice moves the amount twice. The button is disabled while a move is being saved.
 
+## 38. The server adds interest by itself, in mwga's first background job (2026-12-21)
+
+- **Decision:** an account can be marked as earning interest, with its TANB, withholding tax, days in the year (365 or 360) and a daily or monthly schedule. `serve` adds the net interest as an ordinary transaction, at start and every day at 05:00. How far it has counted is stored (`interest.counted_through`, `unpaid`), not worked out from the transactions. The withholding tax has no default. Spec: [interest-accounts.md](specs/interest-accounts.md).
+- **Why:**
+  - the owner wants the balance to follow the bank without typing the interest;
+  - a job in the server needs no cron or second container, and nobody has to open the app for a balance to be right, the Shortcuts and the API included. Adding it on page views would make reading a page write to the database;
+  - stored progress lets interest transactions be edited, deleted or locked like any other and still never be paid twice;
+  - the tax depends on the person (mainland, islands, exemptions), so a prefilled rate would be wrong for some without them noticing.
+- **Cost:**
+  - an exception to "nothing derived is stored", like the card balances: transactions added late to days already paid don't change their interest;
+  - banks round in their own ways, so the total can be off by cents; Reconcile shows it, and editing the latest interest transaction fixes it;
+  - `serve` now has a goroutine to stop before the database closes, and "today" depends on `TZ` being set;
+  - one rate per account: no balance tiers and no promotional rates that end by themselves.
