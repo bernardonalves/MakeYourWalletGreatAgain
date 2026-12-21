@@ -91,11 +91,11 @@ Environment: `MWGA_DB` (default `./mwga.db`), `MWGA_ADDR` (default `127.0.0.1:80
 
 ## CI and releases, the best actions
 
-mwga lives in two places. A private Gitea, where it's developed and released for one household, and this public GitHub repository, which gets `master` from Gitea on every push. The same workflows in `.github/workflows` run on both. One set, two places. Nobody thought it was possible:
+mwga lives in two places. A private Gitea, where it's developed and released for one household, and this public GitHub repository, which gets `master` from Gitea when it's ready to be seen. The same workflows in `.github/workflows` run on both. One set, two places. Nobody thought it was possible:
 
 - `ci.yml` lints, checks the generated files and runs the tests on every push to `master` and every pull request, except the ones that only touch docs. GitHub runs the race detector too.
 - `release.yml` runs when you say so: Actions tab, "Release", enter a version like `v1.0.0`. It pushes the image for linux/amd64 and linux/arm64 (`ghcr.io/<owner>/mwga` on GitHub, the Gitea registry on Gitea), then creates the tag and the release. Lint and tests already ran on the push, so it doesn't do them twice. A beautiful release.
-- `mirror.yml` runs on Gitea only, and pushes `master` to GitHub.
+- `mirror.yml` runs on Gitea only, when you say so, and pushes `master` to GitHub.
 
 Setup, one time: on GitHub, nothing but making the package public after the first release; on Gitea, a few Actions variables and secrets. Both are in [docs/operations.md](docs/operations.md). Pull requests are welcome here; they land through Gitea, so the mirror keeps working.
 

@@ -51,7 +51,7 @@ In the repository's Settings, Actions:
 | `MIRROR_REPO` | variable | the GitHub repository, as `owner/name` |
 | `MIRROR_TOKEN` | secret | a GitHub fine-grained token for that one repository with **Contents** and **Workflows** read and write (pushes can change `.github/workflows`) |
 
-Without the two mirror settings, `mirror.yml` does nothing. Names can't start with `GITHUB_` or `GITEA_`: both platforms keep those for themselves. The tag and release use the workflow's automatic `GITEA_TOKEN`.
+Without the two mirror settings, `mirror.yml` fails and names them. Names can't start with `GITHUB_` or `GITEA_`: both platforms keep those for themselves. The tag and release use the workflow's automatic `GITEA_TOKEN`.
 
 ## GitHub: one-time setup
 
@@ -86,13 +86,22 @@ gh run list --limit 5
 gh run view <run> --log-failed
 ```
 
+## Publish to GitHub
+
+Pushing to Gitea publishes nothing. To copy `master` to GitHub:
+
+1. Check that nothing private is in the commits GitHub doesn't have yet: all of them go, messages included.
+2. On Gitea: Actions tab, **Mirror**, **Run workflow**. It pushes `master` whatever branch is selected.
+3. Check GitHub's CI, which runs on what arrived.
+
 ## Release
 
 The two places number their releases on their own: Gitea's tags never reach GitHub, and GitHub's start at v1.0.0.
 
-1. Check that CI is green for the commit on `master`. A commit that only changed docs has no CI run of its own; the last code commit's run counts.
-2. Actions tab, **Release**, **Run workflow**, enter the version (`v1.2.3`, one higher than that place's last tag).
-3. Check the result: the release page lists the image, and `docker pull` of it works.
+1. For a GitHub release, publish to GitHub first (above): it releases GitHub's `master`, not Gitea's.
+2. Check that CI is green for the commit on `master`. A commit that only changed docs has no CI run of its own; the last code commit's run counts.
+3. Actions tab, **Release**, **Run workflow**, enter the version (`v1.2.3`, one higher than that place's last tag).
+4. Check the result: the release page lists the image, and `docker pull` of it works.
 
 What a Gitea release relies on: the variables and secret in "Gitea: one-time setup", with `REGISTRY_USER`'s team allowed to write the organization's packages. A GitHub release relies only on the workflow's `packages: write` permission.
 

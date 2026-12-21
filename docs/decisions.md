@@ -234,7 +234,7 @@ Each entry records a choice, why it was made, and what it costs. Add one when yo
 ## 34. Public on GitHub, mirrored from a private Gitea (2026-12-18)
 
 - **Decision:**
-  - Gitea stays where mwga is developed and released for the household, with CI on the Raspberry Pi; `mirror.yml` pushes `master`, and only `master`, to the public GitHub repository on every push;
+  - Gitea stays where mwga is developed and released for the household, with CI on the Raspberry Pi; `mirror.yml` pushes `master`, and only `master`, to the public GitHub repository (by hand since decision 36; on every push before);
   - one set of workflows in `.github/workflows` runs on both: Gitea reads that folder because there is no `.gitea/workflows` (it uses the first of the two that exists, `WorkflowDirs` in Gitea's `modules/setting/actions.go`), and Gitea hands out its token as `secrets.GITHUB_TOKEN` too. Where the two differ, the workflow checks `GITHUB_SERVER_URL`: the race detector runs on GitHub only, the release picks `ghcr.io` or the Gitea registry, and the mirror runs on Gitea only;
   - each place releases on its own: images on `ghcr.io` and versions from v1.0.0 on GitHub, the Gitea registry on Gitea; Gitea's tags never go to GitHub;
   - private names (hosts, organization, accounts) live in Gitea Actions variables and secrets, never in the repository, and commits use the GitHub noreply address; the history was rewritten once, before publishing, to remove them.
@@ -243,7 +243,7 @@ Each entry records a choice, why it was made, and what it costs. Add one when yo
   - a `.gitea/workflows` folder must never come back: Gitea would run it and ignore `.github/workflows`;
   - the workflows branch on the platform in a few places, so a change has to work on both;
   - Gitea's built-in push mirror can't be used: it pushes every tag and, in mirror mode, deletes tags that exist only on GitHub (`services/mirror/mirror_push.go`);
-  - everything pushed to `master` is public within minutes, docs included;
+  - every commit on `master` ends up public, docs and messages included;
   - changes made on GitHub (a merged pull request) have to come into Gitea first, or the next mirror push is refused.
 
 ## 35. Docker's official actions build the release image (2026-12-18)
@@ -254,4 +254,12 @@ Each entry records a choice, why it was made, and what it costs. Add one when yo
   - three third-party actions the release depends on, pinned by major version;
   - `metadata-action` would read the repository through the platform's API, which Gitea may not answer like GitHub, so its labels are written by hand;
   - `build-push-action`'s build summary uses GitHub's artifact service, so it is switched off on Gitea.
+
+## 36. The mirror to GitHub runs by hand (2026-12-21)
+
+- **Decision:** `mirror.yml` starts only from the Actions tab (`workflow_dispatch`), no longer on every push. It always checks out and pushes `master`, whatever branch the run was started from, and fails when `MIRROR_REPO` or `MIRROR_TOKEN` is missing.
+- **Why:** publishing becomes a deliberate step, separate from pushing to Gitea.
+- **Cost:**
+  - GitHub's `master` lags behind Gitea's until someone runs it, so a GitHub release needs a mirror run first;
+  - GitHub's CI, the only one with the race detector, checks the code only after a mirror run.
 
