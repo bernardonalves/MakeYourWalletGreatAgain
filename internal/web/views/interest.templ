@@ -1,0 +1,119 @@
+package views
+
+import (
+	"fmt"
+
+	"mwga/internal/ledger"
+)
+
+// InterestForm holds the interest settings as typed, so they survive a validation error.
+type InterestForm struct {
+	Active     bool
+	Schedule   string
+	TANB, Tax  string
+	YearDays   string
+	CategoryID string
+	CardID     string
+}
+
+// NewInterestForm fills the form with the stored settings. An account that never earned
+// interest starts empty (no guess at the tax, which depends on the person), with a
+// 365-day year.
+func NewInterestForm(i ledger.Interest) InterestForm {
+	if i.TANB == 0 {
+		return InterestForm{Schedule: ledger.Daily, YearDays: "365"}
+	}
+	return InterestForm{
+		Active: i.Active, Schedule: i.Schedule, TANB: ledger.FormatPercent(i.TANB), Tax: ledger.FormatPercent(i.Tax),
+		YearDays: itoa(i.YearDays), CategoryID: i.CategoryID, CardID: i.CardID,
+	}
+}
+
+// interestLine is the account header's "Earns 2.5% TANB, paid daily".
+func interestLine(i ledger.Interest) string {
+	return "Earns " + ledger.FormatPercent(i.TANB) + "% TANB, paid " + i.Schedule
+}
+
+func interestStatus(i ledger.Interest) string {
+	return fmt.Sprintf("Up to date. The next interest is dated %s, added at %02d:00 the day after.", i.Next, ledger.InterestHour)
+}
+
+// interestSettings is the Interest section of the account settings. The fields show
+// only while the box is ticked (CSS), so they can't be required in the browser: a
+// hidden empty field would silently block saving. The server checks them.
+templ interestSettings(p RegisterPage) {
+	<div class="space-y-3 border-t border-navy-200 pt-4 dark:border-navy-800">
+		<h3 class="text-sm font-medium text-navy-500">Interest</h3>
+		if p.Interest.MissingSince != "" {
+			<form hx-post={ "/accounts/" + p.Account.ID + "/interest/run" } hx-target="#register" hx-swap="outerHTML" hx-disable="find button" class="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-200 dark:bg-amber-950 dark:text-amber-200 dark:ring-amber-900">
+				<p>Interest is missing since { p.Interest.MissingSince }.</p>
+				<button class="rounded-lg border border-amber-400 px-3 py-2 font-medium dark:border-amber-700">Add missing interest</button>
+			</form>
+		} else if p.Interest.Active {
+			<p class="text-sm text-navy-500">{ interestStatus(p.Interest) }</p>
+		}
+		<form hx-post={ "/accounts/" + p.Account.ID + "/interest" } hx-target="#register" hx-swap="outerHTML" hx-disable="find button" class="group/interest space-y-3">
+			<label class="flex items-center gap-2">
+				<input type="checkbox" name="active" value="1" checked?={ p.InterestForm.Active } class="size-5 accent-navy-900 dark:accent-navy-400"/>
+				<span>This account earns interest</span>
+			</label>
+			<div class="hidden grid-cols-2 gap-3 group-has-[[name=active]:checked]/interest:grid">
+				<div>
+					<label for="interest-schedule" class={ label }>Paid</label>
+					<select id="interest-schedule" name="schedule" class={ input }>
+						<option value={ ledger.Daily } selected?={ p.InterestForm.Schedule != ledger.Monthly }>Daily</option>
+						<option value={ ledger.Monthly } selected?={ p.InterestForm.Schedule == ledger.Monthly }>Monthly</option>
+					</select>
+				</div>
+				<div>
+					<label for="interest-year" class={ label }>Days in the year</label>
+					<select id="interest-year" name="year_days" class={ input }>
+						<option value="365" selected?={ p.InterestForm.YearDays != "360" }>365</option>
+						<option value="360" selected?={ p.InterestForm.YearDays == "360" }>360</option>
+					</select>
+				</div>
+				<div>
+					<label for="interest-tanb" class={ label }>TANB %</label>
+					<input id="interest-tanb" name="tanb" value={ p.InterestForm.TANB } inputmode="decimal" autocomplete="off" placeholder="2.5" class={ input }/>
+				</div>
+				<div>
+					<label for="interest-tax" class={ label }>Withholding tax %</label>
+					<input id="interest-tax" name="tax" value={ p.InterestForm.Tax } inputmode="decimal" autocomplete="off" aria-describedby="interest-tax-hint" class={ input }/>
+					<p id="interest-tax-hint" class="mt-1 text-xs text-navy-500">0 if you're exempt</p>
+				</div>
+				if p.Account.OnBudget {
+					<div class="col-span-2">
+						<label for="interest-category" class={ label }>Category</label>
+						<select id="interest-category" name="category" class={ input }>
+							<option value="">None (rules can set it)</option>
+							for _, g := range p.Options.Groups {
+								<optgroup label={ g.Name }>
+									for _, c := range g.Categories {
+										if !c.Hidden || c.ID == p.InterestForm.CategoryID {
+											<option value={ c.ID } selected?={ c.ID == p.InterestForm.CategoryID }>{ c.Name }</option>
+										}
+									}
+								</optgroup>
+							}
+						</select>
+					</div>
+				}
+				if len(p.Cards) > 0 {
+					<div class="col-span-2">
+						<label for="interest-card" class={ label }>Card</label>
+						<select id="interest-card" name="card" class={ input }>
+							<option value="">No card</option>
+							for _, c := range p.Cards {
+								<option value={ c.ID } selected?={ c.ID == p.InterestForm.CardID }>{ c.Name }</option>
+							}
+						</select>
+					</div>
+				}
+			</div>
+			if p.Interest.Active {
+				<p class="text-sm text-navy-500 group-has-[[name=active]:checked]/interest:hidden">Saving turns interest off. Interest not added yet is dropped; past transactions stay.</p>
+			}
+			<button class={ subtle }>Save interest</button>
+		</form>
+	</div>
+}

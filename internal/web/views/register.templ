@@ -49,6 +49,8 @@ type RegisterPage struct {
 	AccountError string
 	Imported     *ledger.ImportResult // shown in Account Settings after an import
 	Reconciled   ledger.Reconciliation
+	Interest     ledger.Interest
+	InterestForm *InterestForm // the interest settings as typed; filled from Interest when nil
 	From         string
 }
 
@@ -76,6 +78,9 @@ templ RegisterBody(p RegisterPage) {
 				if p.Reconciled.On != "" {
 					<p class="text-xs text-navy-500">Reconciled { p.Reconciled.On } at <span class="money">{ money(p.Reconciled.Balance) }</span></p>
 				}
+				if p.Interest.Active {
+					<p class="text-xs text-navy-500">{ interestLine(p.Interest) }</p>
+				}
 			</div>
 			<p class={ "text-xl font-semibold " + amountClass(p.Account.Balance) }><span class="money">{ money(p.Account.Balance) }</span></p>
 		</div>
@@ -100,6 +105,9 @@ templ RegisterBody(p RegisterPage) {
 			<button type="button" data-dialog="account-settings" class={ tile + " " + tileOutline }>
 				@iconSettings()
 				<span>Account<br/>Settings</span>
+				if p.Interest.MissingSince != "" {
+					<span class="absolute top-2 right-2 size-2 rounded-full bg-amber-500" title="Interest is missing"></span>
+				}
 			</button>
 		</div>
 		if !p.Account.Closed {
@@ -151,8 +159,8 @@ templ RegisterBody(p RegisterPage) {
 	</div>
 }
 
-// accountSettings is the Settings modal: rename, close or reopen, and the cards.
-// After a settings error or a card change the page comes back with data-open, and
+// accountSettings is the Settings modal: rename, close or reopen, the cards, interest
+// and the CSV import. After a settings error or a card change the page comes back with data-open, and
 // app.js opens it again.
 templ accountSettings(p RegisterPage) {
 	<dialog id="account-settings" data-open?={ p.SettingsOpen } aria-labelledby="account-settings-title" class="m-auto w-[calc(100%-2rem)] max-w-lg rounded-xl bg-white text-navy-900 shadow-xl backdrop:bg-navy-950/60 dark:bg-navy-900 dark:text-navy-100">
@@ -181,6 +189,7 @@ templ accountSettings(p RegisterPage) {
 				<button hx-post={ "/accounts/" + p.Account.ID + "/close" } hx-confirm="Close this account?" hx-target="#register" hx-swap="outerHTML" class={ danger }>Close account</button>
 				<p class="text-sm text-navy-500">Only accounts with a zero balance can be closed.</p>
 				@cardSettings(p.Account, p.Cards)
+				@interestSettings(p)
 				<div class="space-y-2 border-t border-navy-200 pt-4 dark:border-navy-800">
 					<h3 class="text-sm font-medium text-navy-500">Import from Actual</h3>
 					<p class="text-sm text-navy-500">Export the account from its menu in Actual. Transactions already here (same date and amount) are skipped.</p>
