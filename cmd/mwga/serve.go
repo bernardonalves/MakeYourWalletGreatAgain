@@ -22,7 +22,8 @@ func serve(ctx context.Context, conn *sql.DB) error {
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	s := web.New(ledger.New(conn), auth.New(conn), budget.New(conn), stats.New(conn))
+	l := ledger.New(conn)
+	s := web.New(l, auth.New(conn), budget.New(conn), stats.New(conn))
 	s.DB = conn
 	s.Dev = os.Getenv("MWGA_DEV") == "1"
 	s.Version = version
@@ -31,6 +32,17 @@ func serve(ctx context.Context, conn *sql.DB) error {
 		Handler:           s.Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
+
+	// The job ends before serve returns, since the caller then closes the database.
+	interest := make(chan struct{})
+	go func() {
+		defer close(interest)
+		payInterest(ctx, l)
+	}()
+	defer func() {
+		stop()
+		<-interest
+	}()
 
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ListenAndServe() }()
@@ -47,4 +59,32 @@ func serve(ctx context.Context, conn *sql.DB) error {
 		return err
 	}
 	return nil
+}
+
+// payInterest adds the interest that is due now, then every day at InterestHour in
+// the server's time zone, until ctx ends. A run that fails is logged; the next one
+// (or the button in Account Settings) adds whatever is still missing.
+func payInterest(ctx context.Context, l *ledger.Ledger) {
+	for {
+		if err := l.PayInterest(ctx); err != nil && ctx.Err() == nil {
+			slog.Error("adding interest failed", "err", err)
+		}
+		next := time.NewTimer(time.Until(nextInterestRun(time.Now())))
+		select {
+		case <-ctx.Done():
+			next.Stop()
+			return
+		case <-next.C:
+		}
+	}
+}
+
+// nextInterestRun is the first InterestHour after now. It comes from the calendar, not
+// from adding 24 hours, so it stays at that hour when the clocks change.
+func nextInterestRun(now time.Time) time.Time {
+	at := time.Date(now.Year(), now.Month(), now.Day(), ledger.InterestHour, 0, 0, 0, now.Location())
+	if !at.After(now) {
+		at = time.Date(now.Year(), now.Month(), now.Day()+1, ledger.InterestHour, 0, 0, 0, now.Location())
+	}
+	return at
 }

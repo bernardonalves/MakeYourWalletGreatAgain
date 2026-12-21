@@ -227,46 +227,51 @@ func (l *Ledger) CreateTransaction(ctx context.Context, in TxInput) (id string, 
 		id = NewID()
 	}
 	err = l.inTx(ctx, func(q *gen.Queries) error {
-		if _, err := q.GetTransaction(ctx, id); err == nil {
-			return nil
-		} else if !errors.Is(err, sql.ErrNoRows) {
-			return err
-		}
-		if in.TransferAccountID == "" {
-			if a, err := loadAccount(ctx, q, in.AccountID); err == nil {
-				rules, err := loadRules(ctx, q)
-				if err != nil {
-					return err
-				}
-				in.PayeeName, in.CategoryID = applyRules(rules, in.PayeeName, in.Notes, a, in.CategoryID)
-			}
-		}
-		v, err := validate(ctx, q, in)
-		if err != nil {
-			return err
-		}
-		row := gen.InsertTransactionParams{
-			ID: id, AccountID: v.account.ID, Date: in.Date, Amount: in.Amount,
-			PayeeID: nullString(v.payeeID), CategoryID: nullString(v.category), CardID: nullString(in.CardID),
-			ForUserID: nullUser(v.forUser), Notes: in.Notes, Cleared: boolInt(in.Cleared), SortOrder: l.sortOrder(),
-			CreatedBy: nullUser(in.CreatedBy),
-		}
-		if v.transfer != nil {
-			otherID := NewID()
-			row.TransferID = nullString(otherID)
-			if err := q.InsertTransaction(ctx, row); err != nil {
-				return err
-			}
-			if err := l.insertCounterpart(ctx, q, otherID, id, in, v); err != nil {
-				return err
-			}
-		} else if err := q.InsertTransaction(ctx, row); err != nil {
-			return err
-		}
-		created = true
-		return moveCard(ctx, q, sql.NullString{}, 0, row.CardID, in.Amount)
+		created, err = l.createTransaction(ctx, q, id, in)
+		return err
 	})
 	return id, created, err
+}
+
+// createTransaction is CreateTransaction inside an open database transaction.
+func (l *Ledger) createTransaction(ctx context.Context, q *gen.Queries, id string, in TxInput) (created bool, err error) {
+	if _, err := q.GetTransaction(ctx, id); err == nil {
+		return false, nil
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return false, err
+	}
+	if in.TransferAccountID == "" {
+		if a, err := loadAccount(ctx, q, in.AccountID); err == nil {
+			rules, err := loadRules(ctx, q)
+			if err != nil {
+				return false, err
+			}
+			in.PayeeName, in.CategoryID = applyRules(rules, in.PayeeName, in.Notes, a, in.CategoryID)
+		}
+	}
+	v, err := validate(ctx, q, in)
+	if err != nil {
+		return false, err
+	}
+	row := gen.InsertTransactionParams{
+		ID: id, AccountID: v.account.ID, Date: in.Date, Amount: in.Amount,
+		PayeeID: nullString(v.payeeID), CategoryID: nullString(v.category), CardID: nullString(in.CardID),
+		ForUserID: nullUser(v.forUser), Notes: in.Notes, Cleared: boolInt(in.Cleared), SortOrder: l.sortOrder(),
+		CreatedBy: nullUser(in.CreatedBy),
+	}
+	if v.transfer != nil {
+		otherID := NewID()
+		row.TransferID = nullString(otherID)
+		if err := q.InsertTransaction(ctx, row); err != nil {
+			return false, err
+		}
+		if err := l.insertCounterpart(ctx, q, otherID, id, in, v); err != nil {
+			return false, err
+		}
+	} else if err := q.InsertTransaction(ctx, row); err != nil {
+		return false, err
+	}
+	return true, moveCard(ctx, q, sql.NullString{}, 0, row.CardID, in.Amount)
 }
 
 // UpdateTransaction rewrites a transaction and keeps its transfer counterpart in step:

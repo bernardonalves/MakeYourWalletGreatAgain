@@ -135,7 +135,8 @@ func (l *Ledger) RenameAccount(ctx context.Context, id, name string) error {
 	return err
 }
 
-// CloseAccount requires a zero balance, so closed accounts never hide money.
+// CloseAccount requires a zero balance, so closed accounts never hide money. It turns
+// the account's interest off.
 func (l *Ledger) CloseAccount(ctx context.Context, id string) error {
 	a, err := l.Account(ctx, id)
 	if err != nil {
@@ -144,7 +145,12 @@ func (l *Ledger) CloseAccount(ctx context.Context, id string) error {
 	if a.Balance != 0 {
 		return invalid("balance", "move the remaining %s out before closing", FormatAmount(a.Balance))
 	}
-	return l.q().SetAccountClosed(ctx, gen.SetAccountClosedParams{Closed: 1, ID: id})
+	return l.inTx(ctx, func(q *gen.Queries) error {
+		if err := q.TurnOffInterest(ctx, id); err != nil {
+			return err
+		}
+		return q.SetAccountClosed(ctx, gen.SetAccountClosedParams{Closed: 1, ID: id})
+	})
 }
 
 func (l *Ledger) ReopenAccount(ctx context.Context, id string) error {
