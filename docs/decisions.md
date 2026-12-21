@@ -263,3 +263,11 @@ Each entry records a choice, why it was made, and what it costs. Add one when yo
   - GitHub's `master` lags behind Gitea's until someone runs it, so a GitHub release needs a mirror run first;
   - GitHub's CI, the only one with the race detector, checks the code only after a mirror run.
 
+## 37. Moving money between two cards is not a transaction (2026-12-21)
+
+- **Decision:** **Move money** in Card Details takes an amount off one card and adds it to another card of the same account (`ledger.MoveBetweenCards`). It only changes the two stored balances; nothing appears in the register.
+- **Why:** the owner had to work out and type both balances by hand. The account's balance doesn't change, so a transaction would have an amount of zero or need two rows that cancel out, and would clutter the register and the budget.
+- **Cost:**
+  - no history: a wrong move is undone by moving the amount back;
+  - unlike Edit balances, sending the same form twice moves the amount twice. The button is disabled while a move is being saved.
+

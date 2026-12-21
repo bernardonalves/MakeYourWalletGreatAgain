@@ -91,3 +91,43 @@ func TestCardsOnTheAccountPage(t *testing.T) {
 		t.Fatal("card select for an account without cards")
 	}
 }
+
+func TestMoveMoneyBetweenCards(t *testing.T) {
+	ts := newTestServer(t)
+	ctx := context.Background()
+	meal, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Meal Card", BudgetID: ledger.DefaultBudget, StartingBalance: 10000})
+	mine, _ := ts.l.CreateCard(ctx, meal, "Mine")
+	page := "/accounts/" + meal
+	get := func(path string) string {
+		t.Helper()
+		return ts.do(t, httptest.NewRequest(http.MethodGet, path, nil)).Body.String()
+	}
+	if strings.Contains(get(page), "Move money") {
+		t.Fatal("Move money with a single card")
+	}
+	hers, _ := ts.l.CreateCard(ctx, meal, "Hers")
+	ts.l.SetCardBalances(ctx, meal, map[string]int64{mine: 6000, hers: 4000})
+	if b := get(page); !strings.Contains(b, `hx-get="`+page+`/cards/move"`) {
+		t.Fatalf("no Move money button: %s", b)
+	}
+	if b := get(page + "/cards/move"); !strings.Contains(b, `name="from"`) || !strings.Contains(b, `name="to"`) || strings.Contains(b, " selected") {
+		t.Fatalf("form: %s", b)
+	}
+
+	for name, c := range map[string]struct{ from, to, amount, want string }{
+		"same card":     {mine, mine, "5", "two different cards"},
+		"not an amount": {mine, hers, "x", "not a valid amount"},
+		"zero":          {mine, hers, "0", "above zero"},
+		"no card":       {"", hers, "5", "two cards of this account"},
+	} {
+		rec := ts.post(t, page+"/cards/move", url.Values{"from": {c.from}, "to": {c.to}, "amount": {c.amount}})
+		if b := rec.Body.String(); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(b, c.want) || !strings.Contains(b, `value="`+c.amount+`"`) || !strings.Contains(b, `value="`+c.to+`" selected`) {
+			t.Errorf("%s: %d, want %q and the typed values: %s", name, rec.Code, c.want, b)
+		}
+	}
+
+	rec := ts.post(t, page+"/cards/move", url.Values{"from": {mine}, "to": {hers}, "amount": {"12,50"}})
+	if b := rec.Body.String(); rec.Code != http.StatusOK || !strings.Contains(b, "47.50") || !strings.Contains(b, "52.50") || strings.Contains(b, "The cards add up to") || !strings.Contains(b, "Edit balances") {
+		t.Fatalf("moved: %d %s", rec.Code, b)
+	}
+}

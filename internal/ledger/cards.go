@@ -8,7 +8,8 @@ import (
 )
 
 // Card holds part of its account's balance. The balance is stored: SetCardBalances
-// sets it, and every write to a transaction paid with the card moves it (moveCard).
+// sets it, MoveBetweenCards shifts it to another card, and every write to a
+// transaction paid with the card moves it (moveCard).
 type Card struct {
 	ID        string
 	AccountID string
@@ -119,6 +120,35 @@ func (l *Ledger) SetCardBalances(ctx context.Context, accountID string, balances
 	})
 }
 
+// MoveBetweenCards takes amount off one card of an open account and puts it on
+// another of the same account. The account balance and the cards' total don't change,
+// so no transaction is recorded. A card may go below zero, as a payment can take it.
+func (l *Ledger) MoveBetweenCards(ctx context.Context, accountID, fromID, toID string, amount int64) error {
+	return l.inTx(ctx, func(q *gen.Queries) error {
+		if _, err := openAccount(ctx, q, accountID); err != nil {
+			return err
+		}
+		cards, err := q.ListAccountCards(ctx, accountID)
+		if err != nil {
+			return err
+		}
+		found := map[string]bool{}
+		for _, c := range cards {
+			found[c.ID] = true
+		}
+		if !found[fromID] || !found[toID] {
+			return invalid("cards", "pick two cards of this account")
+		}
+		if fromID == toID {
+			return invalid("cards", "pick two different cards")
+		}
+		if amount <= 0 {
+			return invalid("amount", "enter an amount above zero")
+		}
+		return moveCard(ctx, q, nullString(fromID), amount, nullString(toID), amount)
+	})
+}
+
 func (l *Ledger) openCard(ctx context.Context, id string) (gen.Card, error) {
 	c, err := l.q().GetCard(ctx, id)
 	if err != nil {
@@ -139,9 +169,9 @@ func openAccount(ctx context.Context, q *gen.Queries, id string) (Account, error
 	return a, nil
 }
 
-// moveCard applies one transaction write to card balances, starting from their
-// current values: the old amount comes back off the old card, then the new amount
-// goes onto the new card. Either card may be empty.
+// moveCard applies one write to card balances, starting from their current values:
+// the old amount comes back off the old card, then the new amount goes onto the new
+// card. Either card may be empty.
 func moveCard(ctx context.Context, q *gen.Queries, oldCard sql.NullString, oldAmount int64, newCard sql.NullString, newAmount int64) error {
 	if oldCard.Valid {
 		if err := q.AddToCardBalance(ctx, gen.AddToCardBalanceParams{Delta: -oldAmount, ID: oldCard.String}); err != nil {

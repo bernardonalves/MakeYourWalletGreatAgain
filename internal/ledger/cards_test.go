@@ -198,6 +198,45 @@ func TestSetCardBalancesSavesWhatTheUserSees(t *testing.T) {
 	wantCards(t, f.l, f.checking, map[string]int64{"Visa": 60000, "Meal": 30000})
 }
 
+func TestMoveBetweenCards(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	visa := must(t)(f.l.CreateCard(ctx, f.checking, "Visa"))
+	meal := must(t)(f.l.CreateCard(ctx, f.checking, "Meal"))
+	piggy := must(t)(f.l.CreateCard(ctx, f.savings, "Piggy"))
+	if err := f.l.SetCardBalances(ctx, f.checking, map[string]int64{visa: 60000, meal: 40000}); err != nil {
+		t.Fatal(err)
+	}
+
+	wantError(t, f.l.MoveBetweenCards(ctx, f.checking, visa, visa, 100), "two different cards")
+	wantError(t, f.l.MoveBetweenCards(ctx, f.checking, visa, piggy, 100), "cards of this account")
+	wantError(t, f.l.MoveBetweenCards(ctx, f.checking, "", meal, 100), "cards of this account")
+	wantError(t, f.l.MoveBetweenCards(ctx, f.checking, visa, meal, 0), "above zero")
+	wantError(t, f.l.MoveBetweenCards(ctx, f.checking, visa, meal, -100), "above zero")
+	wantCards(t, f.l, f.checking, map[string]int64{"Visa": 60000, "Meal": 40000})
+
+	if err := f.l.MoveBetweenCards(ctx, f.checking, visa, meal, 2550); err != nil {
+		t.Fatal(err)
+	}
+	wantCards(t, f.l, f.checking, map[string]int64{"Visa": 57450, "Meal": 42550})
+	// Below zero is allowed, like a payment that takes a card there.
+	if err := f.l.MoveBetweenCards(ctx, f.checking, meal, visa, 50000); err != nil {
+		t.Fatal(err)
+	}
+	wantCards(t, f.l, f.checking, map[string]int64{"Visa": 107450, "Meal": -7450})
+	if b := balance(t, f.l, f.checking); b != 100000 {
+		t.Fatalf("the account balance changed: %d", b)
+	}
+	if _, n, err := f.l.Register(ctx, f.checking, 1); err != nil || n != 1 {
+		t.Fatalf("moving money added a transaction: %d %v", n, err)
+	}
+
+	if err := f.l.CloseAccount(ctx, f.savings); err != nil {
+		t.Fatal(err)
+	}
+	wantError(t, f.l.MoveBetweenCards(ctx, f.savings, piggy, piggy, 1), "is closed")
+}
+
 func TestCardRules(t *testing.T) {
 	f := setup(t)
 	ctx := context.Background()

@@ -8,16 +8,14 @@ templ CardsSection(a ledger.Account, cards []ledger.Card) {
 	<section id="cards" class={ card + " mb-4 p-4" }>
 		<div class="mb-2 flex items-center justify-between gap-2">
 			<h2 class="font-medium">Cards</h2>
-			<button type="button" hx-get={ "/accounts/" + a.ID + "/cards/edit" } hx-target="#cards" hx-swap="outerHTML" class={ subtle }>Edit balances</button>
+			<div class="flex gap-2">
+				if len(cards) > 1 {
+					<button type="button" hx-get={ "/accounts/" + a.ID + "/cards/move" } hx-target="#cards" hx-swap="outerHTML" class={ subtle }>Move money</button>
+				}
+				<button type="button" hx-get={ "/accounts/" + a.ID + "/cards/edit" } hx-target="#cards" hx-swap="outerHTML" class={ subtle }>Edit balances</button>
+			</div>
 		</div>
-		<ul class="space-y-1">
-			for _, c := range cards {
-				<li class="flex justify-between gap-4">
-					<span class="truncate">{ c.Name }</span>
-					<span class={ "tabular-nums " + amountClass(c.Balance) }><span class="money">{ money(c.Balance) }</span></span>
-				</li>
-			}
-		</ul>
+		@cardList(cards)
 		if total := cardsTotal(cards); total != a.Balance {
 			<p class="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-200 dark:bg-amber-950 dark:text-amber-200 dark:ring-amber-900">
 				The cards add up to <span class="money">{ money(total) }</span>, but this account should hold <span class="money">{ money(a.Balance) }</span>.
@@ -25,6 +23,59 @@ templ CardsSection(a ledger.Account, cards []ledger.Card) {
 			</p>
 		}
 	</section>
+}
+
+templ cardList(cards []ledger.Card) {
+	<ul class="space-y-1">
+		for _, c := range cards {
+			<li class="flex justify-between gap-4">
+				<span class="truncate">{ c.Name }</span>
+				<span class={ "tabular-nums " + amountClass(c.Balance) }><span class="money">{ money(c.Balance) }</span></span>
+			</li>
+		}
+	</ul>
+}
+
+// MoveMoney holds the move form's values as typed, so they survive an error.
+type MoveMoney struct {
+	From, To string // card ids
+	Amount   string
+	Error    string
+}
+
+// MoveMoneyForm moves an amount from one card to another. The balances stay in view
+// above it, not in the options, where privacy mode couldn't blur them.
+templ MoveMoneyForm(a ledger.Account, cards []ledger.Card, f MoveMoney) {
+	<form id="cards" hx-post={ "/accounts/" + a.ID + "/cards/move" } hx-target="#cards" hx-swap="outerHTML" hx-disable="find button" class={ card + " mb-4 space-y-3 p-4" }>
+		<h2 class="font-medium">Move money</h2>
+		@cardList(cards)
+		@ErrorBanner(f.Error)
+		<div class="grid grid-cols-2 gap-3">
+			@moveCardSelect("from", "From", f.From, cards)
+			@moveCardSelect("to", "To", f.To, cards)
+		</div>
+		<div>
+			<label for="move-amount" class={ label }>Amount</label>
+			<input id="move-amount" name="amount" value={ f.Amount } inputmode="decimal" placeholder="0.00" autocomplete="off" required class={ input + " money text-right tabular-nums" }/>
+		</div>
+		<div class="flex gap-2">
+			<button type="submit" class={ button + " flex-1" }>Move</button>
+			<button type="button" hx-get={ "/accounts/" + a.ID + "/cards" } hx-target="#cards" hx-swap="outerHTML" class={ subtle }>Cancel</button>
+		</div>
+	</form>
+}
+
+// moveCardSelect starts empty, so a preselected card can't send money the wrong way.
+templ moveCardSelect(name, text, selected string, cards []ledger.Card) {
+	<div class="min-w-0">
+		<label for={ "move-" + name } class={ label }>{ text }</label>
+		<select id={ "move-" + name } name={ name } required class={ input }>
+			<option value="">Choose</option>
+			for _, c := range cards {
+				<option value={ c.ID } selected?={ c.ID == selected }>{ c.Name }</option>
+			}
+		</select>
+	</div>
 }
 
 // CardBalancesForm sets every card's balance at once, to what the cards show.

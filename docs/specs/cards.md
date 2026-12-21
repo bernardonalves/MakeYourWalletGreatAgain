@@ -125,9 +125,20 @@ Routes (session-authenticated, behind CSRF protection like the rest):
 | `GET /accounts/{id}/cards` | The cards section (Cancel) |
 | `GET /accounts/{id}/cards/edit` | The balances form |
 | `POST /accounts/{id}/cards/balances` | `SetCardBalances` |
+| `GET /accounts/{id}/cards/move` | The move form (added later, see Move money) |
+| `POST /accounts/{id}/cards/move` | `MoveBetweenCards` |
 | `POST /accounts/{id}/cards` | `CreateCard`, then re-renders `#register` with the settings open |
 | `POST /cards/{id}` | `RenameCard`, same re-render |
 | `POST /cards/{id}/delete` | `DeleteCard`, same re-render |
+
+### Move money (added 2026-12-21)
+
+Moving money from one card to another used to mean working out and typing both balances.
+
+- **Button:** **Move money**, next to **Edit balances**, when the account has two or more cards.
+- **Form:** swaps the section in place. The cards' balances stay listed above it, then **From**, **To** and **Amount**. From and To start empty, so a preselected card can't send money the wrong way. The options have no balances, since privacy mode can't blur them there.
+- **`MoveBetweenCards(ctx, accountID, fromID, toID, amount)`:** both cards change in one database transaction. Refused: the same card twice, a card of another account, an amount of zero or less, a closed account. A card may go below zero, as a payment can already take it.
+- **Not recorded:** no transaction and no history. The account balance and the cards' total don't change.
 
 ## Tests
 

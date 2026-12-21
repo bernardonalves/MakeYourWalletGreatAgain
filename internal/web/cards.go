@@ -9,7 +9,7 @@ import (
 	"mwga/internal/web/views"
 )
 
-// cardsSection re-renders the account page's cards section (Cancel on the balances form).
+// cardsSection re-renders the account page's cards section (Cancel on its forms).
 func (s *Server) cardsSection(w http.ResponseWriter, r *http.Request) {
 	a, cards, err := s.accountCards(r)
 	if err != nil {
@@ -55,6 +55,39 @@ func (s *Server) saveCardBalances(w http.ResponseWriter, r *http.Request) {
 	}
 	if msg := validationMsg(err); msg != "" {
 		s.render(w, r, http.StatusUnprocessableEntity, views.CardBalancesForm(a, cards, values, msg))
+		return
+	}
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.cardsSection(w, r)
+}
+
+func (s *Server) moveMoneyForm(w http.ResponseWriter, r *http.Request) {
+	a, cards, err := s.accountCards(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.render(w, r, http.StatusOK, views.MoveMoneyForm(a, cards, views.MoveMoney{}))
+}
+
+// moveMoney moves an amount between two cards; the form comes back with the typed
+// values and the error when it can't.
+func (s *Server) moveMoney(w http.ResponseWriter, r *http.Request) {
+	a, cards, err := s.accountCards(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	f := views.MoveMoney{From: r.FormValue("from"), To: r.FormValue("to"), Amount: r.FormValue("amount")}
+	amount, err := ledger.ParseAmount(f.Amount)
+	if err == nil {
+		err = s.ledger.MoveBetweenCards(r.Context(), a.ID, f.From, f.To, amount)
+	}
+	if f.Error = validationMsg(err); f.Error != "" {
+		s.render(w, r, http.StatusUnprocessableEntity, views.MoveMoneyForm(a, cards, f))
 		return
 	}
 	if err != nil {

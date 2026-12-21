@@ -67,6 +67,7 @@ The migrations in `internal/db/migrations` are the schema. The invariants worth 
 - **Amounts** from users go through `ledger.ParseAmount`: the last `.` or `,` followed by 1-2 digits is the decimal separator, other separators and any kind of space are dropped, and the Unicode minus counts.
 - **Cards** (`docs/specs/cards.md`):
   - `SetCardBalances` sets every card of an account at once, as typed, whatever their total.
+  - `MoveBetweenCards` takes an amount off one card and puts it on another of the same account, in one database transaction. The cards' total stays the same, so no transaction is recorded.
   - Every write to a transaction that names a card moves that card from its current balance (`moveCard`): create adds the amount, delete takes it back, edit takes the old amount off the old card and adds the new amount to the new card. Each transfer leg has its own card.
   - A transaction with no card moves only the account, so the cards drift. Whenever the cards' total differs from the account balance, the cards section asks to check that every transaction is registered.
   - A card is deleted only at a zero balance.
@@ -88,7 +89,7 @@ The migrations in `internal/db/migrations` are the schema. The invariants worth 
 
 **Account page toolbar.** Four square tiles sit under the account's name, each an icon over a two-line label (80px on phones, so all four fit in a row):
 - **Add transaction** shows the new-transaction row (`#add-row`) at the top of the list and focuses its amount (`data-show` in `app.js`). The server renders the row open when the account has no transactions and after an add, so several can be entered in a row.
-- **Card Details** toggles the cards panel. It is a preference like the theme (cookie `mwga_cards`, class `cards-open` on `<html>`), so it stays as set across page loads and `#register` re-renders. An amber dot on the button means the cards don't add up to the account balance. "Edit balances" swaps the panel for a form in place.
+- **Card Details** toggles the cards panel. It is a preference like the theme (cookie `mwga_cards`, class `cards-open` on `<html>`), so it stays as set across page loads and `#register` re-renders. An amber dot on the button means the cards don't add up to the account balance. "Edit balances" and, with two or more cards, "Move money" (from, to, amount) swap the panel for a form in place.
 - **Reconcile** (`/accounts/{id}/reconcile`, open accounts) asks for each card's balance, or the account's without cards, with empty fields. `ledger.Reconcile` compares them with each card's stored balance and, with cards, the cards' total with the account balance (cleared or not). A match clears and locks every unlocked transaction, records it and goes back to the account, whose header then shows "Reconciled <date> at <balance>"; otherwise the form comes back (422) with what was typed, what mwga has and the difference, and, when the cards don't add up, says a transaction has no card.
 - **Account Settings** opens a `<dialog>` modal (`data-dialog` in `app.js`): rename, close or reopen, and add, rename or delete cards. Its forms re-render `#register`; when that render carries an error or a card change, the dialog comes back with `data-open` and `app.js` opens it again after the swap (`htmx:after:swap`). A click on the backdrop closes it.
 
