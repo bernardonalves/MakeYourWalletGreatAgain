@@ -40,7 +40,7 @@ func TestInterestSettings(t *testing.T) {
 	// Never set: unticked, a 365-day year, and no guess at the tax.
 	page := get(chk)
 	has(page, true, `name="active" value="1" class`, `name="tax" value=""`, `<option value="365" selected`, `id="interest-category"`, `id="interest-card"`)
-	has(page, false, "Earns ", "Up to date", "Interest is missing", "Saving turns interest off")
+	has(page, false, "Earns ", "The interest of ", "Interest is missing", "Saving turns interest off")
 	has(get(inv), false, `id="interest-category"`, `id="interest-card"`)
 
 	form := url.Values{"active": {"1"}, "schedule": {"monthly"}, "tanb": {"2,5"}, "tax": {""}, "year_days": {"360"}, "category": {cat}, "card": {card}}
@@ -68,7 +68,7 @@ func TestInterestSettings(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("save: %d %s", rec.Code, rec.Body.String())
 	}
-	has(rec.Body.String(), true, "Earns 2.5% TANB, paid monthly", "Up to date. The next interest is dated ", "Saving turns interest off", `name="tax" value="19.6"`)
+	has(rec.Body.String(), true, "Earns 2.5% TANB, paid monthly", "The interest of ", "is added at 05:00 the day after", "Saving turns interest off", `name="tax" value="19.6"`)
 	want := ledger.Interest{Active: true, Schedule: ledger.Monthly, TANB: 2500, Tax: 19600, YearDays: 360, CategoryID: cat, CardID: card}
 	i, _ := ts.l.Interest(ctx, chk)
 	if i.Next = ""; i != want {
@@ -81,7 +81,7 @@ func TestInterestSettings(t *testing.T) {
 		t.Fatalf("off: %d", rec.Code)
 	}
 	has(rec.Body.String(), true, `name="tanb" value="2.5"`)
-	has(rec.Body.String(), false, "Earns ", "Up to date")
+	has(rec.Body.String(), false, "Earns ", "The interest of ")
 
 	if rec := ts.post(t, "/accounts/nope/interest", form); rec.Code != http.StatusNotFound {
 		t.Fatalf("unknown account: %d", rec.Code)
@@ -112,6 +112,11 @@ func TestAddMissingInterest(t *testing.T) {
 		t.Fatalf("save: %d", rec.Code)
 	}
 
+	if rows, _, _ := ts.l.Register(ctx, inv, 1); len(rows) != 2 || rows[0].Date != day(0) || rows[0].Amount != 49 {
+		t.Fatalf("turning it on should add yesterday's interest: %+v", rows)
+	}
+
+	exec(`DELETE FROM transactions WHERE notes LIKE 'TANB %'`)
 	exec(`UPDATE interest SET counted_through = ?`, day(4)) // three runs missed
 	body := ts.do(t, httptest.NewRequest(http.MethodGet, page, nil)).Body.String()
 	if !strings.Contains(body, missing+day(3)) || !strings.Contains(body, dot) || !strings.Contains(body, "Add missing interest") {
@@ -129,7 +134,7 @@ func TestAddMissingInterest(t *testing.T) {
 	for range 2 {
 		rec = ts.post(t, page+"/interest/run", nil)
 		if body = rec.Body.String(); rec.Code != http.StatusOK || strings.Contains(body, missing) || strings.Contains(body, dot) ||
-			!strings.Contains(body, "Up to date") || !strings.Contains(body, "data-open") || count() != 4 {
+			!strings.Contains(body, "The interest of ") || !strings.Contains(body, "data-open") || count() != 4 {
 			t.Fatalf("run: %d, %d transactions, %s", rec.Code, count(), body)
 		}
 	}

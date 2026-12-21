@@ -34,8 +34,9 @@ func interestLine(i ledger.Interest) string {
 	return "Earns " + ledger.FormatPercent(i.TANB) + "% TANB, paid " + i.Schedule
 }
 
+// interestStatus says when the next interest shows up.
 func interestStatus(i ledger.Interest) string {
-	return fmt.Sprintf("Up to date. The next interest is dated %s, added at %02d:00 the day after.", i.Next, ledger.InterestHour)
+	return fmt.Sprintf("The interest of %s is added at %02d:00 the day after.", i.Next, ledger.InterestHour)
 }
 
 // interestSettings is the Interest section of the account settings. The fields show
@@ -110,7 +111,9 @@ templ interestSettings(p RegisterPage) {
 					</div>
 				}
 			</div>
-			if p.Interest.Active {
+			if !p.Interest.Active {
+				<p class="hidden text-sm text-navy-500 group-has-[[name=active]:checked]/interest:block">Daily starts with yesterday's interest, added as soon as you save. If you already added it yourself, delete one of the two. Monthly counts the whole month.</p>
+			} else {
 				<p class="text-sm text-navy-500 group-has-[[name=active]:checked]/interest:hidden">Saving turns interest off. Interest not added yet is dropped; past transactions stay.</p>
 			}
 			<button class={ subtle }>Save interest</button>

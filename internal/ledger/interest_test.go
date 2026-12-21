@@ -18,11 +18,12 @@ func clock(t *testing.T, l *Ledger, day string) {
 	l.now = func() time.Time { return d.Add(12 * time.Hour) }
 }
 
-// earning is an off-budget account with a balance since 2026-11-01, and the clock at today.
+// earning is an off-budget account with a balance since 2026-12-01, and the clock at
+// today, when its interest is turned on.
 func earning(t *testing.T, today string, cents int64, in Interest) (*Ledger, string) {
 	t.Helper()
 	f := setup(t)
-	create(t, f.l, TxInput{AccountID: f.inv, Date: "2026-11-01", Amount: cents, PayeeName: "Deposit"})
+	create(t, f.l, TxInput{AccountID: f.inv, Date: "2026-12-01", Amount: cents, PayeeName: "Deposit"})
 	clock(t, f.l, today)
 	in.Active = true
 	if err := f.l.SetInterest(context.Background(), f.inv, in); err != nil {
@@ -39,7 +40,7 @@ func pay(t *testing.T, l *Ledger, day string) {
 	}
 }
 
-// paid lists an account's interest transactions, oldest first, as "2026-12-01 49".
+// paid lists an account's interest transactions, oldest first, as "2026-12-02 49".
 func paid(t *testing.T, l *Ledger, accountID string) string {
 	t.Helper()
 	rows, _, err := l.Register(context.Background(), accountID, 1)
@@ -91,14 +92,14 @@ func TestDailyInterest(t *testing.T) {
 	pay(t, l, "2026-12-01")
 	wantPaid(t, l, a, "") // the first day isn't over
 	pay(t, l, "2026-12-02")
-	wantPaid(t, l, a, "2026-12-01 49")
+	wantPaid(t, l, a, "2026-12-02 49")
 	pay(t, l, "2026-12-02")
-	wantPaid(t, l, a, "2026-12-01 49") // twice adds nothing
+	wantPaid(t, l, a, "2026-12-02 49") // twice adds nothing
 
 	// Three days with the server off: one transaction each, fractions carried over
 	// (0.4932 a day: 49, 49, 49, 50).
 	pay(t, l, "2026-12-05")
-	wantPaid(t, l, a, "2026-12-01 49, 2026-12-02 49, 2026-12-03 49, 2026-12-04 50")
+	wantPaid(t, l, a, "2026-12-02 49, 2026-12-03 49, 2026-12-04 49, 2026-12-05 50")
 
 	rows, _, _ := l.Register(ctx, a, 1)
 	if r := rows[0]; r.Payee != "Interest" || r.Notes != "TANB 2.5%, tax 28%" || r.Cleared || r.ForName != "" {
@@ -112,11 +113,11 @@ func TestDailyInterest(t *testing.T) {
 	if err := l.DeleteTransaction(ctx, rows[0].ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := l.UpdateTransaction(ctx, rows[1].ID, TxInput{AccountID: a, Date: "2026-12-03", Amount: 60, PayeeName: "Interest", Notes: "TANB corrected"}); err != nil {
+	if err := l.UpdateTransaction(ctx, rows[1].ID, TxInput{AccountID: a, Date: "2026-12-04", Amount: 60, PayeeName: "Interest", Notes: "TANB corrected"}); err != nil {
 		t.Fatal(err)
 	}
 	pay(t, l, "2026-12-05")
-	wantPaid(t, l, a, "2026-12-01 49, 2026-12-02 49, 2026-12-03 60")
+	wantPaid(t, l, a, "2026-12-02 49, 2026-12-03 49, 2026-12-04 60")
 }
 
 func TestInterestOver360Days(t *testing.T) {
@@ -124,7 +125,7 @@ func TestInterestOver360Days(t *testing.T) {
 	in.YearDays = 360
 	l, a := earning(t, "2026-12-01", 1000000, in)
 	pay(t, l, "2026-12-03")
-	wantPaid(t, l, a, "2026-12-01 50, 2026-12-02 50") // exactly 0.50 a day
+	wantPaid(t, l, a, "2026-12-02 50, 2026-12-03 50") // exactly 0.50 a day
 }
 
 func TestInterestWithoutTax(t *testing.T) {
@@ -132,7 +133,7 @@ func TestInterestWithoutTax(t *testing.T) {
 	in.Tax = 0
 	l, a := earning(t, "2026-12-01", 1000000, in)
 	pay(t, l, "2026-12-03")
-	wantPaid(t, l, a, "2026-12-01 68, 2026-12-02 68") // 0.6849
+	wantPaid(t, l, a, "2026-12-02 68, 2026-12-03 68") // 0.6849
 }
 
 func TestSmallBalancesEarnInTime(t *testing.T) {
@@ -140,7 +141,7 @@ func TestSmallBalancesEarnInTime(t *testing.T) {
 	pay(t, l, "2026-12-05")
 	wantPaid(t, l, a, "")
 	pay(t, l, "2026-12-11")
-	wantPaid(t, l, a, "2026-12-05 1, 2026-12-09 1")
+	wantPaid(t, l, a, "2026-12-06 1, 2026-12-10 1")
 }
 
 func TestMonthlyInterest(t *testing.T) {
@@ -169,7 +170,7 @@ func TestInterestSkipsDaysWithoutMoney(t *testing.T) {
 	l, a := earning(t, "2026-12-01", 1000000, rates(Daily))
 	create(t, l, TxInput{AccountID: a, Date: "2026-12-02", Amount: -1500000, PayeeName: "Loan"})
 	pay(t, l, "2026-12-04")
-	wantPaid(t, l, a, "2026-12-01 49")
+	wantPaid(t, l, a, "2026-12-02 49")
 }
 
 func TestNewRateSplitsTheMonth(t *testing.T) {
@@ -195,16 +196,41 @@ func TestNewRateSplitsTheMonth(t *testing.T) {
 	set("2027-01-11", daily)
 	pay(t, l, "2027-01-13")
 	rows := strings.Split(paid(t, l, a), ", ")
-	if len(rows) != 3 || rows[1] != "2027-01-11 1038" || rows[2] != "2027-01-12 49" {
+	if len(rows) != 3 || rows[1] != "2027-01-12 1038" || rows[2] != "2027-01-13 49" {
 		t.Fatalf("after changing to daily: %q", rows)
 	}
+}
+
+// Turning interest on adds what that morning's run would have added.
+func TestTurningOnPaysWhatJustEnded(t *testing.T) {
+	ctx := context.Background()
+	l, a := earning(t, "2026-12-21", 1000000, rates(Daily))
+	wantPaid(t, l, a, "2026-12-21 49")
+	if i, _ := l.Interest(ctx, a); i.Next != "2026-12-21" || i.MissingSince != "" {
+		t.Fatalf("status: %+v", i)
+	}
+	on := rates(Daily)
+	on.Active = true
+	for _, in := range []Interest{on, {}, on} { // saved again, off, and on again
+		if err := l.SetInterest(ctx, a, in); err != nil {
+			t.Fatal(err)
+		}
+	}
+	wantPaid(t, l, a, "2026-12-21 49")
+
+	l, a = earning(t, "2026-12-21", 1000000, rates(Monthly)) // the month isn't over
+	wantPaid(t, l, a, "")
+	l, a = earning(t, "2027-01-01", 1000000, rates(Monthly)) // the day December is paid
+	wantPaid(t, l, a, "2026-12-31 1528")
+	l, a = earning(t, "2027-01-02", 1000000, rates(Monthly)) // December was paid before mwga took over
+	wantPaid(t, l, a, "")
 }
 
 func TestOffAndOnNeverPaysTwice(t *testing.T) {
 	l, a := earning(t, "2026-12-01", 1000000, rates(Daily))
 	ctx := context.Background()
 	pay(t, l, "2026-12-03")
-	const before = "2026-12-01 49, 2026-12-02 49"
+	const before = "2026-12-02 49, 2026-12-03 49"
 	wantPaid(t, l, a, before)
 
 	if err := l.SetInterest(ctx, a, Interest{}); err != nil {
@@ -248,7 +274,7 @@ func TestInterestCategoryCardAndRules(t *testing.T) {
 	if _, err := f.l.CreateRule(ctx, RuleInput{SetCategoryID: byRule, Conditions: []Condition{{Field: "payee", Op: "is", Value: "interest"}}}); err != nil {
 		t.Fatal(err)
 	}
-	create(t, f.l, TxInput{AccountID: f.savings, Date: "2026-11-01", Amount: 1000000, CardID: card})
+	create(t, f.l, TxInput{AccountID: f.savings, Date: "2026-12-01", Amount: 1000000, CardID: card})
 
 	in := rates(Daily)
 	in.Active, in.CategoryID, in.CardID = true, picked, card
@@ -348,7 +374,7 @@ func TestMissingInterest(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	wantPaid(t, l, a, "2026-12-01 49, 2026-12-02 49")
+	wantPaid(t, l, a, "2026-12-02 49, 2026-12-03 49")
 	status("2026-12-03", "")
 	if err := l.PayAccountInterest(ctx, "no such account"); err != nil {
 		t.Fatalf("an account without interest: %v", err)
@@ -372,12 +398,12 @@ func TestOneFailingAccountDoesNotStopTheRest(t *testing.T) {
 	err := l.PayInterest(ctx)
 	wantError(t, err, `interest of "Investments"`)
 	wantPaid(t, l, a, "")
-	wantPaid(t, l, b, "2026-12-01 49, 2026-12-02 49")
+	wantPaid(t, l, b, "2026-12-02 49, 2026-12-03 49")
 
 	// Once it works again, nothing is lost.
 	if _, err := l.db.ExecContext(ctx, `DROP TRIGGER broken`); err != nil {
 		t.Fatal(err)
 	}
 	pay(t, l, "2026-12-03")
-	wantPaid(t, l, a, "2026-12-01 49, 2026-12-02 49")
+	wantPaid(t, l, a, "2026-12-02 49, 2026-12-03 49")
 }

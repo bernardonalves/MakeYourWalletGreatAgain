@@ -50,7 +50,8 @@ func TestInterestRunsAtStart(t *testing.T) {
 	if err := l.SetInterest(ctx, a, ledger.Interest{Active: true, Schedule: ledger.Daily, TANB: 2500, YearDays: 365}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := conn.ExecContext(ctx, `UPDATE interest SET counted_through = ?`, day(4)); err != nil {
+	// Three missed days, instead of the one turning it on just paid.
+	if _, err := conn.ExecContext(ctx, `DELETE FROM transactions WHERE notes LIKE 'TANB %'; UPDATE interest SET counted_through = ?`, day(4)); err != nil {
 		t.Fatal(err)
 	}
 

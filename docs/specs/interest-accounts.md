@@ -12,7 +12,7 @@ Out of scope:
 ## Done when
 
 1. Account Settings has an **Interest** section with a switch, the schedule, TANB %, withholding tax % and the days in the bank's year. An account with it on shows its rate and schedule under its name.
-2. An account paying daily gets one transaction per day; an account paying monthly gets one per month, dated the last day of the month.
+2. An account paying daily gets one transaction per day, dated the day the bank pays it (the day after); an account paying monthly gets one per month, dated the last day of the month.
 3. If the server was off, the missing transactions are added when it starts again, with their right dates and none twice.
 4. Deleting or editing an interest transaction sticks: mwga never adds it again or changes it back.
 5. Turning the switch off stops new transactions and keeps the ones already there, and the values typed.
@@ -41,7 +41,7 @@ mwga's figure can differ from the bank's by a few cents, because each bank round
 |---|---|---|
 | Monthly | Every day of the month counts with its own balance; one transaction pays them all | Money that was there for half the month earns half. Using only the last day's balance would be wrong after any large move |
 | One transaction | The net amount, after tax | It is what reaches the account, so the balance matches the bank |
-| Date | Daily: the day that earned it. Monthly: the last day of the month. Added by the first run after that day ends, normally at 05:00 the next morning | The interest counts in the budget month that earned it |
+| Date | Daily: the day after the one that earned it, when the bank pays it (the owner's credits it around 02:00). Monthly: the last day of the month. Added by the first run after the day or month ends, normally at 05:00 the next morning | Daily rows line up with the bank's. Monthly interest counts in the budget month that earned it |
 | Cleared | Not cleared | The bank hasn't confirmed it. Reconcile clears it with the rest |
 | Payee, notes | Payee `Interest`; notes such as `TANB 2.5%, tax 28%` | No amounts in the notes: privacy mode can't blur them there |
 | Category | Optional, on on-budget accounts only. Without one, the household's rules apply (`payee is Interest -> category ...`) | Same as any new transaction: a picked category wins over a rule |
@@ -95,7 +95,7 @@ func ParsePercent(s string) (int64, error)              // "2,5" and "2.125" -> 
 - **`PayAccountInterest`** is the part of `PayInterest` that handles one account, so the button and the 05:00 run share the code. Pressing it twice, or while the run is working, adds nothing twice: writes take turns, and the second one finds the days already counted.
 - **Inserting** goes through the same code as `CreateTransaction`, split so it can run inside an open database transaction. Rules, validation and card balances work as for any other transaction.
 - **The sums** use `math/big`, never floats.
-- **Turning it on:** daily starts with today. Monthly starts with the 1st of the current month, since the bank pays the whole month. Neither goes back to a day already counted, so off and on again never pays twice.
+- **Turning it on** adds at once what that morning's 05:00 run would have added. Daily starts with yesterday's interest. Monthly starts with the 1st of the current month, since the bank pays the whole month; on the 1st itself it pays the month that just ended. Neither goes back to a day already counted, so off and on again never pays twice. (First built to start with today, which skipped the payment due that day.)
 - **Saving while on:** finished periods are paid and, when the rate, tax, year or schedule changed, the days up to yesterday are counted with the old values first. Then the new values are stored.
 - **Turning it off:** what was counted but not paid is dropped. The form says so before saving.
 - **Validation:** TANB above 0 and up to 100, tax from 0 to 100, up to three decimals, both required (an empty tax is refused, never read as 0); the category must belong to the account's budget, the card to the account.
@@ -110,7 +110,7 @@ A goroutine calls `PayInterest` at start and every day at 05:00, logs errors, an
   - **This account earns interest:** a checkbox; the fields show only while it is ticked (CSS, no script).
   - **Fields:** Paid (Daily, Monthly), TANB %, Withholding tax % (starts empty, with the hint "0 if you're exempt"), Days in the year (365, the default, or 360), Category (on budget only) and Card (only with cards).
   - **Save** (`POST /accounts/{id}/interest`) re-renders `#register`. An error returns 422 with the dialog open and the typed values kept.
-  - **Status line**, while it is on: `Up to date. The next interest is dated 2026-12-21, added at 05:00 the day after.` When a period has ended and the 05:00 run after it has passed without counting it: `Interest is missing since 2026-12-18`, with an **Add missing interest** button. Between midnight and 05:00 nothing is missing yet.
+  - **Status line**, while it is on: `The interest of 2026-12-21 is added at 05:00 the day after.` When a period has ended and the 05:00 run after it has passed without counting it: `Interest is missing since 2026-12-18`, with an **Add missing interest** button. Between midnight and 05:00 nothing is missing yet.
   - **Add missing interest** (`POST /accounts/{id}/interest/run`) runs `PayAccountInterest` with the saved settings and re-renders `#register` with the dialog open, so the status line shows the result. If it fails again, the dialog shows an error and the log has the cause.
 - **Account Settings tile:** an amber dot while interest is missing, like the one on Card Details, since a failed run is otherwise seen only by opening the dialog.
 - **Account header:** `Earns 2.5% TANB, paid daily`, while it is on.

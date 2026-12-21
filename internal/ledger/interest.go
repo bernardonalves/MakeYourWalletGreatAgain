@@ -41,7 +41,7 @@ type Interest struct {
 	CardID     string // the card the interest goes to, if any
 
 	// Set by Ledger.Interest while active, and ignored by SetInterest.
-	Next         string // the date of the next interest transaction
+	Next         string // the last day of the next period to pay
 	MissingSince string // the first date a run should have paid but didn't; "" when up to date
 }
 
@@ -73,10 +73,11 @@ func (l *Ledger) Interest(ctx context.Context, accountID string) (Interest, erro
 	return out, nil
 }
 
-// SetInterest saves an account's interest settings. Turning it on starts with today
-// (daily) or the 1st of this month (monthly), never with a day already counted. New
-// rates apply from today: the days before are counted with the old ones. Turning it
-// off keeps the stored values and drops what was counted but not paid.
+// SetInterest saves an account's interest settings. Turning it on starts with the
+// period yesterday is in, and pays it at once if it has ended: what today's run would
+// have added. It never goes back to a day already counted. New rates apply from today:
+// the days before are counted with the old ones. Turning it off keeps the stored
+// values and drops what was counted but not paid.
 func (l *Ledger) SetInterest(ctx context.Context, accountID string, in Interest) error {
 	return l.inTx(ctx, func(q *gen.Queries) error {
 		a, err := openAccount(ctx, q, accountID)
@@ -112,13 +113,20 @@ func (l *Ledger) SetInterest(ctx context.Context, accountID string, in Interest)
 			}
 			row.CountedThrough, row.Unpaid = old.CountedThrough, old.Unpaid
 		default:
-			start := yesterday
+			before := yesterday.AddDate(0, 0, -1)
 			if in.Schedule == Monthly {
-				start = time.Date(now.Year(), now.Month(), 0, 0, 0, 0, 0, time.UTC)
+				before = time.Date(yesterday.Year(), yesterday.Month(), 0, 0, 0, 0, 0, time.UTC)
 			}
-			row.CountedThrough = max(start.Format(DateLayout), old.CountedThrough)
+			row.CountedThrough = max(before.Format(DateLayout), old.CountedThrough)
 		}
-		return q.SaveInterest(ctx, row)
+		if err := q.SaveInterest(ctx, row); err != nil {
+			return err
+		}
+		saved, err := q.GetInterest(ctx, accountID)
+		if err != nil {
+			return err
+		}
+		return l.payDue(ctx, q, &saved)
 	})
 }
 
@@ -187,7 +195,9 @@ func (l *Ledger) PayAccountInterest(ctx context.Context, accountID string) error
 
 // payDue counts and pays every period (a day or a month) that ended before today,
 // oldest first, so each one earns on the interest before it. Whole cents become a
-// transaction dated the period's last day; the rest waits in unpaid.
+// transaction; the rest waits in unpaid. Banks credit daily interest during the next
+// night, so it is dated the day after the one that earned it; monthly interest is
+// dated the last day of its month.
 func (l *Ledger) payDue(ctx context.Context, q *gen.Queries, i *gen.Interest) error {
 	today := l.Today()
 	for {
@@ -195,8 +205,7 @@ func (l *Ledger) payDue(ctx context.Context, q *gen.Queries, i *gen.Interest) er
 		if err != nil {
 			return err
 		}
-		date := end.Format(DateLayout)
-		if date >= today {
+		if end.Format(DateLayout) >= today {
 			return q.SetInterestCounted(ctx, gen.SetInterestCountedParams{
 				CountedThrough: i.CountedThrough, Unpaid: i.Unpaid, AccountID: i.AccountID,
 			})
@@ -209,8 +218,12 @@ func (l *Ledger) payDue(ctx context.Context, q *gen.Queries, i *gen.Interest) er
 			continue
 		}
 		i.Unpaid -= cents * centParts
+		date := end
+		if i.Schedule == Daily {
+			date = end.AddDate(0, 0, 1)
+		}
 		if _, err := l.createTransaction(ctx, q, NewID(), TxInput{
-			AccountID: i.AccountID, Date: date, Amount: cents, PayeeName: interestPayee,
+			AccountID: i.AccountID, Date: date.Format(DateLayout), Amount: cents, PayeeName: interestPayee,
 			CategoryID: i.CategoryID.String, CardID: i.CardID.String,
 			Notes: "TANB " + FormatPercent(i.Tanb) + "%, tax " + FormatPercent(i.Tax) + "%",
 		}); err != nil {
