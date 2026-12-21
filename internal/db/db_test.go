@@ -360,3 +360,48 @@ func TestMigrationPutsEverythingInTheDefaultBudget(t *testing.T) {
 		t.Fatalf("Up again: %v", err)
 	}
 }
+
+func TestInterestLimits(t *testing.T) {
+	conn := OpenTest(t)
+	ctx := context.Background()
+	for _, q := range []string{
+		`INSERT INTO budgets (id, name, sort_order) VALUES ('other', 'Other', 2)`,
+		`INSERT INTO accounts (id, name, on_budget, budget_id, sort_order) VALUES ('a', 'Savings', 1, 'default', 1), ('b', 'Joint', 1, 'other', 2), ('off', 'Broker', 0, NULL, 3)`,
+		`INSERT INTO category_groups (id, budget_id, name, is_income, sort_order) VALUES ('g', 'default', 'Income', 1, 1)`,
+		`INSERT INTO categories (id, group_id, name, sort_order) VALUES ('c', 'g', 'Interest', 1)`,
+		`INSERT INTO cards (id, account_id, name) VALUES ('ca', 'a', 'Visa')`,
+		`INSERT INTO interest (account_id, schedule, tanb, tax, year_days, category_id, card_id, counted_through) VALUES ('a', 'daily', 2500, 28000, 365, 'c', 'ca', '2026-12-01')`,
+		`INSERT INTO interest (account_id, schedule, tanb, tax, year_days, counted_through) VALUES ('off', 'monthly', 2125, 0, 360, '2026-11-30')`,
+	} {
+		if _, err := conn.ExecContext(ctx, q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	const insert = `INSERT INTO interest (account_id, schedule, tanb, tax, year_days, category_id, card_id, counted_through) VALUES `
+	for name, q := range map[string]string{
+		"schedule":              `UPDATE interest SET schedule = 'weekly' WHERE account_id = 'a'`,
+		"no rate":               `UPDATE interest SET tanb = 0 WHERE account_id = 'a'`,
+		"tax over 100%":         `UPDATE interest SET tax = 100001 WHERE account_id = 'a'`,
+		"year":                  `UPDATE interest SET year_days = 366 WHERE account_id = 'a'`,
+		"negative unpaid":       `UPDATE interest SET unpaid = -1 WHERE account_id = 'a'`,
+		"category off budget":   `UPDATE interest SET category_id = 'c' WHERE account_id = 'off'`,
+		"other account's card":  `UPDATE interest SET card_id = 'ca' WHERE account_id = 'off'`,
+		"other budget category": insert + `('b', 'daily', 2500, 0, 365, 'c', NULL, '2026-12-01')`,
+		"other card on insert":  insert + `('b', 'daily', 2500, 0, 365, NULL, 'ca', '2026-12-01')`,
+	} {
+		if _, err := conn.ExecContext(ctx, q); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+
+	// Deleting the category or the card clears it; deleting the account removes the row.
+	for _, q := range []string{`DELETE FROM categories WHERE id = 'c'`, `DELETE FROM cards WHERE id = 'ca'`, `DELETE FROM accounts WHERE id = 'off'`} {
+		if _, err := conn.ExecContext(ctx, q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	var rows, set int
+	if err := conn.QueryRowContext(ctx, `SELECT COUNT(*), COUNT(category_id) + COUNT(card_id) FROM interest`).Scan(&rows, &set); err != nil || rows != 1 || set != 0 {
+		t.Fatalf("after deleting: %d rows, %d still set, %v", rows, set, err)
+	}
+}

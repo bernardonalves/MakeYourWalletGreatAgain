@@ -64,6 +64,19 @@ type CategoryGroup struct {
 	SortOrder float64
 }
 
+type Interest struct {
+	AccountID      string
+	Active         int64
+	Schedule       string
+	Tanb           int64
+	Tax            int64
+	YearDays       int64
+	CategoryID     sql.NullString
+	CardID         sql.NullString
+	CountedThrough string
+	Unpaid         int64
+}
+
 type Payee struct {
 	ID   string
 	Name string
