@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/a-h/templ"
@@ -48,6 +49,7 @@ func New(l *ledger.Ledger, a *auth.Service, b *budget.Budget, st *stats.Stats) *
 
 func (s *Server) Handler() http.Handler {
 	r := chi.NewRouter()
+	r.Use(limitBody)
 
 	staticFiles := http.StripPrefix("/static/", http.FileServerFS(static.FS))
 	r.Get("/static/*", func(w http.ResponseWriter, r *http.Request) {
@@ -168,6 +170,23 @@ func (s *Server) Handler() http.Handler {
 		})
 	})
 	return r
+}
+
+// maxBody bounds every request body but the imports'. Forms are a few KB; without a
+// bound, a multipart body to any route, /login included, spools to disk unbounded.
+const maxBody = 1 << 20
+
+// limitBody caps the request body at maxBody, or at maxActualImport on the import
+// routes, whose handlers set their own, tighter limits within that.
+func limitBody(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		limit := int64(maxBody)
+		if strings.HasSuffix(r.URL.Path, "/import") {
+			limit = maxActualImport
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, limit)
+		next.ServeHTTP(w, r)
+	})
 }
 
 func serveFile(name, contentType string) http.HandlerFunc {

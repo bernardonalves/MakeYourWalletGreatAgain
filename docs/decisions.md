@@ -327,3 +327,15 @@ Each entry records a choice, why it was made, and what it costs. Add one when yo
 - **Cost:**
   - CI can turn red on a commit that changed nothing, when an advisory is published; the fix is a bump of Go (`mise.toml`, `go.mod` and the `Dockerfile` together) or of the module;
   - each CI run fetches the advisory database from vuln.go.dev, and builds govulncheck from source (`go install`), since jobs start with no tool cache.
+
+## 43. Every request body has a size limit, and every request a read timeout (2026-12-23)
+
+- **Decision:** a middleware on the whole router caps request bodies at 1 MB, or at 64 MB on routes ending in `/import`, whose handlers keep their own limits within that. The server reads a whole request, body included, within 5 minutes (`ReadTimeout`) and drops idle connections after 2 (`IdleTimeout`). There is no `WriteTimeout`.
+- **Why:**
+  - Go parses a `multipart/form-data` body on any `FormValue` call and writes file parts past 32 MB to the temp directory without an upper bound. Only the import handlers had a limit, so a request to `/login`, which needs no session, could fill the disk;
+  - without `ReadTimeout`, a client sending a body a few bytes at a time held its connection, and those temp files, for as long as it liked;
+  - forms are a few KB; the largest bodies are the two imports.
+- **Cost:**
+  - a route that ends in `/import` gets the larger cap by its name: a new upload route must end in `/import` or raise the cap itself;
+  - an export that takes more than 5 minutes to upload fails; on a slow link, copy it onto the server and use `mwga import-actual`;
+  - without `WriteTimeout`, a client that stops reading a large response keeps its connection open; a `WriteTimeout` would also cut off a long Actual import while it runs.

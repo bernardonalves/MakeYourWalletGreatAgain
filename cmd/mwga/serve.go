@@ -31,6 +31,11 @@ func serve(ctx context.Context, conn *sql.DB) error {
 		Addr:              env("MWGA_ADDR", "127.0.0.1:8080"),
 		Handler:           s.Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
+		// The whole request, body included: room for a 64 MB Actual export over a slow
+		// link, while a client that trickles bytes can't hold a connection for ever.
+		// No WriteTimeout, since it would also cut off a long import while it runs.
+		ReadTimeout: 5 * time.Minute,
+		IdleTimeout: 2 * time.Minute,
 	}
 
 	// The job ends before serve returns, since the caller then closes the database.
