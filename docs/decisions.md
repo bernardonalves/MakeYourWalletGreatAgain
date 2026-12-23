@@ -251,7 +251,7 @@ Each entry records a choice, why it was made, and what it costs. Add one when yo
 - **Decision:** the release builds and pushes the image with `docker/setup-buildx-action@v3`, `docker/login-action@v3` and `docker/build-push-action@v6`, on both GitHub and Gitea. The tag and the release stay one `curl` call to the releases API. `docker/metadata-action` isn't used: the workflow sets the two tags and four labels itself.
 - **Why:** Docker maintains these actions, they replace the hand-written builder, login and build commands, and they work on Gitea's runner too (Gitea's own runner builds its images with `build-push-action`). No release action works on both: `softprops/action-gh-release` is GitHub's, `gitea-release-action` is Gitea's and lives on gitea.com, which the runner can't reach; the shared API call needs neither.
 - **Cost:**
-  - three third-party actions the release depends on, pinned by major version;
+  - three third-party actions the release depends on, pinned by major version (by commit since decision 46);
   - `metadata-action` would read the repository through the platform's API, which Gitea may not answer like GitHub, so its labels are written by hand;
   - `build-push-action`'s build summary uses GitHub's artifact service, so it is switched off on Gitea.
 
@@ -365,3 +365,18 @@ Each entry records a choice, why it was made, and what it costs. Add one when yo
 - **Cost:**
   - a Shortcut or script that sent a non-UUID id now gets 422 instead of a stored transaction;
   - rows stored before migration `00014` are not checked. To look for a bad one: `SELECT id FROM transactions WHERE id = '' OR length(id) > 64 OR id GLOB '*[^0-9A-Za-z_-]*'`.
+
+## 46. CI downloads only pinned, checked code (2026-12-23)
+
+- **Decision:**
+  - CI installs mise as a pinned release binary, checked against the SHA-256 from that release's `SHASUMS256.txt`, instead of piping `https://mise.run` into `sh`;
+  - `mise.lock` holds the URL and checksum of every tool in `mise.toml` for linux-x64, linux-arm64 and macos-arm64 (`lockfile_platforms`), and CI installs with `MISE_LOCKED=1`, so a tool that isn't locked, or doesn't match, fails the step. govulncheck, built from source, is checked by Go's module checksums instead;
+  - every action is pinned to a full commit SHA, with its version in a comment; still the short form decision 35 needs;
+  - every checkout sets `persist-credentials: false`: no workflow pushes with the job token, and later steps no longer find it in `.git/config`.
+- **Why:**
+  - on Gitea, jobs run as root with the Docker socket mounted, so whatever a step downloads can take over the Raspberry Pi and reach the home network. An unpinned install script, a tool archive or a moved action tag were each a way in;
+  - the release job holds `contents: write`, `packages: write` and the registry token;
+  - a tag can be moved to other code; a commit can't.
+- **Cost:**
+  - bumping mise, a tool or an action takes a lookup and a commit (`docs/operations.md`, "Bump mise, a tool or an action");
+  - pinned actions don't pick up fixes by themselves.

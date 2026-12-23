@@ -21,18 +21,34 @@ jobs:
   # lint and tests instead of twice at the same time.
   ci:
     runs-on: ubuntu-latest
+    env:
+      # Every tool mise installs must be in mise.lock, and match its checksum.
+      MISE_LOCKED: "1"
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
 
-      # On GitHub the token lets mise download the pinned tools without hitting rate
-      # limits. Gitea hands out its own token under the same name, which github.com
-      # would refuse, so mise only gets it on GitHub.
+      # mise itself is a pinned release binary, checked against the SHA-256 from that
+      # release's SHASUMS256.txt (docs/operations.md says how to bump it). On GitHub
+      # the token lets mise download the pinned tools without hitting rate limits.
+      # Gitea hands out its own token under the same name, which github.com would
+      # refuse, so mise only gets it on GitHub.
       - name: Install mise and the tools pinned in mise.toml
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MISE_VERSION: v2026.12.3
         run: |
           if [ "$GITHUB_SERVER_URL" = "https://github.com" ]; then export MISE_GITHUB_TOKEN="$TOKEN"; fi
-          curl -fsSL https://mise.run | sh
+          case "$(uname -m)" in
+            x86_64) arch=x64 sum=81d651c94870c76e34958b41ddf9b8ff5fa7aec0bd0a496b2c141c1d1cb75640 ;;
+            aarch64) arch=arm64 sum=6bb0706a6a4b227ea8e8994b160e7ee9659ebc5c2d1105c5eb28f9300fa5cdec ;;
+            *) echo "No pinned mise binary for $(uname -m)"; exit 1 ;;
+          esac
+          mkdir -p "$HOME/.local/bin"
+          curl -fsSLo "$HOME/.local/bin/mise" "https://github.com/jdx/mise/releases/download/$MISE_VERSION/mise-$MISE_VERSION-linux-$arch"
+          echo "$sum  $HOME/.local/bin/mise" | sha256sum -c -
+          chmod +x "$HOME/.local/bin/mise"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           "$HOME/.local/bin/mise" trust --yes
           "$HOME/.local/bin/mise" install

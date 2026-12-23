@@ -30,9 +30,10 @@ jobs:
       REGISTRY_USER: ${{ vars.REGISTRY_USER }}
       HAS_RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN != '' }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Check the version and tag, and pick the registry
         id: target
@@ -62,16 +63,16 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           command -v jq >/dev/null || (apt-get update -q && apt-get install -yq jq)
 
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
 
-      - uses: docker/login-action@v3
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
           registry: ${{ steps.target.outputs.registry }}
           username: ${{ steps.target.outputs.username }}
           password: ${{ github.server_url == 'https://github.com' && secrets.GITHUB_TOKEN || secrets.RELEASE_TOKEN }}
 
       - name: Build and push the image (linux/amd64, linux/arm64)
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         env:
           # The build summary goes through GitHub's artifact service, so only GitHub keeps it.
           DOCKER_BUILD_SUMMARY: ${{ github.server_url == 'https://github.com' }}

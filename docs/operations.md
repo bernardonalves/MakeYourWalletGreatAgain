@@ -77,11 +77,25 @@ On Gitea every workflow runs on `raspi_runner_global`, so each of its limits sha
 
 | Fact | Consequence |
 |---|---|
-| arm64 Raspberry Pi, Alpine host; jobs run in `docker.gitea.com/runner-images:ubuntu-latest` as root | Workflows install mise themselves (`curl https://mise.run`); `jq` and `docker` are already there. |
-| It cannot reach gitea.com | Use short-form actions, which it fetches from github.com: `actions/checkout@v6` and Docker's official actions in the release (decision 35). Write every other step as shell plus `mise run <task>`. |
+| arm64 Raspberry Pi, Alpine host; jobs run in `docker.gitea.com/runner-images:ubuntu-latest` as root | Workflows install mise themselves: a pinned release binary, checked against its SHA-256 ("Bump mise, a tool or an action"); `jq` and `docker` are already there. |
+| It cannot reach gitea.com | Use short-form actions, which it fetches from github.com: `actions/checkout` and Docker's official actions in the release (decision 35), each pinned to a commit (decision 46). Write every other step as shell plus `mise run <task>`. |
 | The kernel has a 39-bit address space | `go test -race` fails ("unsupported VMA range"). Gitea CI leaves it out; GitHub CI runs `mise run test-race`. |
 | BuildKit fails pulling `gcr.io` over IPv6 | Base images come from Docker Hub only. The final image is `FROM scratch`. |
 | The Docker socket is mounted into jobs | The release builds multi-arch images with a `docker-container` buildx builder, removed at the end. |
+
+## Bump mise, a tool or an action
+
+Everything CI downloads is pinned to a version and checked against a checksum or a commit (decision 46).
+
+- **A tool in `mise.toml`:** change its version, run `mise lock` (it writes the URL and checksum for every platform in `lockfile_platforms`) and commit `mise.toml` with `mise.lock`. CI installs with `MISE_LOCKED=1`, so a tool missing from `mise.lock`, or a download that doesn't match it, fails the install step.
+- **mise itself:** in `ci.yml`, set `MISE_VERSION` and both `sum=` values to the lines for `linux-x64` and `linux-arm64` in that release's `SHASUMS256.txt` (`https://github.com/jdx/mise/releases/download/<version>/SHASUMS256.txt`). Then run `mise lock` with that version locally, in case the lockfile format changed.
+- **An action:** find the commit its tag points to, and replace the SHA and the version comment in every workflow that uses it:
+
+  ```sh
+  git ls-remote --tags https://github.com/actions/checkout 'refs/tags/v6*'
+  ```
+
+  An annotated tag lists two lines; use the one ending in `^{}`, which is the commit.
 
 ## Reading CI results
 

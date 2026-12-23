@@ -14,7 +14,7 @@ Status: phases 1 (ledger, API, importer) and 2 (tracking budget), cards ([docs/s
 
 ## Workflow
 
-1. Run tools through mise at the versions pinned in `mise.toml`: `mise run <task>` (`mise tasks` lists them) or `mise exec -- <tool>`.
+1. Run tools through mise at the versions pinned in `mise.toml`: `mise run <task>` (`mise tasks` lists them) or `mise exec -- <tool>`. After changing a tool's version, run `mise lock` and commit `mise.lock` with it; CI refuses tools that aren't in it.
 2. After editing `internal/db/queries/`, `internal/db/migrations/`, a `.templ` file or `internal/web/app.css`, run `mise run generate ::: css` (the `:::` runs both tasks), and commit the generated files with the change.
 3. Done means these four pass, the same checks CI runs:
    - `mise run lint`
@@ -44,7 +44,7 @@ One set of workflows in `.github/workflows` (`ci.yml`, `release.yml`, `mirror.ym
 - **Contexts:** use `github.*` and `secrets.GITHUB_TOKEN`, which Gitea provides too. Private names come from `vars` and `secrets`, set only in Gitea.
 - **Differences:** a step that must differ checks `GITHUB_SERVER_URL` (`https://github.com` on GitHub). `test-race` runs on GitHub only, and `mirror.yml` on Gitea only, by hand.
 - **Gitea's runner** is an arm64 Raspberry Pi with network and kernel limits, listed in `docs/operations.md`.
-- **Steps:** the only actions are the short-form `actions/checkout@v6` and, in the release, Docker's official `docker/setup-buildx-action`, `docker/login-action` and `docker/build-push-action` (decision 35). Every other step is shell plus mise tasks, including the release itself, one call to the releases API that both places share.
+- **Steps:** the only actions are the short-form `actions/checkout` and, in the release, Docker's official `docker/setup-buildx-action`, `docker/login-action` and `docker/build-push-action` (decision 35), each pinned to a full commit SHA with its version in a comment, and every checkout with `persist-credentials: false` (decision 46). Every other step is shell plus mise tasks, including the release itself, one call to the releases API that both places share. `docs/operations.md` says how to bump mise, a tool or an action.
 
 ## Voice and look
 

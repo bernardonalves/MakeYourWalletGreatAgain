@@ -1,3 +1,8 @@
+# mise.lock holds the download URL and checksum of each tool for these platforms;
+# CI installs with MISE_LOCKED=1. After changing a tool here, run `mise lock`.
+[settings]
+lockfile_platforms = ["linux-x64", "linux-arm64", "macos-arm64"]
+
 [tools]
 go = "1.27.5"
 sqlc = "1.31.1"
