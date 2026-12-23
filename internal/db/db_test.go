@@ -521,3 +521,30 @@ func TestMigrationPutsRulesInTheirLists(t *testing.T) {
 		t.Fatalf("rules after the migration:\n%s\nwant\n%s", strings.Join(got, " "), want)
 	}
 }
+
+// Transaction ids go into URL paths and CSS selectors unescaped, so the database
+// refuses any id with other characters than letters, digits, '-' and '_'.
+func TestTransactionIDsAreURLSafe(t *testing.T) {
+	conn := OpenTest(t)
+	ctx := context.Background()
+	insert := func(id string) error {
+		_, err := conn.ExecContext(ctx, `INSERT INTO transactions (id, account_id, date, amount, sort_order) VALUES (?, 'a', '2026-01-01', -1, 1)`, id)
+		return err
+	}
+	if _, err := conn.ExecContext(ctx, `INSERT INTO accounts (id, name, budget_id, sort_order) VALUES ('a', 'Checking', 'default', 1)`); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"t1", "019b4a2e-7c1d-7e3f-9a4b-5c6d7e8f9a0b", "a_B-9"} {
+		if err := insert(id); err != nil {
+			t.Errorf("%q: %v", id, err)
+		}
+	}
+	for _, id := range []string{"", "../people/2/deactivate?x=", "a/b", "a b", `a"b`, "a#b", "a.b", strings.Repeat("a", 65)} {
+		if err := insert(id); err == nil || !strings.Contains(err.Error(), "transaction ids are letters, digits") {
+			t.Errorf("%q: got %v", id, err)
+		}
+	}
+	if _, err := conn.ExecContext(ctx, `UPDATE transactions SET id = 'a/b' WHERE id = 't1'`); err == nil || !strings.Contains(err.Error(), "transaction ids are letters, digits") {
+		t.Errorf("update: got %v", err)
+	}
+}

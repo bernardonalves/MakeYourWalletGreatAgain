@@ -41,7 +41,7 @@ The migrations in `internal/db/migrations` are the schema. The invariants worth 
 
 - **Money** is `INTEGER` minor units (cents) everywhere, `int64` in Go.
 - **Dates** are `TEXT` `YYYY-MM-DD`; months are `YYYY-MM`.
-- **IDs** are `TEXT` UUIDs. Imported rows keep Actual's ids; new rows use UUIDv7 (`ledger.NewID`).
+- **IDs** are `TEXT` UUIDs. Imported rows keep Actual's ids; new rows use UUIDv7 (`ledger.NewID`). A transaction id a client sends (form or API) must be a UUID and is stored in canonical form (`ledger.CreateTransaction`); triggers (migration `00014`) refuse transaction ids with anything but letters, digits, `-` and `_`, or longer than 64, since templates put them into URLs and selectors unescaped (decision 45).
 - **Transfers** are two transaction rows whose `transfer_id` points at each other. `transfer_id` is `UNIQUE` and its foreign key is `DEFERRABLE INITIALLY DEFERRED`, so both legs are inserted, updated or deleted in one transaction. A transfer row has no payee (`CHECK`).
 - **Deleting an account** (`mwga delete-account`, `ledger.DeleteAccount`) is for closed off-budget accounts only. The other side of each of its transfers stays in its account as a plain transaction paid to a payee named after the deleted account, so no other balance, card balance or budget figure changes. The command writes a `VACUUM INTO` backup first (`db.Backup`).
 - **Off-budget transactions never have a category.** The ledger clears it, and triggers (migration `00003`) make the database refuse it.

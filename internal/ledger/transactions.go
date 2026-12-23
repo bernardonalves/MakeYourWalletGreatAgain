@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+
 	"mwga/internal/db/gen"
 )
 
@@ -220,11 +222,16 @@ func (l *Ledger) Transaction(ctx context.Context, id string) (Transaction, error
 }
 
 // CreateTransaction inserts a transaction (and its counterpart for a transfer).
-// If in.ID already exists, nothing changes and created is false.
+// If in.ID already exists, nothing changes and created is false. A client's in.ID
+// must be a UUID, kept in canonical form: it ends up in URLs.
 func (l *Ledger) CreateTransaction(ctx context.Context, in TxInput) (id string, created bool, err error) {
 	id = in.ID
 	if id == "" {
 		id = NewID()
+	} else if u, perr := uuid.Parse(id); perr != nil {
+		return "", false, invalid("id", "id must be a UUID")
+	} else {
+		id = u.String()
 	}
 	err = l.inTx(ctx, func(q *gen.Queries) error {
 		created, err = l.createTransaction(ctx, q, id, in)

@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -85,5 +86,25 @@ func TestMinutes(t *testing.T) {
 		if got := minutes(d); got != want {
 			t.Errorf("minutes(%s) = %q, want %q", d, got, want)
 		}
+	}
+}
+
+// A crafted transaction id from the form is refused, so it can't end up in the
+// register's hx-post URLs.
+func TestTransactionFormRefusesCraftedID(t *testing.T) {
+	ts := newTestServer(t)
+	acct, err := ts.l.CreateAccount(context.Background(), ledger.NewAccount{Name: "Checking", BudgetID: ledger.DefaultBudget})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := ts.post(t, "/transactions", url.Values{
+		"id": {"../people/2/deactivate?x="}, "account_id": {acct}, "date": {"2026-12-06"}, "kind": {"expense"},
+		"amount": {"1"}, "payee": {"Cafe"},
+	})
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("create: %d", rec.Code)
+	}
+	if a, _ := ts.l.Account(context.Background(), acct); a.Balance != 0 {
+		t.Fatalf("balance %d: the transaction was stored", a.Balance)
 	}
 }

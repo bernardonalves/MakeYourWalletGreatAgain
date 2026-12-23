@@ -354,3 +354,14 @@ Each entry records a choice, why it was made, and what it costs. Add one when yo
   - a restart also gives a guesser 5 fresh tries;
   - during a flood, real logins can get "Too many logins at once";
   - memory grows with the names tried in about the last 75 minutes, bounded by how fast the password check slots run.
+
+## 45. A transaction id from a client must be a UUID, and the database keeps ids URL-safe (2026-12-23)
+
+- **Decision:** `ledger.CreateTransaction` refuses a client-supplied id that isn't a UUID (422, field `id`) and stores the UUID in canonical form, for the web form and the API alike. Triggers (migration `00014`) refuse a transaction id, on insert or on a change of id, that is empty, longer than 64 or holds anything but letters, digits, `-` and `_`.
+- **Why:**
+  - the web form took any text as the id, and templates build URLs and selectors from it (`hx-post="/transactions/<id>/cleared"`, `hx-target="#tx-<id>"`). A member could store the id `../people/2/deactivate?x=`; when the admin tapped that row, their browser sent a same-origin `POST /people/2/deactivate`, which cross-origin protection allows;
+  - the API already checked for a UUID; one check in the ledger covers both;
+  - the trigger checks only what URL safety needs, not the UUID shape, since imports keep Actual's ids and the importer's tests use short ones like `t1`.
+- **Cost:**
+  - a Shortcut or script that sent a non-UUID id now gets 422 instead of a stored transaction;
+  - rows stored before migration `00014` are not checked. To look for a bad one: `SELECT id FROM transactions WHERE id = '' OR length(id) > 64 OR id GLOB '*[^0-9A-Za-z_-]*'`.

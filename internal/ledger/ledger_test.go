@@ -115,6 +115,34 @@ func TestCreateIsIdempotent(t *testing.T) {
 	}
 }
 
+// A client-supplied id must be a UUID; it is stored in canonical form, so a retry
+// in another spelling still finds it.
+func TestCreateChecksClientID(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	in := TxInput{AccountID: f.checking, Date: "2026-12-01", Amount: -500, PayeeName: "Cafe"}
+	for _, bad := range []string{"../people/2/deactivate?x=", "not-a-uuid", "019b4a2e-7c1d-7e3f-9a4b-5c6d7e8f9a0"} {
+		in.ID = bad
+		_, _, err := f.l.CreateTransaction(ctx, in)
+		var ve *ValidationError
+		if !errors.As(err, &ve) || ve.Field != "id" {
+			t.Errorf("%q: got %v", bad, err)
+		}
+	}
+	in.ID = "{019B4A2E-7C1D-7E3F-9A4B-5C6D7E8F9A0B}"
+	id, created, err := f.l.CreateTransaction(ctx, in)
+	if err != nil || !created || id != "019b4a2e-7c1d-7e3f-9a4b-5c6d7e8f9a0b" {
+		t.Fatalf("braced upper-case id: %q %v %v", id, created, err)
+	}
+	in.ID = "019b4a2e-7c1d-7e3f-9a4b-5c6d7e8f9a0b"
+	if _, created, err := f.l.CreateTransaction(ctx, in); err != nil || created {
+		t.Fatalf("retry in canonical form: %v %v", created, err)
+	}
+	if got := balance(t, f.l, f.checking); got != 99500 {
+		t.Fatalf("balance = %d, want 99500", got)
+	}
+}
+
 func TestPayeeIsReusedCaseInsensitively(t *testing.T) {
 	f := setup(t)
 	ctx := context.Background()
