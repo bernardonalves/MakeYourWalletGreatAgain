@@ -335,6 +335,6 @@ func writeError(w http.ResponseWriter, status int, field, msg string) {
 }
 
 func serverError(w http.ResponseWriter, r *http.Request, err error) {
-	slog.Error("api request failed", "method", r.Method, "path", r.URL.Path, "err", err)
+	slog.Error("api request failed", "http.request.method", r.Method, "url.path", r.URL.Path, "exception.message", err)
 	writeError(w, http.StatusInternalServerError, "", "internal error, see server log")
 }

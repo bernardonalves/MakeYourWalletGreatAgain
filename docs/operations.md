@@ -30,6 +30,71 @@ Once the cause is fixed, press **Add missing interest** in that account's settin
 
 After 5 failed logins in a row, a username waits 1 minute before the next try, then 2, 4 and so on up to 1 hour (decision 44). Devices already signed in and API tokens keep working. To clear every count at once, restart mwga: the counts live in memory.
 
+## Read the log
+
+`mwga serve` writes its log to standard error, so `docker logs mwga` has it: one JSON object a line, in the shape of the OpenTelemetry log data model (decision 48):
+
+```json
+{"timestamp":"2026-12-23T18:50:09.675251Z","severity_text":"WARN","severity_number":13,"body":"login failed","attributes":{"http.request.header.x-forwarded-for":["203.0.113.7"],"network.peer.address":"127.0.0.1","network.peer.port":54084,"user.name":"me"},"resource":{"service.name":"mwga","service.version":"v1.4.0"}}
+```
+
+Attribute names follow OpenTelemetry's semantic conventions (`user.name`, `url.path`, `http.request.method`, `exception.message`); mwga's own start with `mwga.`.
+
+### Who signed in, and who changed what
+
+Security events: logins (`login`, `login failed`, `login refused: too many failures`), password changes and resets, API tokens created and revoked, and users added, renamed, deactivated and activated:
+
+```sh
+docker logs mwga 2>&1 | grep -E '"body":"(login|password|api token|user)'
+```
+
+- **Who:** `user.name` is the user signed in, or the name typed at login, up to 64 bytes, even unknown ones. The user an admin acted on is `mwga.target_user.name` or `mwga.target_user.id`.
+- **Where from:** `network.peer.address` is the TLS proxy's address. `http.request.header.x-forwarded-for` is the header as it came; only its last address, the one your proxy added, can be trusted.
+- **Never logged:** passwords and tokens.
+- **Not logged:** the CLI commands (`create-user`, `create-token`, `rename-user` and the rest), which need a shell on the host.
+
+### Send it to an OpenTelemetry Collector
+
+The collector's `filelog` receiver reads Docker's log files and turns each line into an OpenTelemetry log record: timestamp, severity, body, attributes and resource. Tested with otelcol-contrib 0.167.0:
+
+```yaml
+receivers:
+  filelog:
+    include: [/var/lib/docker/containers/*/*-json.log]   # narrow it to mwga's container id
+    operators:
+      - type: container
+        format: docker
+        add_metadata_from_filepath: false
+      - type: json_parser
+        timestamp:
+          parse_from: attributes.timestamp
+          layout_type: gotime
+          layout: 2006-01-02T15:04:05.999999999Z07:00
+        severity:
+          parse_from: attributes.severity_text
+      - type: move
+        from: attributes.body
+        to: body
+      - type: flatten
+        field: attributes.attributes
+      - type: move
+        from: attributes.resource["service.name"]
+        to: resource["service.name"]
+      - type: move
+        from: attributes.resource["service.version"]
+        to: resource["service.version"]
+      - type: remove
+        field: attributes.resource
+      - type: remove
+        field: attributes.timestamp
+      - type: remove
+        field: attributes.severity_text
+      - type: remove
+        field: attributes.severity_number
+```
+
+JSON numbers arrive as doubles (`network.peer.port: Double(54084)`); a `transform` processor can make them ints if your backend cares.
+
 ## Delete an old account
 
 `delete-account` permanently deletes a closed off-budget account, with its cards and transactions. Without `--yes` it only shows what would go:

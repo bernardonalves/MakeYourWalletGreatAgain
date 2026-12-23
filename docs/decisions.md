@@ -394,3 +394,17 @@ Each entry records a choice, why it was made, and what it costs. Add one when yo
 - **Cost:**
   - 72 bytes is fewer characters with accented letters or emoji; the message says so;
   - NIST SP 800-63B-4 asks for 15 characters when the password is the only factor, as here; 12 is a household compromise.
+
+## 48. The log is JSON in the OpenTelemetry log data model's shape, from the standard library (2026-12-23)
+
+- **Decision:**
+  - `mwga serve` logs one JSON object a line to standard error, with the data model's fields: `timestamp`, `severity_text`, `severity_number`, `body`, `attributes` and `resource` (`service.name`, `service.version`). `internal/logs` is a `slog.Handler`, checked with `testing/slogtest`; net/http's error log goes through it too;
+  - attribute keys are OpenTelemetry semantic convention names (`user.name`, `network.peer.address`, `url.path`, `exception.message`), and mwga's own start with `mwga.`;
+  - an OpenTelemetry Collector reads it with the `filelog` receiver (`docs/operations.md`, "Send it to an OpenTelemetry Collector").
+- **Why:**
+  - any OpenTelemetry pipeline takes it in without a mwga-specific parser, and `docker logs` still reads as text;
+  - the OpenTelemetry Go SDK with an OTLP exporter would add several modules for one household's log, and a network dependency at startup.
+- **Cost:**
+  - no OTLP export: a collector has to read the container's log files;
+  - no trace or span ids, since mwga has no tracing;
+  - JSON numbers reach the collector as doubles.

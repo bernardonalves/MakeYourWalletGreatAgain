@@ -14,6 +14,7 @@ import (
 	"mwga/internal/auth"
 	"mwga/internal/budget"
 	"mwga/internal/ledger"
+	"mwga/internal/logs"
 	"mwga/internal/stats"
 	"mwga/internal/web"
 )
@@ -21,6 +22,8 @@ import (
 func serve(ctx context.Context, conn *sql.DB) error {
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	logger := logs.NewHandler(os.Stderr, slog.LevelInfo, map[string]string{"service.name": "mwga", "service.version": version})
+	slog.SetDefault(slog.New(logger)) // the log package's output goes there too
 
 	l := ledger.New(conn)
 	s := web.New(l, auth.New(conn), budget.New(conn), stats.New(conn))
@@ -36,6 +39,7 @@ func serve(ctx context.Context, conn *sql.DB) error {
 		// No WriteTimeout, since it would also cut off a long import while it runs.
 		ReadTimeout: 5 * time.Minute,
 		IdleTimeout: 2 * time.Minute,
+		ErrorLog:    slog.NewLogLogger(logger, slog.LevelWarn),
 	}
 
 	// The job ends before serve returns, since the caller then closes the database.
@@ -51,7 +55,7 @@ func serve(ctx context.Context, conn *sql.DB) error {
 
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ListenAndServe() }()
-	slog.Info("listening", "addr", srv.Addr, "version", version, "dev", s.Dev)
+	slog.Info("listening", "mwga.listen_address", srv.Addr, "mwga.dev", s.Dev)
 
 	select {
 	case err := <-errc:
@@ -72,7 +76,7 @@ func serve(ctx context.Context, conn *sql.DB) error {
 func payInterest(ctx context.Context, l *ledger.Ledger) {
 	for {
 		if err := l.PayInterest(ctx); err != nil && ctx.Err() == nil {
-			slog.Error("adding interest failed", "err", err)
+			slog.Error("adding interest failed", "exception.message", err)
 		}
 		next := time.NewTimer(time.Until(nextInterestRun(time.Now())))
 		select {

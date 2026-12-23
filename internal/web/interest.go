@@ -56,7 +56,7 @@ func parseInterest(f views.InterestForm) (ledger.Interest, error) {
 func (s *Server) runInterest(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	if err := s.ledger.PayAccountInterest(r.Context(), id); err != nil {
-		slog.Error("adding interest failed", "account", id, "err", err)
+		slog.Error("adding interest failed", "mwga.account.id", id, "exception.message", err)
 		s.renderRegisterBody(w, r, http.StatusInternalServerError, id, 1, views.RegisterPage{
 			SettingsOpen: true, AccountError: "Adding the interest failed, and nothing was added. The cause is in the server's log.",
 		})

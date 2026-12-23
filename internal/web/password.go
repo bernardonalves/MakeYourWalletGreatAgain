@@ -2,6 +2,7 @@ package web
 
 import (
 	"errors"
+	"log/slog"
 	"net/http"
 	"strings"
 
@@ -39,9 +40,11 @@ func (s *Server) createToken(w http.ResponseWriter, r *http.Request) {
 	p := views.TokensPage{Name: name}
 	switch {
 	case err == nil:
+		audit(r, slog.LevelInfo, "api token created", "mwga.api_token.name", name)
 		s.renderTokens(w, r, http.StatusOK, views.TokensPage{New: &views.NewToken{Name: name, Token: token}}, true)
 		return
 	case errors.Is(err, auth.ErrWrongPassword):
+		audit(r, slog.LevelWarn, "api token refused: wrong password", "mwga.api_token.name", name)
 		p.FormError = "The current password is wrong."
 	case errors.Is(err, auth.ErrTokenNameEmpty):
 		p.FormError = "Type a name for the token."
@@ -66,6 +69,7 @@ func (s *Server) revokeToken(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		s.serverError(w, r, err)
 	default:
+		audit(r, slog.LevelInfo, "api token revoked", "mwga.api_token.name", name)
 		s.renderTokens(w, r, http.StatusOK, views.TokensPage{}, true)
 	}
 }
@@ -87,6 +91,7 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 		err := s.auth.ChangePassword(r.Context(), u.ID, session.Value, r.FormValue("current"), next)
 		switch {
 		case errors.Is(err, auth.ErrWrongPassword):
+			audit(r, slog.LevelWarn, "password change refused: wrong current password")
 			msg = "The current password is wrong."
 		case errors.Is(err, auth.ErrPasswordTooShort):
 			msg = "Use at least 12 characters."
@@ -95,6 +100,8 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 		case err != nil:
 			s.serverError(w, r, err)
 			return
+		default:
+			audit(r, slog.LevelInfo, "password changed")
 		}
 	}
 	if msg != "" {

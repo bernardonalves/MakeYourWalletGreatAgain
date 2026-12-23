@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io/fs"
 	"log/slog"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -226,6 +227,24 @@ func currentUser(r *http.Request) auth.User {
 	return u
 }
 
+// audit logs a security event with who made the request (user.name) and from
+// where. Behind the TLS proxy, network.peer.address is the proxy, and
+// http.request.header.x-forwarded-for is the header as it came, which the client
+// can add to. Never pass it a password or a token.
+func audit(r *http.Request, level slog.Level, msg string, args ...any) {
+	if u := currentUser(r); u.Username != "" {
+		args = append(args, "user.name", u.Username)
+	}
+	if host, port, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+		p, _ := strconv.Atoi(port)
+		args = append(args, "network.peer.address", host, "network.peer.port", p)
+	}
+	if f := r.Header.Values("X-Forwarded-For"); len(f) > 0 {
+		args = append(args, "http.request.header.x-forwarded-for", f)
+	}
+	slog.Log(r.Context(), level, msg, args...)
+}
+
 func (s *Server) requireLogin(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		c, err := r.Cookie(sessionCookie)
@@ -254,12 +273,18 @@ func (s *Server) loginPage(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	token, expires, err := s.auth.Login(r.Context(), r.FormValue("username"), r.FormValue("password"))
+	name := r.FormValue("username")
+	if len(name) > 64 {
+		name = name[:64] // the log keeps no more of what was typed
+	}
 	if errors.Is(err, auth.ErrInvalidCredentials) {
+		audit(r, slog.LevelWarn, "login failed", "user.name", name)
 		s.render(w, r, http.StatusUnauthorized, views.Login("Wrong username or password.", views.Tagline()))
 		return
 	}
 	var tooMany *auth.TooManyAttemptsError
 	if errors.As(err, &tooMany) {
+		audit(r, slog.LevelWarn, "login refused: too many failures", "user.name", name, "mwga.retry_after_seconds", int(tooMany.RetryAfter.Round(time.Second)/time.Second))
 		w.Header().Set("Retry-After", strconv.Itoa(int((tooMany.RetryAfter+time.Second-1)/time.Second)))
 		msg := "Too many failed logins. Try again in " + minutes(tooMany.RetryAfter) + "."
 		s.render(w, r, http.StatusTooManyRequests, views.Login(msg, views.Tagline()))
@@ -274,6 +299,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, err)
 		return
 	}
+	audit(r, slog.LevelInfo, "login", "user.name", name)
 	http.SetCookie(w, &http.Cookie{
 		Name: sessionCookie, Value: token, Path: "/", Expires: expires,
 		HttpOnly: true, Secure: !s.Dev, SameSite: http.SameSiteLaxMode,
@@ -331,7 +357,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, c te
 	h.Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
 	if err := c.Render(s.pageContext(r), w); err != nil {
-		slog.Error("render", "path", r.URL.Path, "err", err)
+		slog.Error("render", "url.path", r.URL.Path, "exception.message", err)
 	}
 }
 
@@ -360,12 +386,12 @@ func (s *Server) pageContext(r *http.Request) context.Context {
 	}
 	accounts, err := s.ledger.Accounts(ctx)
 	if err != nil {
-		slog.Error("sidebar accounts", "err", err)
+		slog.Error("sidebar accounts", "exception.message", err)
 		return ctx
 	}
 	current, budgets, err := s.currentBudget(r)
 	if err != nil {
-		slog.Error("sidebar budgets", "err", err)
+		slog.Error("sidebar budgets", "exception.message", err)
 		return ctx
 	}
 	combined := r.URL.Query().Get("budget")
@@ -405,7 +431,7 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 }
 
 func (s *Server) serverError(w http.ResponseWriter, r *http.Request, err error) {
-	slog.Error("request failed", "method", r.Method, "path", r.URL.Path, "err", err)
+	slog.Error("request failed", "http.request.method", r.Method, "url.path", r.URL.Path, "exception.message", err)
 	s.message(w, r, http.StatusInternalServerError, "Something went wrong", "The error was logged on the server.")
 }
 

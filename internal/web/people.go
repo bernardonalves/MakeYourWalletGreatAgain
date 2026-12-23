@@ -2,6 +2,7 @@ package web
 
 import (
 	"errors"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -66,11 +67,19 @@ func (s *Server) peopleChanged(w http.ResponseWriter, r *http.Request, err error
 func (s *Server) addUser(w http.ResponseWriter, r *http.Request) {
 	name := strings.TrimSpace(r.FormValue("name"))
 	password, err := s.auth.AddUser(r.Context(), name)
+	if err == nil {
+		audit(r, slog.LevelInfo, "user added", "mwga.target_user.name", name)
+	}
 	s.peopleChanged(w, r, err, &views.NewPassword{Username: name, Password: password})
 }
 
 func (s *Server) renameUser(w http.ResponseWriter, r *http.Request) {
-	s.peopleChanged(w, r, s.auth.RenameUser(r.Context(), userParam(r), r.FormValue("name")), nil)
+	id, name := userParam(r), strings.TrimSpace(r.FormValue("name"))
+	err := s.auth.RenameUser(r.Context(), id, name)
+	if err == nil {
+		audit(r, slog.LevelInfo, "user renamed", "mwga.target_user.id", id, "mwga.target_user.new_name", name)
+	}
+	s.peopleChanged(w, r, err, nil)
 }
 
 // resetUserPassword gives the user a new random password and signs them out everywhere.
@@ -85,15 +94,28 @@ func (s *Server) resetUserPassword(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	if err == nil {
+		audit(r, slog.LevelInfo, "password reset", "mwga.target_user.name", pw.Username)
+	}
 	s.peopleChanged(w, r, err, pw)
 }
 
 func (s *Server) deactivateUser(w http.ResponseWriter, r *http.Request) {
-	s.peopleChanged(w, r, s.auth.SetActive(r.Context(), userParam(r), false), nil)
+	id := userParam(r)
+	err := s.auth.SetActive(r.Context(), id, false)
+	if err == nil {
+		audit(r, slog.LevelInfo, "user deactivated", "mwga.target_user.id", id)
+	}
+	s.peopleChanged(w, r, err, nil)
 }
 
 func (s *Server) activateUser(w http.ResponseWriter, r *http.Request) {
-	s.peopleChanged(w, r, s.auth.SetActive(r.Context(), userParam(r), true), nil)
+	id := userParam(r)
+	err := s.auth.SetActive(r.Context(), id, true)
+	if err == nil {
+		audit(r, slog.LevelInfo, "user activated", "mwga.target_user.id", id)
+	}
+	s.peopleChanged(w, r, err, nil)
 }
 
 // userParam is the {id} of the user being changed; an id that isn't a number matches no user.
