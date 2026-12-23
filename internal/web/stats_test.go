@@ -52,7 +52,7 @@ func TestStatisticsPage(t *testing.T) {
 	}
 
 	_, body = get("/stats/2026-12?who=" + strconv.FormatInt(her.ID, 10))
-	if !strings.Contains(body, ">Groceries<") || strings.Contains(body, ">Rent<") || !strings.Contains(body, ">From savings<") {
+	if !strings.Contains(body, ">Groceries<") || strings.Contains(body, ">Rent<") || !strings.Contains(body, ">From earlier months<") {
 		t.Fatalf("her view: only her groceries, paid from savings")
 	}
 	if !strings.Contains(body, `href="/stats/2026-11?who=`+strconv.FormatInt(her.ID, 10)+`"`) {
@@ -67,6 +67,29 @@ func TestStatisticsPage(t *testing.T) {
 	}
 	if code, _ = get("/stats/2026-13"); code != http.StatusNotFound {
 		t.Fatalf("bad month: %d", code)
+	}
+	// A savings category leaves the spending table for the Saved one.
+	goals, _ := ts.l.CreateCategoryGroup(ctx, ledger.DefaultBudget, "Goals", false)
+	vacation, _ := ts.l.CreateCategory(ctx, goals, "Vacation")
+	if err := ts.l.UpdateCategory(ctx, vacation, "Vacation", goals, false, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := ts.l.CreateTransaction(ctx, ledger.TxInput{AccountID: chk, Date: "2026-12-04", Amount: -60000, CategoryID: vacation}); err != nil {
+		t.Fatal(err)
+	}
+	_, body = get("/stats/2026-12")
+	diagram, tables, _ := strings.Cut(body, ">Category</th>")
+	spending, saved, ok := strings.Cut(tables, "Of income")
+	if !ok || strings.Contains(spending, "Vacation</td>") || strings.Contains(spending, "Goals</td>") || !strings.Contains(saved, "Vacation</td>") || !strings.Contains(saved, "Left over</td>") {
+		t.Fatal("Vacation should be in the Saved table only")
+	}
+	for _, want := range []string{"600.00", "20%", "1,454.50", "48%", "2,054.50", "68%"} {
+		if !strings.Contains(saved, want) {
+			t.Errorf("Saved table lacks %s", want)
+		}
+	}
+	if !strings.Contains(diagram, ">Vacation<") || !strings.Contains(diagram, ">Left over<") {
+		t.Error("Vacation and Left over not drawn under Saved")
 	}
 	if _, body = get("/budget/2026-12"); !strings.Contains(body, `href="/stats/2026-12"`) || !strings.Contains(body, `<a href="/stats" class=`) {
 		t.Fatal("no Statistics links on the budget page or in the sidebar")

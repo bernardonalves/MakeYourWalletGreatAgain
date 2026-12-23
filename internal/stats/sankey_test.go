@@ -105,7 +105,7 @@ func TestLayoutWithSavings(t *testing.T) {
 
 func TestLayoutSpendingAboveIncome(t *testing.T) {
 	s := Layout(month(50000, group("food", cat("groceries", 60000)), group("home", cat("rent", 30000))))
-	if got := column(s, 0); len(got) != 2 || got[1] != "from-savings" || nodes(s)["from-savings"].Amount != 40000 {
+	if got := column(s, 0); len(got) != 2 || got[1] != "earlier" || nodes(s)["earlier"].Amount != 40000 {
 		t.Fatalf("column 0: %v", got)
 	}
 	if got := column(s, 1); len(got) != 2 {
@@ -116,12 +116,12 @@ func TestLayoutSpendingAboveIncome(t *testing.T) {
 		into[l.To] += l.Amount
 	}
 	if into["group:food"] != 60000 || into["group:home"] != 30000 {
-		t.Fatalf("groups don't get their spending from income and savings: %v", into)
+		t.Fatalf("groups don't get their spending from income and earlier months: %v", into)
 	}
 	checkGeometry(t, s)
 
 	only := Layout(month(0, group("food", cat("groceries", 1000))))
-	if got := column(only, 0); len(got) != 1 || got[0] != "from-savings" {
+	if got := column(only, 0); len(got) != 1 || got[0] != "earlier" {
 		t.Fatalf("no income: column 0 is %v", got)
 	}
 }
@@ -136,6 +136,62 @@ func TestLayoutEdges(t *testing.T) {
 	}
 	if n := nodes(s)["saved"]; n.H < minGroup {
 		t.Errorf("saved too short for its label: %.2f", n.H)
+	}
+	checkGeometry(t, s)
+}
+
+// flows sums what goes into and out of each node.
+func flows(s Sankey) (into, out map[string]int64) {
+	into, out = map[string]int64{}, map[string]int64{}
+	for _, l := range s.Links {
+		into[l.To] += l.Amount
+		out[l.From] += l.Amount
+	}
+	return into, out
+}
+
+func TestLayoutSavingsCategories(t *testing.T) {
+	m := month(100000, group("food", cat("groceries", 40000), cat("eating out", 20000)))
+	m.Savings = []Category{cat("vacation", 20000), cat("emergency", 5000), cat("car", -3000)}
+	s := Layout(m)
+	if got := column(s, 1); len(got) != 2 || got[1] != "saved" {
+		t.Fatalf("column 1: %v", got)
+	}
+	want := []string{"category:groceries", "category:eating out", "category:vacation", "category:emergency", "left-over"}
+	if got := column(s, 2); len(got) != len(want) || got[2] != want[2] || got[3] != want[3] || got[4] != want[4] {
+		t.Fatalf("column 2 (car gave money back, so it's left out): %v", got)
+	}
+	n := nodes(s)
+	if n["saved"].Amount != 40000 || n["left-over"].Amount != 15000 || n["category:vacation"].Kind != KindSaved {
+		t.Fatalf("saved %d, left over %d", n["saved"].Amount, n["left-over"].Amount)
+	}
+	into, out := flows(s)
+	if into["saved"] != 40000 || out["saved"] != 40000 || into["left-over"] != 15000 || out["group:food"] != 60000 {
+		t.Fatalf("flows in %v, out %v", into, out)
+	}
+	if len(column(s, 0)) != 1 {
+		t.Error("From earlier months drawn while income covers everything")
+	}
+	checkGeometry(t, s)
+}
+
+func TestLayoutSavingMoreThanWasLeft(t *testing.T) {
+	m := month(50000, group("food", cat("groceries", 40000)))
+	m.Savings = []Category{cat("vacation", 30000)}
+	s := Layout(m)
+	n := nodes(s)
+	if got := column(s, 0); len(got) != 2 || n["earlier"].Amount != 20000 {
+		t.Fatalf("column 0: %v, earlier %d", got, n["earlier"].Amount)
+	}
+	if n["saved"].Amount != 30000 {
+		t.Fatalf("saved %d, want what went into savings", n["saved"].Amount)
+	}
+	if got := column(s, 2); len(got) != 2 || got[1] != "category:vacation" {
+		t.Fatalf("column 2 (no Left over): %v", got)
+	}
+	into, out := flows(s)
+	if into["group:food"] != 40000 || into["saved"] != 30000 || out["income"]+out["earlier"] != 70000 {
+		t.Fatalf("flows in %v, out %v", into, out)
 	}
 	checkGeometry(t, s)
 }

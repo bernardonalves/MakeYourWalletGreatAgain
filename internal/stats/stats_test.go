@@ -13,6 +13,8 @@ import (
 type world struct {
 	s                            *Stats
 	b                            *budget.Budget
+	l                            *ledger.Ledger
+	chk, food                    string
 	groceries, restaurants, rent string
 }
 
@@ -45,7 +47,7 @@ func setup(t *testing.T) world {
 	home := must(l.CreateCategoryGroup(ctx, ledger.DefaultBudget, "Home", false))
 	fun := must(l.CreateCategoryGroup(ctx, ledger.DefaultBudget, "Fun", false))
 	income := must(l.CreateCategoryGroup(ctx, ledger.DefaultBudget, "Income", true))
-	w := world{s: New(conn), b: budget.New(conn)}
+	w := world{s: New(conn), b: budget.New(conn), l: l, chk: chk, food: food}
 	w.groceries = must(l.CreateCategory(ctx, food, "Groceries"))
 	w.restaurants = must(l.CreateCategory(ctx, food, "Restaurants"))
 	w.rent = must(l.CreateCategory(ctx, home, "Rent"))
@@ -127,5 +129,85 @@ func TestMonthPerWho(t *testing.T) {
 	}
 	if v.IncomeReceived != all.Income || -v.ExpenseSpent != all.Spent || v.Saved != all.Saved || v.Uncategorized != all.Uncategorized {
 		t.Fatalf("budget page: income %d spent %d saved %d uncategorized %d", v.IncomeReceived, -v.ExpenseSpent, v.Saved, v.Uncategorized)
+	}
+}
+
+// Savings categories are saved, not spent: Saved stays Income - Spent, and the Budget
+// page still counts them as spending.
+func TestMonthSavingsCategories(t *testing.T) {
+	w := setup(t)
+	ctx := context.Background()
+	must := func(id string, err error) string {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	goals := must(w.l.CreateCategoryGroup(ctx, ledger.DefaultBudget, "Goals", false))
+	vacation := must(w.l.CreateCategory(ctx, w.food, "Vacation")) // in a group with spending
+	emergency := must(w.l.CreateCategory(ctx, goals, "Emergency"))
+	car := must(w.l.CreateCategory(ctx, goals, "Car"))
+	secret := must(w.l.CreateCategory(ctx, goals, "Secret"))
+	for _, c := range []struct {
+		id, name, group string
+		hidden          bool
+	}{{vacation, "Vacation", w.food, false}, {emergency, "Emergency", goals, false}, {car, "Car", goals, false}, {secret, "Secret", goals, true}} {
+		if err := w.l.UpdateCategory(ctx, c.id, c.name, c.group, c.hidden, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add := func(amount int64, category string, who int64) {
+		t.Helper()
+		if _, _, err := w.l.CreateTransaction(ctx, ledger.TxInput{AccountID: w.chk, Date: "2026-12-15", Amount: amount, CategoryID: category, ForUserID: who}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add(-30000, vacation, 1)
+	add(-20000, emergency, 0)
+	add(5000, emergency, 0)
+	add(8000, car, 2) // taken back out of savings
+	add(-1000, secret, 0)
+
+	all, err := w.s.Month(ctx, ledger.DefaultBudget, "2026-12", ledger.All)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Category{{vacation, "Vacation", 30000}, {emergency, "Emergency", 15000}, {car, "Car", -8000}}
+	if !slices.Equal(all.Savings, want) {
+		t.Fatalf("savings: %+v", all.Savings)
+	}
+	if all.Income != 400000 || all.Spent != 136000 || all.Saved != 264000 || all.LeftOver != 264000-37000 {
+		t.Fatalf("income %d spent %d saved %d left over %d", all.Income, all.Spent, all.Saved, all.LeftOver)
+	}
+	if len(all.Groups) != 2 || len(all.Groups[0].Categories) != 2 || all.Groups[0].Spent != 18000 {
+		t.Fatalf("a savings category stayed in its group: %+v", all.Groups)
+	}
+
+	v, err := w.b.Month(ctx, ledger.DefaultBudget, "2026-12")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if -v.ExpenseSpent != all.Spent+37000 || v.Saved != all.Saved-37000 || v.IncomeReceived != all.Income {
+		t.Fatalf("budget page: spent %d saved %d", -v.ExpenseSpent, v.Saved)
+	}
+
+	var sum int64
+	for _, who := range []ledger.Who{ledger.Shared, 1, 2} {
+		m, err := w.s.Month(ctx, ledger.DefaultBudget, "2026-12", who)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var moved int64
+		for _, c := range m.Savings {
+			moved += c.Spent
+		}
+		if m.LeftOver != m.Saved-moved {
+			t.Errorf("who %v: left over %d isn't saved %d minus savings %d", who, m.LeftOver, m.Saved, moved)
+		}
+		sum += moved
+	}
+	if sum != 37000 {
+		t.Errorf("everyone's savings %d isn't shared plus each person", sum)
 	}
 }

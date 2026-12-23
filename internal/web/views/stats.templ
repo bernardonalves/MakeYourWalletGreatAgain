@@ -67,6 +67,9 @@ templ Stats(p StatsPage) {
 		if len(p.Month.Groups) > 0 {
 			@statsTable(p.Month)
 		}
+		if len(p.Month.Savings) > 0 {
+			@savingsTable(p.Month)
+		}
 	}
 }
 
@@ -93,8 +96,8 @@ templ sankey(s stats.Sankey) {
 			</rect>
 			switch n.Column {
 				case 0:
-					<text x="0" y={ ftoa(n.Y + n.H/2) } dominant-baseline="middle" class="fill-navy-900 font-medium dark:fill-navy-100">{ n.Name }</text>
-					<text x={ ftoa(n.X - 8) } y={ ftoa(n.Y + n.H/2) } dominant-baseline="middle" text-anchor="end" class="money fill-navy-600 tabular-nums dark:fill-navy-300">{ money(n.Amount) }</text>
+					<text x={ ftoa(n.X - 8) } y={ ftoa(n.Y + n.H/2 - 8) } dominant-baseline="middle" text-anchor="end" class="fill-navy-900 font-medium dark:fill-navy-100">{ n.Name }</text>
+					<text x={ ftoa(n.X - 8) } y={ ftoa(n.Y + n.H/2 + 10) } dominant-baseline="middle" text-anchor="end" class="money fill-navy-600 tabular-nums dark:fill-navy-300">{ money(n.Amount) }</text>
 				case 1:
 					<text x={ ftoa(n.X + n.W + 6) } y={ ftoa(n.Y + n.H/2 - 8) } dominant-baseline="middle" paint-order="stroke" stroke-width="4" class="fill-navy-900 stroke-white font-medium dark:fill-navy-100 dark:stroke-navy-900">{ n.Name }</text>
 					<text x={ ftoa(n.X + n.W + 6) } y={ ftoa(n.Y + n.H/2 + 10) } dominant-baseline="middle" paint-order="stroke" stroke-width="4" class="money fill-navy-600 stroke-white tabular-nums dark:fill-navy-300 dark:stroke-navy-900">{ money(n.Amount) }</text>
@@ -144,4 +147,41 @@ templ statsTable(m stats.Month) {
 			</tfoot>
 		</table>
 	</section>
+}
+
+// savingsTable lists the savings categories and what was left over, which add up to
+// Saved, each with its share of the income.
+templ savingsTable(m stats.Month) {
+	<section class={ card + " mt-4 overflow-hidden" }>
+		<table class="w-full text-sm">
+			<thead class="text-xs tracking-wide text-navy-500 uppercase">
+				<tr>
+					<th class="px-4 py-2 text-left font-medium">Saved</th>
+					<th class="px-4 py-2 text-right font-medium">Amount</th>
+					<th class="w-24 px-4 py-2 text-right font-medium whitespace-nowrap">Of income</th>
+				</tr>
+			</thead>
+			<tbody class="divide-y divide-navy-200 dark:divide-navy-800">
+				for _, c := range m.Savings {
+					@savingsRow(c.Name, c.Spent, m.Income)
+				}
+				@savingsRow("Left over", m.LeftOver, m.Income)
+			</tbody>
+			<tfoot class="border-t border-navy-200 font-medium dark:border-navy-800">
+				<tr>
+					<td class="px-4 py-2">Saved</td>
+					<td class="px-4 py-2 text-right tabular-nums"><span class="money">{ money(m.Saved) }</span></td>
+					<td class="px-4 py-2 text-right text-navy-500 tabular-nums">{ share(m.Saved, m.Income) }</td>
+				</tr>
+			</tfoot>
+		</table>
+	</section>
+}
+
+templ savingsRow(name string, amount, income int64) {
+	<tr>
+		<td class="px-4 py-1.5"><span class="mr-2 inline-block size-2.5 rounded-full bg-emerald-600"></span>{ name }</td>
+		<td class="px-4 py-1.5 text-right tabular-nums"><span class="money">{ money(amount) }</span></td>
+		<td class="px-4 py-1.5 text-right text-navy-500 tabular-nums">{ share(amount, income) }</td>
+	</tr>
 }

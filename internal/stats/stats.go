@@ -1,6 +1,7 @@
 // Package stats summarises a month for the Statistics page: income, spending per
 // category group and category, and what was saved, for everyone, shared money or one
-// person. It counts what the Budget page counts. See docs/specs/statistics.md.
+// person. It counts what the Budget page counts, except that savings categories are
+// saved, not spent. See docs/specs/statistics.md and docs/specs/savings-categories.md.
 package stats
 
 import (
@@ -13,7 +14,7 @@ import (
 )
 
 // Category is one expense category's net spending: payments minus refunds, positive
-// when money went out.
+// when money went out. For a savings category, positive when money went into savings.
 type Category struct {
 	ID, Name string
 	Spent    int64
@@ -29,8 +30,10 @@ type Group struct {
 
 type Month struct {
 	Month                string
-	Income, Spent, Saved int64 // as on the Budget page; Saved < 0 when spending beat income
-	Groups               []Group
+	Income, Spent, Saved int64      // Saved = Income - Spent, < 0 when spending beat income
+	Groups               []Group    // expense groups, without their savings categories
+	Savings              []Category // savings categories with money this month
+	LeftOver             int64      // Saved minus the savings categories: what stayed in the accounts
 	Uncategorized        int64
 	Users                []int64 // users with transactions this month, for the who switch
 }
@@ -75,6 +78,7 @@ func (s *Stats) Month(ctx context.Context, budgetID, month string, who ledger.Wh
 		}
 	}
 
+	var moved int64 // into savings categories, net
 	for _, c := range cats {
 		if c.Hidden == 1 || c.GroupHidden == 1 {
 			continue // left out of every total, as on the Budget page
@@ -82,6 +86,13 @@ func (s *Stats) Month(ctx context.Context, budgetID, month string, who ledger.Wh
 		amount := byCategory[c.ID]
 		if c.IsIncome == 1 {
 			m.Income += amount
+			continue
+		}
+		if c.Savings == 1 {
+			if amount != 0 {
+				m.Savings = append(m.Savings, Category{ID: c.ID, Name: c.Name, Spent: -amount})
+				moved -= amount
+			}
 			continue
 		}
 		m.Spent -= amount
@@ -98,6 +109,7 @@ func (s *Stats) Month(ctx context.Context, budgetID, month string, who ledger.Wh
 		}
 	}
 	m.Saved = m.Income - m.Spent
+	m.LeftOver = m.Saved - moved
 
 	counts, err := q.UncategorizedByWho(ctx, gen.UncategorizedByWhoParams{
 		BudgetID: sql.NullString{String: budgetID, Valid: true}, Start: start, End: end,

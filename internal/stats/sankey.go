@@ -10,14 +10,16 @@ type Kind int
 
 const (
 	KindIncome Kind = iota
-	KindFromSavings
+	KindEarlier
 	KindGroup
 	KindSaved
 	KindCategory
 )
 
-// Node is a rectangle in a column: 0 Income and From savings, 1 groups and Saved,
-// 2 categories. Color is the group's position, shared by its categories and flows.
+// Node is a rectangle in a column: 0 Income and From earlier months, 1 groups and
+// Saved, 2 categories, savings categories and Left over. Color is the group's
+// position, shared by its categories and flows. Parent is the column 1 node a
+// column 2 node takes its money from.
 type Node struct {
 	ID         string
 	Name       string
@@ -25,6 +27,7 @@ type Node struct {
 	Column     int
 	Kind       Kind
 	Color      int
+	Parent     string
 	X, Y, W, H float64
 }
 
@@ -49,7 +52,7 @@ const (
 	nodeWidth   = 12.0
 	spanHeight  = 480.0 // the amounts of the fullest column span this many units
 	minNode     = 10.0  // so tiny categories stay visible
-	minGroup    = 36.0  // room for a group's two-line label
+	minGroup    = 36.0  // room for a two-line label, in columns 0 and 1
 	nodeGap     = 10.0  // with minNode, one line of 15-unit text per category
 	margin      = 10.0
 )
@@ -58,17 +61,21 @@ const (
 // left of column 0 and right of column 2.
 var columnX = [3]float64{170, 470, 770}
 
-// Layout places a month as Income -> group -> category. Spending above income comes
-// from a From savings node, and income above spending flows to Saved, so the first two
-// columns always add up. A month with nothing to draw has a zero Height.
+// Layout places a month as Income -> group -> category, and Saved -> savings category
+// and Left over. Only positive flows are drawn. Spending and savings above income come
+// from a From earlier months node, and income above spending flows to Saved, so the
+// first two columns always add up. A month with nothing to draw has a zero Height.
 func Layout(m Month) Sankey {
 	var s Sankey
 	income := max(m.Income, 0)
-	var spent int64
+	var spent, moved int64
 	for _, g := range m.Groups {
 		spent += g.Spent
 	}
-	total := max(income, spent)
+	for _, c := range m.Savings {
+		moved += max(c.Spent, 0)
+	}
+	total := max(income, spent+moved)
 	if total == 0 {
 		return s
 	}
@@ -78,8 +85,8 @@ func Layout(m Month) Sankey {
 	if income > 0 {
 		columns[0] = append(columns[0], Node{ID: "income", Name: "Income", Amount: income, Kind: KindIncome})
 	}
-	if spent > income {
-		columns[0] = append(columns[0], Node{ID: "from-savings", Name: "From savings", Amount: spent - income, Kind: KindFromSavings})
+	if spent+moved > income {
+		columns[0] = append(columns[0], Node{ID: "earlier", Name: "From earlier months", Amount: spent + moved - income, Kind: KindEarlier})
 	}
 	// A group's colour is its position in m.Groups, so the page's table matches.
 	for color, g := range m.Groups {
@@ -89,12 +96,25 @@ func Layout(m Month) Sankey {
 		columns[1] = append(columns[1], Node{ID: "group:" + g.ID, Name: g.Name, Amount: g.Spent, Kind: KindGroup, Color: color})
 		for _, c := range g.Categories {
 			if c.Spent > 0 {
-				columns[2] = append(columns[2], Node{ID: "category:" + c.ID, Name: c.Name, Amount: c.Spent, Kind: KindCategory, Color: color})
+				columns[2] = append(columns[2], Node{ID: "category:" + c.ID, Name: c.Name, Amount: c.Spent, Kind: KindCategory, Color: color, Parent: "group:" + g.ID})
 			}
 		}
 	}
-	if income > spent {
-		columns[1] = append(columns[1], Node{ID: "saved", Name: "Saved", Amount: income - spent, Kind: KindSaved})
+	// Saved is what went into savings categories plus what was left; without savings
+	// categories it has no children.
+	left := max(income-spent-moved, 0)
+	if moved+left > 0 {
+		columns[1] = append(columns[1], Node{ID: "saved", Name: "Saved", Amount: moved + left, Kind: KindSaved})
+	}
+	if moved > 0 {
+		for _, c := range m.Savings {
+			if c.Spent > 0 {
+				columns[2] = append(columns[2], Node{ID: "category:" + c.ID, Name: c.Name, Amount: c.Spent, Kind: KindSaved, Parent: "saved"})
+			}
+		}
+		if left > 0 {
+			columns[2] = append(columns[2], Node{ID: "left-over", Name: "Left over", Amount: left, Kind: KindSaved, Parent: "saved"})
+		}
 	}
 
 	// Heights, then each column centred in the tallest one.
@@ -102,7 +122,7 @@ func Layout(m Month) Sankey {
 	heights := [3]float64{}
 	for c := range columns {
 		minH := minNode
-		if c == 1 {
+		if c < 2 {
 			minH = minGroup
 		}
 		for i := range columns[c] {
@@ -149,15 +169,13 @@ func Layout(m Month) Sankey {
 			link(l, r, float64(l.Amount)*float64(r.Amount)/float64(total))
 		}
 	}
-	next := 0
+	parents := map[string]*Node{}
 	for j := range columns[1] {
-		g := &columns[1][j]
-		if g.Kind != KindGroup {
-			continue
-		}
-		for ; next < len(columns[2]) && columns[2][next].Color == g.Color; next++ {
-			link(g, &columns[2][next], float64(columns[2][next].Amount))
-		}
+		parents[columns[1][j].ID] = &columns[1][j]
+	}
+	for i := range columns[2] {
+		c := &columns[2][i]
+		link(parents[c.Parent], c, float64(c.Amount))
 	}
 	for _, p := range pending {
 		w := p.amount * k

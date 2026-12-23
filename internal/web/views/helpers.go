@@ -188,7 +188,7 @@ func nodeFill(n stats.Node) string {
 	switch n.Kind {
 	case stats.KindIncome:
 		return "fill-navy-700 dark:fill-navy-300"
-	case stats.KindFromSavings:
+	case stats.KindEarlier:
 		return "fill-amber-500"
 	case stats.KindSaved:
 		return "fill-emerald-600"
