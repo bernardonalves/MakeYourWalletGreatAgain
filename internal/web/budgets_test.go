@@ -101,8 +101,11 @@ func TestBudgetsPages(t *testing.T) {
 	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/budget/2026-12" || !strings.Contains(rec.Header().Get("Set-Cookie"), budgetCookie+"="+side) {
 		t.Fatalf("pick: %d %v", rec.Code, rec.Header())
 	}
-	if rec := post("/budgets/current", "", url.Values{"budget": {side}, "back": {"//evil.example"}}); rec.Header().Get("Location") != "/budget" {
-		t.Fatalf("back to another site: %v", rec.Header())
+	// Browsers read "\" as "/" and drop tabs and newlines, so each of these is //evil.example.
+	for _, back := range []string{"//evil.example", `/\evil.example`, "/\t/evil.example", "/\n/evil.example", "https://evil.example"} {
+		if rec := post("/budgets/current", "", url.Values{"budget": {side}, "back": {back}}); rec.Header().Get("Location") != "/budget" {
+			t.Errorf("back %q: Location %q", back, rec.Header().Get("Location"))
+		}
 	}
 	b = get("/budget/2026-12", side)
 	if !strings.Contains(b, "Tools") || strings.Contains(b, "Groceries") || !strings.Contains(b, `hx-vals:inherited="{&#34;budget&#34;:&#34;`+side+`&#34;}"`) {

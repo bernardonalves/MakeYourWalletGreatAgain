@@ -67,10 +67,18 @@ func (s *Server) pickBudget(w http.ResponseWriter, r *http.Request) {
 	}
 	s.rememberBudget(w, b)
 	back := r.FormValue("back")
-	if !strings.HasPrefix(back, "/") || strings.HasPrefix(back, "//") {
+	if !localPath(back) {
 		back = "/budget"
 	}
 	http.Redirect(w, r, back, http.StatusSeeOther)
+}
+
+// localPath is a path on this site: it starts with one "/", and holds no '\' or
+// control character, which browsers turn into "/" or drop: "/\evil.example" and
+// "/<tab>/evil.example" both lead to //evil.example.
+func localPath(p string) bool {
+	bad := func(c rune) bool { return c == '\\' || c < 0x20 || c == 0x7f }
+	return strings.HasPrefix(p, "/") && !strings.HasPrefix(p, "//") && !strings.ContainsFunc(p, bad)
 }
 
 // rememberBudget makes b the budget this browser's pages show, from the next request
