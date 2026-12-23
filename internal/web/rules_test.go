@@ -153,3 +153,35 @@ func TestRuleListsCardsAndCopies(t *testing.T) {
 		t.Fatalf("Off budget's list: %s", b)
 	}
 }
+
+func TestRuleTransfersInTheEditor(t *testing.T) {
+	ts := newTestServer(t)
+	ctx := context.Background()
+	chk, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", BudgetID: ledger.DefaultBudget})
+	savings, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Savings", BudgetID: ledger.DefaultBudget})
+	if b := getAs(ts, ts.cookie, "/rules/new?list=default").Body.String(); !strings.Contains(b, "Transfer to or from") || !strings.Contains(b, `data-value="Transfer: Savings"`) {
+		t.Fatalf("the picker lacks the accounts: %s", b)
+	}
+	form := func(payee string) url.Values {
+		return url.Values{"list": {"default"}, "field": {"payee"}, "op": {"contains"}, "value": {"poupanca"}, "account": {""}, "category": {""}, "set_payee": {payee}}
+	}
+	if rec := ts.post(t, "/rules", form("Transfer: Nope")); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "no open account named Nope") {
+		t.Fatalf("an unknown account: %d %s", rec.Code, rec.Body.String())
+	}
+	rec := ts.post(t, "/rules", form("Transfer: savings"))
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("save: %d %s", rec.Code, rec.Body.String())
+	}
+	page := strings.TrimSuffix(rec.Header().Get("Location"), "?done=saved")
+	if b := getAs(ts, ts.cookie, "/rules?list=default").Body.String(); !strings.Contains(b, "If payee contains &#34;poupanca&#34; -&gt; transfer to Savings") {
+		t.Fatalf("list: %s", b)
+	}
+	if b := getAs(ts, ts.cookie, page).Body.String(); !strings.Contains(b, `value="Transfer: Savings"`) || !strings.Contains(b, "Transfers only happen on new transactions") {
+		t.Fatalf("the rule's page: %s", b)
+	}
+	id := ledger.NewID()
+	ts.post(t, "/transactions", url.Values{"id": {id}, "account_id": {chk}, "date": {"2026-12-02"}, "kind": {"expense"}, "amount": {"40.00"}, "payee": {"Poupanca"}})
+	if tx, _ := ts.l.Transaction(ctx, id); tx.TransferAccountID != savings {
+		t.Fatalf("from the form: %+v", tx)
+	}
+}

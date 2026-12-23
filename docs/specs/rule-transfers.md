@@ -46,7 +46,7 @@ Candidates are the target account's transactions on the same date with the oppos
 ## Data
 
 - `rules.set_transfer_account_id REFERENCES accounts`, with `CHECK (set_payee_id IS NULL OR set_transfer_account_id IS NULL)`, and counted in the "at least one action" CHECK.
-- Folded into migration `00012`, which isn't on master or any server yet, so the table is rebuilt once.
+- Migration `00013` rebuilds `rules` for the new CHECKs. `00012` already ran on a development database, so it stays as it is.
 
 ## Implementation order
 

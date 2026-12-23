@@ -1,6 +1,7 @@
 package web
 
 import (
+	"errors"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -158,10 +159,14 @@ func (s *Server) savedRuleForm(r *http.Request, id string) (views.RuleForm, erro
 		}
 		list.Name = b.Name
 	}
-	return views.RuleForm{
+	f := views.RuleForm{
 		ID: rule.ID, List: list, MatchAny: rule.MatchAny, Conditions: rule.Conditions,
 		SetPayee: rule.SetPayeeName, SetCategoryID: rule.SetCategoryID, SetCardID: rule.SetCardID,
-	}, nil
+	}
+	if rule.SetTransferAccountID != "" {
+		f.SetPayee = views.TransferPrefix + rule.SetTransferAccountName
+	}
+	return f, nil
 }
 
 // renderRule fills in the editor's options and, for a saved rule, its changes.
@@ -182,7 +187,8 @@ func (s *Server) renderRule(w http.ResponseWriter, r *http.Request, status int, 
 }
 
 // ruleOptions are what a list's rules can use: its open accounts and their cards,
-// its budget's categories, every payee, and the other lists to copy or move to.
+// its budget's categories, every payee, every open account to transfer to, and the
+// other lists to copy or move to.
 func (s *Server) ruleOptions(r *http.Request, list string) (views.RuleOptions, error) {
 	ctx := r.Context()
 	var o views.RuleOptions
@@ -191,6 +197,9 @@ func (s *Server) ruleOptions(r *http.Request, list string) (views.RuleOptions, e
 		return o, err
 	}
 	for _, a := range accounts {
+		if !a.Closed {
+			o.Transfers = append(o.Transfers, a.Name)
+		}
 		if a.Closed || a.BudgetID != list {
 			continue
 		}
@@ -249,11 +258,24 @@ func (s *Server) readRuleForm(r *http.Request) (views.RuleForm, error) {
 	return f, nil
 }
 
-func ruleInput(f views.RuleForm) ledger.RuleInput {
-	return ledger.RuleInput{
+// ruleInput is the editor's rule for the ledger: a payee "Transfer: <account>"
+// makes a transfer to that account.
+func (s *Server) ruleInput(r *http.Request, f views.RuleForm) (ledger.RuleInput, error) {
+	in := ledger.RuleInput{
 		BudgetID: f.List.ID, MatchAny: f.MatchAny, Conditions: f.Conditions,
 		SetPayee: f.SetPayee, SetCategoryID: f.SetCategoryID, SetCardID: f.SetCardID,
 	}
+	name, ok := strings.CutPrefix(strings.TrimSpace(f.SetPayee), views.TransferPrefix)
+	if !ok {
+		return in, nil
+	}
+	name = strings.TrimSpace(name)
+	a, err := s.ledger.ResolveAccount(r.Context(), name)
+	if errors.Is(err, ledger.ErrNotFound) || err == nil && a.Closed {
+		return in, &ledger.ValidationError{Field: "actions", Msg: "no open account named " + name}
+	}
+	in.SetPayee, in.SetTransferAccountID = "", a.ID
+	return in, err
 }
 
 // ruleForm re-renders the editor's conditions: after a field changes (an account or
@@ -289,7 +311,11 @@ func (s *Server) createRule(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	id, err := s.ledger.CreateRule(r.Context(), ruleInput(f))
+	in, err := s.ruleInput(r, f)
+	id := ""
+	if err == nil {
+		id, err = s.ledger.CreateRule(r.Context(), in)
+	}
 	s.ruleSaved(w, r, f, id, err)
 }
 
@@ -299,7 +325,11 @@ func (s *Server) updateRule(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	s.ruleSaved(w, r, f, f.ID, s.ledger.UpdateRule(r.Context(), f.ID, ruleInput(f)))
+	in, err := s.ruleInput(r, f)
+	if err == nil {
+		err = s.ledger.UpdateRule(r.Context(), f.ID, in)
+	}
+	s.ruleSaved(w, r, f, f.ID, err)
 }
 
 // ruleSaved goes to the saved rule's page, or shows the editor again with the error.
