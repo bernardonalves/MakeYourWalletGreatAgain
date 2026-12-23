@@ -65,7 +65,7 @@ Before you touch the code, read [AGENTS.md](AGENTS.md). It has the rules, and it
 Built from scratch. Literally `FROM scratch`. No operating system, no shell, nothing to attack. Just the binary, with the time zones baked right in. About 6 megabytes. People can't believe how small it is. Data lives in `/data`.
 
 ```sh
-docker run -d --name mwga -p 8080:8080 -v mwga-data:/data ghcr.io/bernardonalves/mwga:latest
+docker run -d --name mwga -p 127.0.0.1:8080:8080 -v mwga-data:/data ghcr.io/bernardonalves/mwga:latest
 docker exec -it mwga /mwga create-user <username>
 docker exec mwga /mwga create-token <username> iphone-shortcuts   # optional: users can also make their own in Settings > API tokens
 docker exec mwga /mwga rename-user <old> <new>                     # any user, the admin included
@@ -78,7 +78,7 @@ docker exec mwga /mwga import-actual /data/actual-export.zip
 
 Rather build it yourself? `docker build -t mwga .` and run `mwga` instead of the `ghcr.io` name. Same tiny image.
 
-Put it behind a TLS proxy that forwards the `Host` header. Set `TZ` (for example `-e TZ=Europe/Lisbon`) so "today", the current budget month and the 05:00 interest run are on your time, not somebody else's.
+Put it behind a TLS proxy that forwards the `Host` header. The port above listens on `127.0.0.1` only, for a proxy on the same host; a proxy in another container shares a Docker network with mwga instead, and nothing publishes the port. Plain http on your network sends API tokens in the clear. Very bad! mwga sends HSTS, so browsers stick to https once they've seen it. Set `TZ` (for example `-e TZ=Europe/Lisbon`) so "today", the current budget month and the 05:00 interest run are on your time, not somebody else's.
 
 ## Run the binary
 

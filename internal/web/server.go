@@ -50,7 +50,7 @@ func New(l *ledger.Ledger, a *auth.Service, b *budget.Budget, st *stats.Stats) *
 
 func (s *Server) Handler() http.Handler {
 	r := chi.NewRouter()
-	r.Use(limitBody)
+	r.Use(s.securityHeaders, limitBody)
 
 	staticFiles := http.StripPrefix("/static/", http.FileServerFS(static.FS))
 	r.Get("/static/*", func(w http.ResponseWriter, r *http.Request) {
@@ -176,6 +176,21 @@ func (s *Server) Handler() http.Handler {
 // maxBody bounds every request body but the imports'. Forms are a few KB; without a
 // bound, a multipart body to any route, /login included, spools to disk unbounded.
 const maxBody = 1 << 20
+
+// securityHeaders goes on every response: pages, API JSON, redirects and files.
+// HSTS is left out in dev mode, which serves plain http.
+func (s *Server) securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'")
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Referrer-Policy", "same-origin")
+		if !s.Dev {
+			h.Set("Strict-Transport-Security", "max-age=31536000")
+		}
+		next.ServeHTTP(w, r)
+	})
+}
 
 // limitBody caps the request body at maxBody, or at maxActualImport on the import
 // routes, whose handlers set their own, tighter limits within that.
@@ -313,9 +328,6 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, c templ.Component) {
 	h := w.Header()
 	h.Set("Content-Type", "text/html; charset=utf-8")
-	h.Set("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'")
-	h.Set("X-Content-Type-Options", "nosniff")
-	h.Set("Referrer-Policy", "same-origin")
 	h.Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
 	if err := c.Render(s.pageContext(r), w); err != nil {

@@ -108,3 +108,36 @@ func TestTransactionFormRefusesCraftedID(t *testing.T) {
 		t.Fatalf("balance %d: the transaction was stored", a.Balance)
 	}
 }
+
+// Every response carries the security headers, not only rendered pages, and HSTS
+// is left out in dev mode, which serves plain http.
+func TestSecurityHeaders(t *testing.T) {
+	ts := newTestServer(t)
+	for name, req := range map[string]*http.Request{
+		"page":     httptest.NewRequest(http.MethodGet, "/login", nil),
+		"redirect": httptest.NewRequest(http.MethodGet, "/", nil),
+		"api":      httptest.NewRequest(http.MethodGet, "/api/v1/accounts", nil),
+		"static":   httptest.NewRequest(http.MethodGet, "/sw.js", nil),
+	} {
+		h := httptest.NewRecorder()
+		ts.h.ServeHTTP(h, req)
+		for k, want := range map[string]string{
+			"X-Content-Type-Options":    "nosniff",
+			"Content-Security-Policy":   "default-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'",
+			"Referrer-Policy":           "same-origin",
+			"Strict-Transport-Security": "max-age=31536000",
+		} {
+			if got := h.Header().Get(k); got != want {
+				t.Errorf("%s (%d): %s = %q", name, h.Code, k, got)
+			}
+		}
+	}
+
+	dev := New(ts.l, ts.a, ts.b, nil)
+	dev.Dev = true
+	rec := httptest.NewRecorder()
+	dev.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/login", nil))
+	if got := rec.Header().Get("Strict-Transport-Security"); got != "" || rec.Code != http.StatusOK {
+		t.Fatalf("dev mode: %d, HSTS %q", rec.Code, got)
+	}
+}

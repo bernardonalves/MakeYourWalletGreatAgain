@@ -103,6 +103,7 @@ The migrations in `internal/db/migrations` are the schema. The invariants worth 
 
 **Security.**
 - The CSP is `default-src 'self'`: all JavaScript lives in `static/app.js`, with no inline scripts or styles.
+- `Server.securityHeaders` sets the CSP, `nosniff`, `Referrer-Policy: same-origin` and, outside dev mode, `Strict-Transport-Security: max-age=31536000` on every response: pages, API JSON, redirects and files.
 - Go's `http.CrossOriginProtection` guards every non-API route.
 - Session cookies are `HttpOnly`, `SameSite=Lax`, and `Secure` unless `MWGA_DEV=1`.
 - The API accepts only bearer tokens, never the session cookie.
