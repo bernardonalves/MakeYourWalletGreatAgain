@@ -317,3 +317,13 @@ Each entry records a choice, why it was made, and what it costs. Add one when yo
 - **Cost:**
   - a bank transfer that lands a day later on the other side matches neither the link nor the CSV import's same-date check: it needs linking by hand;
   - two equal transfers on the same day to an account that already has both make no transfer.
+
+## 42. CI fails on known Go vulnerabilities in code mwga calls (2026-12-23)
+
+- **Decision:** `mise run vulncheck` runs govulncheck, pinned in `mise.toml`, as a CI step next to lint. It fails only when an advisory affects code mwga calls, the standard library included; advisories in modules or packages mwga doesn't reach are printed and pass.
+- **Why:**
+  - the Go 1.27.4 pin went unnoticed with four reachable standard library advisories, fixed in 1.27.5;
+  - mwga serves the internet through a proxy, and most of those advisories are request-parsing DoS.
+- **Cost:**
+  - CI can turn red on a commit that changed nothing, when an advisory is published; the fix is a bump of Go (`mise.toml`, `go.mod` and the `Dockerfile` together) or of the module;
+  - each CI run fetches the advisory database from vuln.go.dev, and builds govulncheck from source (`go install`), since jobs start with no tool cache.

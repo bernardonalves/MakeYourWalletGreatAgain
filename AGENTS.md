@@ -16,8 +16,9 @@ Status: phases 1 (ledger, API, importer) and 2 (tracking budget), cards ([docs/s
 
 1. Run tools through mise at the versions pinned in `mise.toml`: `mise run <task>` (`mise tasks` lists them) or `mise exec -- <tool>`.
 2. After editing `internal/db/queries/`, `internal/db/migrations/`, a `.templ` file or `internal/web/app.css`, run `mise run generate ::: css` (the `:::` runs both tasks), and commit the generated files with the change.
-3. Done means these three pass, the same checks CI runs:
+3. Done means these four pass, the same checks CI runs:
    - `mise run lint`
+   - `mise run vulncheck`
    - `mise run check-generated`
    - `mise run coverage` (70% minimum)
 

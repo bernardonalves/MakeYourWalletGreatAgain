@@ -5,6 +5,7 @@ sqlc = "1.31.1"
 "aqua:a-h/templ" = "0.3.1118"
 "aqua:tailwindlabs/tailwindcss" = "4.3.5"
 golangci-lint = "2.15.0"
+"go:golang.org/x/vuln/cmd/govulncheck" = "1.11.0"
 # Compiles docs/shortcuts/*.cherri to iPhone Shortcuts; signing needs macOS, so not in CI.
 "github:electrikmilk/cherri" = { version = "2.4.0", os = ["macos"] }
 
@@ -42,6 +43,12 @@ run = [
 [tasks.lint]
 description = "golangci-lint: vet, staticcheck, errcheck, gofmt and more (.golangci.yml)"
 run = "golangci-lint run ./..."
+
+# Fails only when code mwga calls is affected; the fix is usually a bump of Go
+# (mise.toml, go.mod and the Dockerfile together) or of the module.
+[tasks.vulncheck]
+description = "govulncheck: known Go vulnerabilities in code mwga calls, standard library included"
+run = "govulncheck ./..."
 
 [tasks.check-generated]
 description = "Fail if regenerating sqlc/templ code or the CSS changes committed files"

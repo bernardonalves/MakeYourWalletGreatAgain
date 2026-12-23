@@ -41,6 +41,10 @@ jobs:
         run: mise run lint
 
       # The rest run even when lint fails, so one run reports everything.
+      - name: Known Go vulnerabilities in code mwga calls (govulncheck)
+        if: ${{ !cancelled() }}
+        run: mise run vulncheck
+
       - name: Generated code and CSS are committed and current
         if: ${{ !cancelled() }}
         run: mise run check-generated

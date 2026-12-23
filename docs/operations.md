@@ -96,6 +96,8 @@ gh run list --limit 5
 gh run view <run> --log-failed
 ```
 
+When the govulncheck step fails, its log names each advisory and the version that fixes it. For the standard library, move the Go pin in `mise.toml`, `go.mod` and the `Dockerfile` together; for a module, `go get <module>@<fixed version>` and `go mod tidy`. Decision 42.
+
 ## Publish to GitHub
 
 Pushing to Gitea publishes nothing. To copy `master` to GitHub:
