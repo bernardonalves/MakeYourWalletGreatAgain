@@ -52,6 +52,9 @@ UPDATE api_tokens SET last_used_at = ? WHERE id = ?;
 -- name: DeleteAPIToken :execrows
 DELETE FROM api_tokens WHERE user_id = ? AND name = ?;
 
+-- name: DeleteUserAPITokens :exec
+DELETE FROM api_tokens WHERE user_id = ?;
+
 -- name: ListAPITokens :many
 SELECT name, created_at, last_used_at FROM api_tokens WHERE user_id = ? ORDER BY created_at, name;
 

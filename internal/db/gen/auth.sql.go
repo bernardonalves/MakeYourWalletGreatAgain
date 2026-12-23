@@ -130,6 +130,15 @@ func (q *Queries) DeleteSession(ctx context.Context, tokenHash []byte) error {
 	return err
 }
 
+const deleteUserAPITokens = `-- name: DeleteUserAPITokens :exec
+DELETE FROM api_tokens WHERE user_id = ?
+`
+
+func (q *Queries) DeleteUserAPITokens(ctx context.Context, userID int64) error {
+	_, err := q.db.ExecContext(ctx, deleteUserAPITokens, userID)
+	return err
+}
+
 const deleteUserSessions = `-- name: DeleteUserSessions :exec
 DELETE FROM sessions WHERE user_id = ?
 `

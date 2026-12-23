@@ -82,11 +82,13 @@ func (s *Server) renameUser(w http.ResponseWriter, r *http.Request) {
 	s.peopleChanged(w, r, err, nil)
 }
 
-// resetUserPassword gives the user a new random password and signs them out everywhere.
+// resetUserPassword gives the user a new random password and signs them out
+// everywhere; with the box ticked, it also revokes their API tokens.
 func (s *Server) resetUserPassword(w http.ResponseWriter, r *http.Request) {
 	id := userParam(r)
-	password, err := s.auth.ResetPassword(r.Context(), id)
-	pw := &views.NewPassword{Password: password}
+	revoke := r.FormValue("tokens") == "revoke"
+	password, err := s.auth.ResetPassword(r.Context(), id, revoke)
+	pw := &views.NewPassword{Password: password, TokensRevoked: revoke}
 	if users, lerr := s.auth.ListUsers(r.Context()); lerr == nil {
 		for _, u := range users {
 			if u.ID == id {
@@ -95,7 +97,7 @@ func (s *Server) resetUserPassword(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err == nil {
-		audit(r, slog.LevelInfo, "password reset", "mwga.target_user.name", pw.Username)
+		audit(r, slog.LevelInfo, "password reset", "mwga.target_user.name", pw.Username, "mwga.api_tokens_revoked", revoke)
 	}
 	s.peopleChanged(w, r, err, pw)
 }

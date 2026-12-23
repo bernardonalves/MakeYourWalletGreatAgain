@@ -333,8 +333,9 @@ func (s *Service) AddUser(ctx context.Context, username string) (string, error) 
 }
 
 // ResetPassword gives a user a new random password, returned once, and ends all
-// their sessions. Their API tokens keep working.
-func (s *Service) ResetPassword(ctx context.Context, userID int64) (string, error) {
+// their sessions. Their API tokens keep working, unless revokeTokens deletes them
+// too, as after a suspected break-in.
+func (s *Service) ResetPassword(ctx context.Context, userID int64, revokeTokens bool) (string, error) {
 	if _, err := s.member(ctx, userID); err != nil {
 		return "", err
 	}
@@ -346,6 +347,11 @@ func (s *Service) ResetPassword(ctx context.Context, userID int64) (string, erro
 	err = s.inTx(ctx, func(q *gen.Queries) error {
 		if err := q.SetUserPassword(ctx, gen.SetUserPasswordParams{PasswordHash: string(newHash), ID: userID}); err != nil {
 			return err
+		}
+		if revokeTokens {
+			if err := q.DeleteUserAPITokens(ctx, userID); err != nil {
+				return err
+			}
 		}
 		return q.DeleteUserSessions(ctx, userID)
 	})

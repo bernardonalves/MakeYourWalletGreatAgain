@@ -81,7 +81,7 @@ func TestAuditLog(t *testing.T) {
 		{"INFO", "api token created", map[string]string{"mwga.api_token.name": "phone", "user.name": "me"}},
 		{"INFO", "api token revoked", map[string]string{"mwga.api_token.name": "phone", "user.name": "me"}},
 		{"INFO", "user added", map[string]string{"mwga.target_user.name": "her", "user.name": "me"}},
-		{"INFO", "password reset", map[string]string{"mwga.target_user.name": "her", "user.name": "me"}},
+		{"INFO", "password reset", map[string]string{"mwga.target_user.name": "her", "mwga.api_tokens_revoked": "false", "user.name": "me"}},
 		{"INFO", "user renamed", map[string]string{"mwga.target_user.id": id, "mwga.target_user.new_name": "hers", "user.name": "me"}},
 		{"INFO", "user deactivated", map[string]string{"mwga.target_user.id": id, "user.name": "me"}},
 		{"INFO", "user activated", map[string]string{"mwga.target_user.id": id, "user.name": "me"}},

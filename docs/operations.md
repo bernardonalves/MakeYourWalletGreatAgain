@@ -95,6 +95,10 @@ receivers:
 
 JSON numbers arrive as doubles (`network.peer.port: Double(54084)`); a `transform` processor can make them ints if your backend cares.
 
+## A password or token may have leaked
+
+On People, tick "and revoke API tokens" next to the user's Reset password, then press it. The user gets a new password, every session of theirs ends, and every API token of theirs stops working; they make new tokens in Settings > API tokens. The log's `password reset` line has `mwga.api_tokens_revoked: true`. For the admin's own account, use `mwga revoke-token` and Change password.
+
 ## Delete an old account
 
 `delete-account` permanently deletes a closed off-budget account, with its cards and transactions. Without `--yes` it only shows what would go:

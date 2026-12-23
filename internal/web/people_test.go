@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -10,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"mwga/internal/auth"
 	"mwga/internal/ledger"
 )
 
@@ -75,7 +77,11 @@ func TestPeopleAreUsersManagedByTheAdmin(t *testing.T) {
 		}
 	}
 
-	// Reset: new password shown, old session gone.
+	// Reset: new password shown, old session gone, API tokens kept unless the box is ticked.
+	if !strings.Contains(getAs(ts, ts.cookie, "/people").Body.String(), `name="tokens" value="revoke"`) {
+		t.Fatal("no box to revoke API tokens on reset")
+	}
+	token, _ := ts.a.CreateAPIToken(ctx, her.ID, "phone")
 	rec = ts.post(t, herPath+"/reset", nil)
 	m = shownPassword.FindStringSubmatch(rec.Body.String())
 	if rec.Code != http.StatusOK || m == nil || !strings.Contains(rec.Body.String(), "Password for <strong>her</strong>") {
@@ -83,6 +89,17 @@ func TestPeopleAreUsersManagedByTheAdmin(t *testing.T) {
 	}
 	if rec := getAs(ts, cookie, "/accounts"); rec.Code != http.StatusSeeOther {
 		t.Fatalf("still signed in after a reset: %d", rec.Code)
+	}
+	if _, err := ts.a.CheckAPIToken(ctx, token); err != nil || strings.Contains(rec.Body.String(), "Their API tokens were revoked.") {
+		t.Fatalf("a reset without the box revoked the token: %v", err)
+	}
+	rec = ts.post(t, herPath+"/reset", url.Values{"tokens": {"revoke"}})
+	m = shownPassword.FindStringSubmatch(rec.Body.String())
+	if rec.Code != http.StatusOK || m == nil || !strings.Contains(rec.Body.String(), "Their API tokens were revoked.") {
+		t.Fatalf("reset and revoke: %d", rec.Code)
+	}
+	if _, err := ts.a.CheckAPIToken(ctx, token); !errors.Is(err, auth.ErrInvalidToken) {
+		t.Fatalf("token after reset and revoke: %v", err)
 	}
 
 	// Deactivate: signed out and can't log in; activate undoes it.

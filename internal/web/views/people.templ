@@ -4,8 +4,9 @@ import "mwga/internal/auth"
 
 // NewPassword is shown once, after adding a user or resetting their password.
 type NewPassword struct {
-	Username string
-	Password string
+	Username      string
+	Password      string
+	TokensRevoked bool
 }
 
 // People is the admin's page for the household's users.
@@ -24,6 +25,9 @@ templ PeopleBody(users []auth.User, current int64, pw *NewPassword, errMsg strin
 			<div role="status" class="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-900 ring-1 ring-emerald-200 dark:bg-emerald-950 dark:text-emerald-200 dark:ring-emerald-900">
 				Password for <strong>{ pw.Username }</strong>: <code class="rounded bg-white px-1.5 py-0.5 font-mono text-base select-all dark:bg-navy-900">{ pw.Password }</code>
 				<span class="mt-1 block">Copy it now; it won't be shown again.</span>
+				if pw.TokensRevoked {
+					<span class="mt-1 block">Their API tokens were revoked.</span>
+				}
 			</div>
 		}
 		@ErrorBanner(errMsg)
@@ -48,7 +52,13 @@ templ PeopleBody(users []auth.User, current int64, pw *NewPassword, errMsg strin
 							}
 						</div>
 						<div class="flex flex-wrap gap-2">
-							<button hx-post={ "/people/" + itoa(u.ID) + "/reset" } hx-confirm={ "Reset " + u.Username + "'s password? They will be signed out everywhere." } hx-target="#people" hx-swap="outerHTML" class={ subtle }>Reset password</button>
+							<form hx-post={ "/people/" + itoa(u.ID) + "/reset" } hx-confirm={ "Reset " + u.Username + "'s password? They will be signed out everywhere." } hx-target="#people" hx-swap="outerHTML" class="flex items-center gap-2">
+								<button class={ subtle }>Reset password</button>
+								<label class="flex items-center gap-1 text-sm text-navy-600 dark:text-navy-300">
+									<input type="checkbox" name="tokens" value="revoke"/>
+									and revoke API tokens
+								</label>
+							</form>
 							if u.Active {
 								<button hx-post={ "/people/" + itoa(u.ID) + "/deactivate" } hx-confirm={ "Deactivate " + u.Username + "? They will be signed out and can't log in." } hx-target="#people" hx-swap="outerHTML" class={ danger }>Deactivate</button>
 							} else {

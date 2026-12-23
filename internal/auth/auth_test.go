@@ -202,7 +202,7 @@ func TestHouseholdUsers(t *testing.T) {
 	token, _ := s.CreateAPIToken(ctx, her.ID, "phone")
 
 	// Reset: new password, sessions gone, tokens kept.
-	pw2, err := s.ResetPassword(ctx, her.ID)
+	pw2, err := s.ResetPassword(ctx, her.ID, false)
 	if err != nil || pw2 == pw {
 		t.Fatalf("reset: %q %v", pw2, err)
 	}
@@ -254,7 +254,7 @@ func TestHouseholdUsers(t *testing.T) {
 	for name, err := range map[string]error{
 		"rename":     s.RenameUser(ctx, admin.ID, "boss"),
 		"deactivate": s.SetActive(ctx, admin.ID, false),
-		"reset":      func() error { _, err := s.ResetPassword(ctx, admin.ID); return err }(),
+		"reset":      func() error { _, err := s.ResetPassword(ctx, admin.ID, true); return err }(),
 	} {
 		if !errors.Is(err, ErrAdminProtected) {
 			t.Errorf("%s the admin: %v", name, err)
@@ -331,5 +331,33 @@ func TestPasswordRule(t *testing.T) {
 	}
 	if err := New(db.OpenTest(t)).CreateUser(context.Background(), "me", "short"); !errors.Is(err, ErrPasswordTooShort) {
 		t.Fatalf("create with a short password: %v", err)
+	}
+}
+
+// A reset can also revoke the user's API tokens, and only theirs.
+func TestResetRevokesTokens(t *testing.T) {
+	ctx := context.Background()
+	s := New(db.OpenTest(t))
+	if err := s.CreateUser(ctx, "me", "correct horse"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.AddUser(ctx, "her"); err != nil {
+		t.Fatal(err)
+	}
+	me, _ := s.UserByName(ctx, "me")
+	her, _ := s.UserByName(ctx, "her")
+	phone, _ := s.CreateAPIToken(ctx, her.ID, "phone")
+	laptop, _ := s.CreateAPIToken(ctx, her.ID, "laptop")
+	mine, _ := s.CreateAPIToken(ctx, me.ID, "phone")
+	if _, err := s.ResetPassword(ctx, her.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	for _, token := range []string{phone, laptop} {
+		if _, err := s.CheckAPIToken(ctx, token); !errors.Is(err, ErrInvalidToken) {
+			t.Fatalf("her token after reset: %v", err)
+		}
+	}
+	if _, err := s.CheckAPIToken(ctx, mine); err != nil {
+		t.Fatalf("another user's token after her reset: %v", err)
 	}
 }
