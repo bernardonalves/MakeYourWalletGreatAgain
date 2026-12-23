@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"io/fs"
 	"path/filepath"
 	"strings"
@@ -122,24 +123,42 @@ func TestRulesShape(t *testing.T) {
 	conn := OpenTest(t)
 	ctx := context.Background()
 	for _, q := range []string{
+		`INSERT INTO budgets (id, name, sort_order) VALUES ('side', 'Side', 2)`,
 		`INSERT INTO accounts (id, name, budget_id, sort_order) VALUES ('a', 'Checking', 'default', 1)`,
+		`INSERT INTO accounts (id, name, on_budget, budget_id, sort_order) VALUES ('off', 'Broker', 0, NULL, 2)`,
+		`INSERT INTO cards (id, account_id, name) VALUES ('visa', 'a', 'Visa'), ('broker', 'off', 'Broker card')`,
+		`INSERT INTO category_groups (id, budget_id, name, sort_order) VALUES ('g', 'default', 'Food', 1), ('sg', 'side', 'Biz', 2)`,
+		`INSERT INTO categories (id, group_id, name, sort_order) VALUES ('c', 'g', 'Groceries', 1), ('tools', 'sg', 'Tools', 1)`,
 		`INSERT INTO payees (id, name) VALUES ('p', 'Shop')`,
-		`INSERT INTO rules (id, set_payee_id, sort_order) VALUES ('r', 'p', 1)`,
+		`INSERT INTO rules (id, budget_id, set_payee_id, sort_order) VALUES ('r', 'default', 'p', 1)`,
+		`INSERT INTO rules (id, budget_id, set_card_id, sort_order) VALUES ('cardonly', 'default', 'visa', 2)`,
+		`INSERT INTO rules (id, budget_id, set_card_id, sort_order) VALUES ('offrule', NULL, 'broker', 3)`,
 		`INSERT INTO rule_conditions (id, rule_id, field, op, value, position) VALUES ('c1', 'r', 'payee', 'contains', 'shop', 0)`,
 		`INSERT INTO rule_conditions (id, rule_id, field, op, account_id, position) VALUES ('c2', 'r', 'account', 'is', 'a', 1)`,
+		`INSERT INTO rule_conditions (id, rule_id, field, op, category_id, position) VALUES ('c3', 'r', 'category', 'is', 'c', 2)`,
 	} {
 		if _, err := conn.ExecContext(ctx, q); err != nil {
-			t.Fatal(err)
+			t.Fatalf("%s: %v", q, err)
 		}
 	}
 	for name, q := range map[string]string{
-		"no action":             `INSERT INTO rules (id, sort_order) VALUES ('r2', 2)`,
-		"unknown payee":         `INSERT INTO rules (id, set_payee_id, sort_order) VALUES ('r2', 'nope', 2)`,
-		"unknown field":         `INSERT INTO rule_conditions (id, rule_id, field, op, position) VALUES ('c3', 'r', 'amount', 'is', 2)`,
-		"account without one":   `INSERT INTO rule_conditions (id, rule_id, field, op, position) VALUES ('c3', 'r', 'account', 'is', 2)`,
-		"account, contains":     `INSERT INTO rule_conditions (id, rule_id, field, op, account_id, position) VALUES ('c3', 'r', 'account', 'contains', 'a', 2)`,
-		"payee with an account": `INSERT INTO rule_conditions (id, rule_id, field, op, account_id, position) VALUES ('c3', 'r', 'payee', 'is', 'a', 2)`,
-		"a payee in use":        `DELETE FROM payees WHERE id = 'p'`,
+		"no action":                    `INSERT INTO rules (id, budget_id, sort_order) VALUES ('r2', 'default', 2)`,
+		"unknown payee":                `INSERT INTO rules (id, budget_id, set_payee_id, sort_order) VALUES ('r2', 'default', 'nope', 2)`,
+		"off budget, a category":       `INSERT INTO rules (id, budget_id, set_category_id, sort_order) VALUES ('r2', NULL, 'c', 2)`,
+		"another budget's category":    `INSERT INTO rules (id, budget_id, set_category_id, sort_order) VALUES ('r2', 'side', 'c', 2)`,
+		"another list's card":          `INSERT INTO rules (id, budget_id, set_card_id, sort_order) VALUES ('r2', 'default', 'broker', 2)`,
+		"card to another list":         `UPDATE rules SET set_card_id = 'broker' WHERE id = 'cardonly'`,
+		"moving with conditions":       `UPDATE rules SET budget_id = 'side' WHERE id = 'r'`,
+		"unknown field":                `INSERT INTO rule_conditions (id, rule_id, field, op, position) VALUES ('c4', 'r', 'amount', 'is', 3)`,
+		"account without one":          `INSERT INTO rule_conditions (id, rule_id, field, op, position) VALUES ('c4', 'r', 'account', 'is', 3)`,
+		"account, contains":            `INSERT INTO rule_conditions (id, rule_id, field, op, account_id, position) VALUES ('c4', 'r', 'account', 'contains', 'a', 3)`,
+		"payee with an account":        `INSERT INTO rule_conditions (id, rule_id, field, op, account_id, position) VALUES ('c4', 'r', 'payee', 'is', 'a', 3)`,
+		"category without one":         `INSERT INTO rule_conditions (id, rule_id, field, op, position) VALUES ('c4', 'r', 'category', 'is', 3)`,
+		"category, contains":           `INSERT INTO rule_conditions (id, rule_id, field, op, category_id, position) VALUES ('c4', 'r', 'category', 'contains', 'c', 3)`,
+		"another list's account":       `INSERT INTO rule_conditions (id, rule_id, field, op, account_id, position) VALUES ('c4', 'offrule', 'account', 'is', 'a', 3)`,
+		"on another budget's category": `UPDATE rule_conditions SET category_id = 'tools' WHERE id = 'c3'`,
+		"a payee in use":               `DELETE FROM payees WHERE id = 'p'`,
+		"a card in use":                `DELETE FROM cards WHERE id = 'visa'`,
 	} {
 		if _, err := conn.ExecContext(ctx, q); err == nil {
 			t.Errorf("%s: accepted", name)
@@ -427,5 +446,75 @@ func TestSavingsCategoriesLimits(t *testing.T) {
 		if _, err := conn.ExecContext(ctx, q); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
+	}
+}
+
+// Migration 00012 puts each existing rule in the list where it acted.
+func TestMigrationPutsRulesInTheirLists(t *testing.T) {
+	ctx := context.Background()
+	conn, err := sql.Open("sqlite", "file:"+filepath.Join(t.TempDir(), "m.db")+"?_pragma=foreign_keys(1)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	conn.SetMaxOpenConns(1)
+	sub, _ := fs.Sub(migrations, "migrations")
+	p, err := goose.NewProvider(goose.DialectSQLite3, conn, sub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.UpTo(ctx, 11); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`INSERT INTO budgets (id, name, sort_order) VALUES ('side', 'Side', 2)`,
+		`INSERT INTO accounts (id, name, budget_id, sort_order) VALUES ('a', 'Checking', 'default', 1), ('s', 'Side bank', 'side', 2)`,
+		`INSERT INTO accounts (id, name, on_budget, budget_id, sort_order) VALUES ('off', 'Broker', 0, NULL, 3)`,
+		`INSERT INTO category_groups (id, budget_id, name, sort_order) VALUES ('g', 'default', 'Food', 1), ('sg', 'side', 'Biz', 2)`,
+		`INSERT INTO categories (id, group_id, name, sort_order) VALUES ('c', 'g', 'Groceries', 1), ('tools', 'sg', 'Tools', 1)`,
+		`INSERT INTO payees (id, name) VALUES ('p', 'Shop')`,
+		`INSERT INTO rules (id, match_any, set_payee_id, set_category_id, sort_order) VALUES
+			('rename', 0, 'p', NULL, 1),        -- payee only: the first open budget
+			('sidecat', 0, NULL, 'tools', 2),   -- Side's category
+			('onoff', 0, 'p', 'c', 3),          -- all, on the off-budget account: Off budget, without the category
+			('offcat', 0, NULL, 'c', 4),        -- all, off budget, only a category: nothing left, deleted
+			('anyacct', 1, 'p', 'c', 5),        -- any, Default's category; the Side account condition goes
+			('anyonly', 1, NULL, 'tools', 6),   -- any, only an account condition in Default: no condition left
+			('twolists', 0, 'p', NULL, 7)       -- all, accounts in two lists: never matched, deleted`,
+		`INSERT INTO rule_conditions (id, rule_id, field, op, value, account_id, position) VALUES
+			('1', 'rename', 'payee', 'contains', 'shop', NULL, 0),
+			('2', 'sidecat', 'notes', 'contains', 'x', NULL, 0),
+			('3', 'onoff', 'account', 'is', '', 'off', 0), ('4', 'onoff', 'payee', 'is', 'y', NULL, 1),
+			('5', 'offcat', 'account', 'is', '', 'off', 0),
+			('6', 'anyacct', 'payee', 'is', 'z', NULL, 0), ('7', 'anyacct', 'account', 'is', '', 's', 1),
+			('8', 'anyonly', 'account', 'is', '', 'a', 0),
+			('9', 'twolists', 'account', 'is', '', 'a', 0), ('10', 'twolists', 'account', 'is', '', 's', 1)`,
+		`UPDATE budgets SET closed = 1, sort_order = 0 WHERE id = 'side'`,
+	} {
+		if _, err := conn.ExecContext(ctx, q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	if _, err := p.Up(ctx); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := conn.QueryContext(ctx, `SELECT r.id, IFNULL(r.budget_id, 'off'), IFNULL(r.set_category_id, ''), COUNT(c.id)
+		FROM rules r LEFT JOIN rule_conditions c ON c.rule_id = r.id GROUP BY r.id ORDER BY r.sort_order`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var got []string
+	for rows.Next() {
+		var id, list, cat string
+		var n int
+		if err := rows.Scan(&id, &list, &cat, &n); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, fmt.Sprintf("%s:%s:%s:%d", id, list, cat, n))
+	}
+	want := "rename:default::1 sidecat:side:tools:1 onoff:off::2 anyacct:default:c:1"
+	if strings.Join(got, " ") != want {
+		t.Fatalf("rules after the migration:\n%s\nwant\n%s", strings.Join(got, " "), want)
 	}
 }

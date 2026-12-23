@@ -271,7 +271,7 @@ func TestInterestCategoryCardAndRules(t *testing.T) {
 	income := must(t)(f.l.CreateCategoryGroup(ctx, DefaultBudget, "Income", true))
 	picked := must(t)(f.l.CreateCategory(ctx, income, "Savings interest"))
 	byRule := must(t)(f.l.CreateCategory(ctx, income, "Other income"))
-	if _, err := f.l.CreateRule(ctx, RuleInput{SetCategoryID: byRule, Conditions: []Condition{{Field: "payee", Op: "is", Value: "interest"}}}); err != nil {
+	if _, err := f.l.CreateRule(ctx, RuleInput{BudgetID: DefaultBudget, SetCategoryID: byRule, Conditions: []Condition{{Field: "payee", Op: "is", Value: "interest"}}}); err != nil {
 		t.Fatal(err)
 	}
 	create(t, f.l, TxInput{AccountID: f.savings, Date: "2026-12-01", Amount: 1000000, CardID: card})

@@ -2,6 +2,7 @@ package ledger
 
 import (
 	"context"
+	"database/sql"
 	"slices"
 	"strings"
 	"time"
@@ -111,9 +112,9 @@ func (l *Ledger) importRows(ctx context.Context, q *gen.Queries, a Account, user
 		if a.OnBudget && r.Category != "" {
 			category = byName[strings.ToLower(r.Group)+"\x00"+strings.ToLower(r.Category)]
 		}
-		payee := r.Payee
+		payee, card := r.Payee, ""
 		if !r.StartingBalance {
-			payee, category = applyRules(rules, r.Payee, r.Notes, a, category)
+			payee, category, card = applyRules(rules, r.Payee, r.Notes, a, category, "")
 		}
 		if a.OnBudget && r.Category != "" && category == "" {
 			if r.Group != "" {
@@ -130,11 +131,14 @@ func (l *Ledger) importRows(ctx context.Context, q *gen.Queries, a Account, user
 		}
 		err := q.InsertTransaction(ctx, gen.InsertTransactionParams{
 			ID: NewID(), AccountID: a.ID, Date: r.Date, Amount: r.Amount,
-			PayeeID: nullString(payeeID), CategoryID: nullString(category), Notes: r.Notes,
+			PayeeID: nullString(payeeID), CategoryID: nullString(category), CardID: nullString(card), Notes: r.Notes,
 			Cleared: boolInt(r.Cleared || r.Reconciled), Reconciled: boolInt(r.Reconciled),
 			IsStartingBalance: boolInt(r.StartingBalance), SortOrder: base - float64(i), CreatedBy: nullUser(userID),
 		})
 		if err != nil {
+			return res, err
+		}
+		if err := moveCard(ctx, q, sql.NullString{}, 0, nullString(card), r.Amount); err != nil {
 			return res, err
 		}
 		res.Imported++

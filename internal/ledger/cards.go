@@ -88,6 +88,11 @@ func (l *Ledger) DeleteCard(ctx context.Context, id string) error {
 	if c.Balance != 0 {
 		return invalid("card", "move the remaining %s to another card first", FormatAmount(c.Balance))
 	}
+	if n, err := l.q().CountRulesForCard(ctx, nullString(id)); err != nil {
+		return err
+	} else if n > 0 {
+		return invalid("card", "%q is used by %s; change or delete them in Rules first", c.Name, rulesCount(n))
+	}
 	return l.q().DeleteCard(ctx, id)
 }
 

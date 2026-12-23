@@ -246,7 +246,7 @@ func (l *Ledger) createTransaction(ctx context.Context, q *gen.Queries, id strin
 			if err != nil {
 				return false, err
 			}
-			in.PayeeName, in.CategoryID = applyRules(rules, in.PayeeName, in.Notes, a, in.CategoryID)
+			in.PayeeName, in.CategoryID, in.CardID = applyRules(rules, in.PayeeName, in.Notes, a, in.CategoryID, in.CardID)
 		}
 	}
 	v, err := validate(ctx, q, in)

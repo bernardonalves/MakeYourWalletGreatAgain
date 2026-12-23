@@ -21,12 +21,12 @@ func (s *Server) rules(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) rulesPage(r *http.Request) (views.RulesPage, error) {
-	rules, err := s.ledger.Rules(r.Context())
+	b, _, err := s.currentBudget(r)
 	if err != nil {
 		return views.RulesPage{}, err
 	}
-	open, err := s.ledger.OpenBudgets(r.Context())
-	return views.RulesPage{Rules: rules, ManyBudgets: len(open) > 1}, err
+	rules, err := s.ledger.Rules(r.Context(), b.ID)
+	return views.RulesPage{Rules: rules}, err
 }
 
 // rulesChanged re-renders #rules after a move or a delete.
@@ -162,7 +162,7 @@ func readRuleForm(r *http.Request) views.RuleForm {
 }
 
 func ruleInput(f views.RuleForm) ledger.RuleInput {
-	return ledger.RuleInput{MatchAny: f.MatchAny, Conditions: f.Conditions, SetPayee: f.SetPayee, SetCategoryID: f.SetCategoryID}
+	return ledger.RuleInput{BudgetID: ledger.DefaultBudget, MatchAny: f.MatchAny, Conditions: f.Conditions, SetPayee: f.SetPayee, SetCategoryID: f.SetCategoryID}
 }
 
 // ruleForm re-renders the editor's conditions: after a field changes (an account

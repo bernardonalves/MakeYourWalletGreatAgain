@@ -8,9 +8,8 @@ import (
 
 // RulesPage is Settings > Rules: every rule as a sentence, in the order they run.
 type RulesPage struct {
-	Rules       []ledger.Rule
-	ManyBudgets bool // name the category's budget
-	Error       string
+	Rules []ledger.Rule
+	Error string
 }
 
 templ Rules(p RulesPage) {
@@ -34,7 +33,7 @@ templ RulesBody(p RulesPage) {
 			<ul class={ card + " divide-y divide-navy-200 dark:divide-navy-800" }>
 				for _, r := range p.Rules {
 					<li class="flex items-center gap-2 px-4 py-3">
-						<a href={ templ.URL("/rules/" + r.ID) } class="min-w-0 flex-1 text-sm hover:underline">{ RuleSentence(r, p.ManyBudgets) }</a>
+						<a href={ templ.URL("/rules/" + r.ID) } class="min-w-0 flex-1 text-sm hover:underline">{ RuleSentence(r) }</a>
 						<button type="button" hx-post={ "/rules/" + r.ID + "/move" } hx-vals={ `{"dir":"up"}` } hx-target="#rules" hx-swap="outerHTML" aria-label="Move up" class="rounded px-2 py-1 text-navy-500">&uarr;</button>
 						<button type="button" hx-post={ "/rules/" + r.ID + "/move" } hx-vals={ `{"dir":"down"}` } hx-target="#rules" hx-swap="outerHTML" aria-label="Move down" class="rounded px-2 py-1 text-navy-500">&darr;</button>
 						<button type="button" hx-post={ "/rules/" + r.ID + "/delete" } hx-confirm="Delete this rule? Transactions it already changed stay as they are." hx-target="#rules" hx-swap="outerHTML" class={ subtle }>Delete</button>
@@ -48,7 +47,7 @@ templ RulesBody(p RulesPage) {
 var ruleOpLabels = map[string]string{"is": "is", "contains": "contains", "starts_with": "starts with"}
 
 // RuleSentence reads a rule: If payee contains "continente" -> payee Continente, category Groceries.
-func RuleSentence(r ledger.Rule, manyBudgets bool) string {
+func RuleSentence(r ledger.Rule) string {
 	var conds []string
 	for _, c := range r.Conditions {
 		if c.Field == "account" {
@@ -66,11 +65,7 @@ func RuleSentence(r ledger.Rule, manyBudgets bool) string {
 		acts = append(acts, "payee "+r.SetPayeeName)
 	}
 	if r.SetCategoryName != "" {
-		c := "category " + r.SetCategoryName
-		if manyBudgets {
-			c += " (" + r.CategoryBudgetName + ")"
-		}
-		acts = append(acts, c)
+		acts = append(acts, "category "+r.SetCategoryName)
 	}
 	return "If " + strings.Join(conds, join) + " -> " + strings.Join(acts, ", ")
 }
