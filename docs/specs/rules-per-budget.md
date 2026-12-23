@@ -2,7 +2,7 @@
 
 Goal:
 - **Each rule belongs to one list:** a budget, or **Off budget**. It runs only on new transactions in that list's accounts, and its editor offers only that list's categories, accounts and cards.
-- **A rule can match on the category and set the card.** Example: `If category is Eletricity -> payee Eletricity Company, card xyz (Checking)`. You pick Eletricity in the form or a Shortcut; the rule fills in the payee and the card.
+- **A rule can match on the category and set the card.** Example: `If category is Electricity -> payee Electricity Company, card xyz (Checking)`. You pick Electricity in the form or a Shortcut; the rule fills in the payee and the card.
 - **A rule can be copied or moved** to another budget or to Off budget.
 
 Out of scope:
@@ -22,7 +22,7 @@ Out of scope:
 5. **Copy and Move** on a rule's page, to any other list (see Copy and move).
 6. **Apply to existing:** only that list's transactions; it lists and makes card changes too, moving both cards' balances.
 7. **Make a rule** on a transaction opens the editor in the transaction's list.
-8. The rules list reads `If category is Eletricity -> payee Eletricity Company, card xyz (Checking)`.
+8. The rules list reads `If category is Electricity -> payee Electricity Company, card xyz (Checking)`.
 9. `mise run lint`, `mise run check-generated` and `mise run coverage` pass.
 
 ## Decisions
@@ -32,7 +32,7 @@ Out of scope:
 | Lists | `rules.budget_id`: a budget, or empty for Off budget. Triggers keep a rule's categories in its budget and its accounts and cards in its list's accounts. | No rule silently skipping a transaction because its category is in another budget; shorter selects |
 | Off budget | Its own list, without the category condition and action (off-budget transactions have no category) | The owner's choice: keeps what rules do on off-budget accounts today |
 | Category condition | The category id, "is" only | Categories are picked from a list, not typed |
-| Order | Today's order (renames first, then the rest, in list order, first rule to set a field wins), repeated until a round changes nothing. Every rule sees the transaction as filled in so far. | So `notes contain "edp" -> category Eletricity` followed by `category is Eletricity -> payee Eletricity Company` works, although the rename runs first. Each field is set at most once, so it stops after at most four rounds; existing rules give the same results as today |
+| Order | Today's order (renames first, then the rest, in list order, first rule to set a field wins), repeated until a round changes nothing. Every rule sees the transaction as filled in so far. | So `notes contain "edp" -> category Electricity` followed by `category is Electricity -> payee Electricity Company` works, although the rename runs first. Each field is set at most once, so it stops after at most four rounds; existing rules give the same results as today |
 | Card action | Set only when no card was picked, and only on a transaction in the card's account | What you pick wins; a card belongs to one account, and a list can have several accounts |
 | Apply to existing | Replaces a card already set, like the category, and moves both balances in the same database transaction | Card balances are stored (decision 19) |
 | CSV import | Rules set the card there too, with the balance moved | Rules run on every new transaction |
@@ -47,8 +47,8 @@ Out of scope:
   - accounts and cards: never, since each belongs to one list;
   - to Off budget: no categories.
 - **What can't carry over:**
-  - **a condition:** refused, naming it ("Side has no category Eletricity"), because the copy would match other transactions;
-  - **an action:** dropped, and the notice names it ("Copied without the card xyz: Checking isn't in Side"); refused when no action would be left.
+  - **a condition:** refused, naming it ("Side has no category Electricity"), because the copy would match other transactions;
+  - **an action:** dropped, and the notice names it ("Copied to Side, without the card xyz."); refused when no action would be left.
 - **Copy** adds a new rule at the end of the target's list. **Move** keeps the rule (same id) and puts it at the end of the target's list. Both open the rule's page in its new list, so you can add what was dropped, such as a card of that list.
 
 ## Existing rules
@@ -56,9 +56,9 @@ Out of scope:
 The migration puts each rule in the list where it acts today, so nothing changes for the transactions it fills in:
 1. **An "all" rule with an account condition:** that account's list, since it only ever matched there.
 2. **Otherwise, a rule that sets a category:** that category's budget.
-3. **Otherwise:** Default.
+3. **Otherwise:** the first open budget (Default, unless it was closed or moved down).
 
-Parts that could never act in the chosen list are dropped: a category action in another budget, or an "any" rule's account condition on another list's account. A rule left with no condition or no action is deleted. A payee rename that ran in every budget now runs only in Default; copy it to the others.
+Parts that could never act in the chosen list are dropped: a category action in another budget, or an "any" rule's account condition on another list's account. A rule left with no condition or no action is deleted, and so is an "all" rule with account conditions in two lists, which never matched. A payee rename that ran in every budget now runs only in that first budget; copy it to the others.
 
 ## Data
 

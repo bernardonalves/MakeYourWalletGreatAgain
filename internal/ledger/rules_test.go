@@ -84,12 +84,12 @@ func TestRulesMatchCategoriesAndSetCards(t *testing.T) {
 	f := setup(t)
 	ctx := context.Background()
 	bills := must(t)(f.l.CreateCategoryGroup(ctx, DefaultBudget, "Bills", false))
-	power := must(t)(f.l.CreateCategory(ctx, bills, "Eletricity"))
+	power := must(t)(f.l.CreateCategory(ctx, bills, "Electricity"))
 	visa := must(t)(f.l.CreateCard(ctx, f.checking, "Visa"))
 	master := must(t)(f.l.CreateCard(ctx, f.checking, "Master"))
 	// The rename on the category is listed first and runs first, so it only sees the
 	// category the second rule sets in the next round.
-	must(t)(f.l.CreateRule(ctx, RuleInput{BudgetID: DefaultBudget, Conditions: categoryIs(power), SetPayee: "Eletricity Company", SetCardID: visa}))
+	must(t)(f.l.CreateRule(ctx, RuleInput{BudgetID: DefaultBudget, Conditions: categoryIs(power), SetPayee: "Electricity Company", SetCardID: visa}))
 	must(t)(f.l.CreateRule(ctx, RuleInput{BudgetID: DefaultBudget, Conditions: []Condition{{Field: "notes", Op: "contains", Value: "edp"}}, SetCategoryID: power}))
 	must(t)(f.l.CreateRule(ctx, RuleInput{BudgetID: DefaultBudget, Conditions: payeeIs("galp"), SetCardID: master}))
 
@@ -104,11 +104,11 @@ func TestRulesMatchCategoriesAndSetCards(t *testing.T) {
 		}
 	}
 	day := "2026-12-01"
-	check(TxInput{AccountID: f.checking, Date: day, Amount: -1000, PayeeName: "EDP", CategoryID: power}, "Eletricity Company", power, visa)
-	check(TxInput{AccountID: f.checking, Date: day, Amount: -2000, Notes: "EDP fatura"}, "Eletricity Company", power, visa)
+	check(TxInput{AccountID: f.checking, Date: day, Amount: -1000, PayeeName: "EDP", CategoryID: power}, "Electricity Company", power, visa)
+	check(TxInput{AccountID: f.checking, Date: day, Amount: -2000, Notes: "EDP fatura"}, "Electricity Company", power, visa)
 	// A picked card stays; a card of another account doesn't apply.
-	check(TxInput{AccountID: f.checking, Date: day, Amount: -300, CategoryID: power, CardID: master}, "Eletricity Company", power, master)
-	check(TxInput{AccountID: f.savings, Date: day, Amount: -400, CategoryID: power}, "Eletricity Company", power, "")
+	check(TxInput{AccountID: f.checking, Date: day, Amount: -300, CategoryID: power, CardID: master}, "Electricity Company", power, master)
+	check(TxInput{AccountID: f.savings, Date: day, Amount: -400, CategoryID: power}, "Electricity Company", power, "")
 	// A rule with only a card.
 	check(TxInput{AccountID: f.checking, Date: day, Amount: -500, PayeeName: "Galp"}, "Galp", "", master)
 
@@ -231,7 +231,7 @@ func TestRulesKeepTheirPayeesCategoriesCardsAndAccounts(t *testing.T) {
 	wantError(t, f.l.DeletePayee(ctx, pd), "used by 1 rule")
 	wantError(t, f.l.DeleteCategory(ctx, f.groceries), "used by 1 rule")
 	g := must(t)(f.l.CreateCategoryGroup(ctx, DefaultBudget, "Bills", false))
-	power := must(t)(f.l.CreateCategory(ctx, g, "Eletricity"))
+	power := must(t)(f.l.CreateCategory(ctx, g, "Electricity"))
 	visa := must(t)(f.l.CreateCard(ctx, f.checking, "Visa"))
 	must(t)(f.l.CreateRule(ctx, RuleInput{BudgetID: DefaultBudget, Conditions: categoryIs(power), SetCardID: visa}))
 	wantError(t, f.l.DeleteCategory(ctx, power), "used by 1 rule")
@@ -280,14 +280,14 @@ func TestCopyAndMoveRules(t *testing.T) {
 	f := setup(t)
 	ctx := context.Background()
 	bills := must(t)(f.l.CreateCategoryGroup(ctx, DefaultBudget, "Bills", false))
-	power := must(t)(f.l.CreateCategory(ctx, bills, "Eletricity"))
+	power := must(t)(f.l.CreateCategory(ctx, bills, "Electricity"))
 	rent := must(t)(f.l.CreateCategory(ctx, bills, "Rent"))
 	visa := must(t)(f.l.CreateCard(ctx, f.checking, "Visa"))
 	side := must(t)(f.l.CreateBudget(ctx, "Side"))
 	// Side has Groceries twice: the one in a group named Food is the match.
 	must(t)(f.l.CreateCategory(ctx, must(t)(f.l.CreateCategoryGroup(ctx, side, "Shops", false)), "groceries"))
 	sideGroceries := must(t)(f.l.CreateCategory(ctx, must(t)(f.l.CreateCategoryGroup(ctx, side, "FOOD", false)), "Groceries"))
-	sidePower := must(t)(f.l.CreateCategory(ctx, must(t)(f.l.CreateCategoryGroup(ctx, side, "Home", false)), "ELETRICITY"))
+	sidePower := must(t)(f.l.CreateCategory(ctx, must(t)(f.l.CreateCategoryGroup(ctx, side, "Home", false)), "ELECTRICITY"))
 	sideBank := must(t)(f.l.CreateAccount(ctx, NewAccount{Name: "Side bank", BudgetID: side}))
 
 	shop := must(t)(f.l.CreateRule(ctx, RuleInput{BudgetID: DefaultBudget, Conditions: []Condition{{Field: "payee", Op: "contains", Value: "continente"}}, SetPayee: "Continente", SetCategoryID: f.groceries, SetCardID: visa}))

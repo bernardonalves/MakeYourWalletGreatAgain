@@ -295,3 +295,14 @@ Each entry records a choice, why it was made, and what it costs. Add one when yo
 - **Cost:**
   - the Statistics page's Spent and the Budget page's spent differ by the savings categories;
   - one flag per category, not per group: a savings group means ticking each of its categories.
+
+## 40. Each rule belongs to one budget, or to Off budget (2026-12-23)
+
+- **Decision:** `rules.budget_id` names a budget, or NULL for the Off budget list; a rule runs only on its list's accounts, and only uses that list's categories, accounts and cards. Rules gain a category condition and a card action. A rule moves between lists with Copy or Move, which carry what has the same meaning there (texts, the payee, categories by name) and leave the rest behind. Spec: [rules-per-budget.md](specs/rules-per-budget.md).
+- **Why:**
+  - a category condition or a card action only makes sense in one place: categories belong to a budget and cards to an account;
+  - before, a rule ran everywhere and quietly did nothing where its category didn't fit; tying it to a list makes the editor show only what can work, and the database refuse the rest;
+  - an Off budget list keeps rules for off-budget accounts (payee renames, cards) instead of leaving them in some budget.
+- **Cost:**
+  - a payee rename wanted in every budget is one rule per list; Copy makes the extra ones;
+  - the migration has to guess the list of each existing rule from where it acted (the account condition, the category, else the first open budget), and drops the parts that never acted there.

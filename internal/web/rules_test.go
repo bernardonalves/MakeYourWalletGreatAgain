@@ -92,7 +92,7 @@ func TestRuleListsCardsAndCopies(t *testing.T) {
 	ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Broker"})
 	visa, _ := ts.l.CreateCard(ctx, chk, "Visa")
 	bills, _ := ts.l.CreateCategoryGroup(ctx, ledger.DefaultBudget, "Bills", false)
-	power, _ := ts.l.CreateCategory(ctx, bills, "Eletricity")
+	power, _ := ts.l.CreateCategory(ctx, bills, "Electricity")
 
 	b := getAs(ts, ts.cookie, "/rules/new?list=default").Body.String()
 	for _, want := range []string{`<option value="category">Category</option>`, `name="set_category"`, `name="set_card"`, `<optgroup label="Checking"><option value="` + visa + `">Visa</option>`, `name="list" value="default"`} {
@@ -107,29 +107,29 @@ func TestRuleListsCardsAndCopies(t *testing.T) {
 		t.Fatalf("unknown list: %d", rec.Code)
 	}
 	b = ts.post(t, "/rules/form", url.Values{"list": {"default"}, "field": {"category"}, "op": {"contains"}, "value": {""}, "account": {""}, "category": {""}}).Body.String()
-	if !strings.Contains(b, `name="category" aria-label="Category"`) || !strings.Contains(b, ">Eletricity</option>") {
+	if !strings.Contains(b, `name="category" aria-label="Category"`) || !strings.Contains(b, ">Electricity</option>") {
 		t.Fatalf("a category condition: %s", b)
 	}
 
-	// Category is Eletricity -> payee and card, from the form.
-	rec := ts.post(t, "/rules", url.Values{"list": {"default"}, "field": {"category"}, "op": {"is"}, "value": {""}, "account": {""}, "category": {power}, "set_payee": {"Eletricity Company"}, "set_card": {visa}})
+	// Category is Electricity -> payee and card, from the form.
+	rec := ts.post(t, "/rules", url.Values{"list": {"default"}, "field": {"category"}, "op": {"is"}, "value": {""}, "account": {""}, "category": {power}, "set_payee": {"Electricity Company"}, "set_card": {visa}})
 	loc := rec.Header().Get("Location")
 	if rec.Code != http.StatusSeeOther {
 		t.Fatalf("save: %d %s", rec.Code, rec.Body.String())
 	}
 	id := strings.TrimSuffix(strings.TrimPrefix(loc, "/rules/"), "?done=saved")
-	if b := getAs(ts, ts.cookie, "/rules?list=default").Body.String(); !strings.Contains(b, "If category is Eletricity -&gt; payee Eletricity Company, card Visa (Checking)") {
+	if b := getAs(ts, ts.cookie, "/rules?list=default").Body.String(); !strings.Contains(b, "If category is Electricity -&gt; payee Electricity Company, card Visa (Checking)") {
 		t.Fatalf("list: %s", b)
 	}
 	newID := ledger.NewID()
 	ts.post(t, "/transactions", url.Values{"id": {newID}, "account_id": {chk}, "date": {"2026-12-02"}, "kind": {"expense"}, "amount": {"40.00"}, "payee": {"EDP"}, "category_id": {power}})
-	if tx, _ := ts.l.Transaction(ctx, newID); tx.PayeeName != "Eletricity Company" || tx.CardID != visa {
+	if tx, _ := ts.l.Transaction(ctx, newID); tx.PayeeName != "Electricity Company" || tx.CardID != visa {
 		t.Fatalf("from the form: %q %q", tx.PayeeName, tx.CardID)
 	}
 
 	// Copy to Off budget: the category condition can't come.
 	rec = ts.post(t, "/rules/"+id+"/copy", url.Values{"to": {"off"}})
-	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "Off budget has no category Eletricity") {
+	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "Off budget has no category Electricity") {
 		t.Fatalf("copy refused: %d %s", rec.Code, rec.Body.String())
 	}
 	// A payee rule copies, leaving its card behind, and moves.
