@@ -306,3 +306,14 @@ Each entry records a choice, why it was made, and what it costs. Add one when yo
 - **Cost:**
   - a payee rename wanted in every budget is one rule per list; Copy makes the extra ones;
   - the migration has to guess the list of each existing rule from where it acted (the account condition, the category, else the first open budget), and drops the parts that never acted there.
+
+## 41. A rule's transfer links the other leg when it is already there (2026-12-23)
+
+- **Decision:** a rule can make a new transaction a transfer to any open account. The other account's one transaction on the same date with the opposite amount, not a transfer, starting balance or locked, becomes the other leg; with none, a new leg is created; with several, or a locked one, the rule makes no transfer. Apply to existing never makes transfers. The column comes in migration `00013`, since `00012` had already run on a development database. Spec: [rule-transfers.md](specs/rule-transfers.md).
+- **Why:**
+  - both accounts' statements often reach mwga (two CSV imports, the Shortcut on one side): linking the one already there keeps each movement once, which is what mwga exists for;
+  - when the match is unclear or locked, a second copy would be the worse mistake, so the rule steps back and the transaction stays as typed;
+  - turning old transactions into transfers would create or link legs across months of history in one click; new transactions only keeps that out of Apply's preview.
+- **Cost:**
+  - a bank transfer that lands a day later on the other side matches neither the link nor the CSV import's same-date check: it needs linking by hand;
+  - two equal transfers on the same day to an account that already has both make no transfer.
