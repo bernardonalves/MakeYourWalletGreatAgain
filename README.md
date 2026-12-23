@@ -53,6 +53,7 @@ The same checks CI runs. You can run them yourself, nobody has to tell you:
 | Task | What it does |
 |---|---|
 | `mise run lint` | golangci-lint (`.golangci.yml`): vet, staticcheck, errcheck, gofmt and more. Very strict |
+| `mise run vulncheck` | govulncheck: known Go vulnerabilities in the code mwga calls, standard library included. Nothing gets in |
 | `mise run check-generated` | Regenerates the code and the CSS, fails if any committed file changes |
 | `mise run coverage` | Tests, fails below `COVERAGE_MIN` (70%) of hand-written code |
 | `mise run test-race` | Tests with the race detector. GitHub's CI runs it; the Raspberry Pi runner's kernel can't. Sad! |
