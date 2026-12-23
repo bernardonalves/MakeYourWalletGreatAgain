@@ -247,6 +247,11 @@ func fit(ctx context.Context, dst *sql.DB, d *dataset, r *Report) error {
 	return nil
 }
 
+// maxExportDB bounds the db.sqlite unpacked from an export, so a small zip can't
+// fill the disk; years of data are a few MB. The zip header's size is the check:
+// archive/zip refuses to read a file past the size its header gives.
+var maxExportDB uint64 = 1 << 30
+
 func extractDB(zipPath, dir string) (string, error) {
 	zr, err := zip.OpenReader(zipPath)
 	if err != nil {
@@ -256,6 +261,9 @@ func extractDB(zipPath, dir string) (string, error) {
 	for _, f := range zr.File {
 		if path.Base(f.Name) != "db.sqlite" || strings.Count(strings.Trim(f.Name, "/"), "/") > 1 {
 			continue
+		}
+		if f.UncompressedSize64 > maxExportDB {
+			return "", fmt.Errorf("db.sqlite in the zip is larger than %d MB", maxExportDB>>20)
 		}
 		in, err := f.Open()
 		if err != nil {
