@@ -4,9 +4,11 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"mwga/internal/ledger"
 )
@@ -61,5 +63,27 @@ func TestImportBodyOverDefaultLimit(t *testing.T) {
 	rec := ts.postFile(t, "/accounts/import", map[string]string{"budget": ledger.DefaultBudget, "pad": pad}, actualExport, false)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Imported 3 transactions.") {
 		t.Fatalf("import: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+// After auth's free attempts, the login page says how long to wait, with 429.
+func TestLoginThrottled(t *testing.T) {
+	ts := newTestServer(t)
+	ts.cookie = nil
+	var rec *httptest.ResponseRecorder
+	for range 6 {
+		rec = ts.post(t, "/login", url.Values{"username": {"me"}, "password": {"wrong"}})
+	}
+	if rec.Code != http.StatusTooManyRequests || rec.Header().Get("Retry-After") != "60" ||
+		!strings.Contains(rec.Body.String(), "Too many failed logins. Try again in 1 minute.") {
+		t.Fatalf("got %d Retry-After=%q %s", rec.Code, rec.Header().Get("Retry-After"), rec.Body.String())
+	}
+}
+
+func TestMinutes(t *testing.T) {
+	for d, want := range map[time.Duration]string{time.Second: "1 minute", time.Minute: "1 minute", 61 * time.Second: "2 minutes", time.Hour: "60 minutes"} {
+		if got := minutes(d); got != want {
+			t.Errorf("minutes(%s) = %q, want %q", d, got, want)
+		}
 	}
 }

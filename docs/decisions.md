@@ -339,3 +339,18 @@ Each entry records a choice, why it was made, and what it costs. Add one when yo
   - a route that ends in `/import` gets the larger cap by its name: a new upload route must end in `/import` or raise the cap itself;
   - an export that takes more than 5 minutes to upload fails; on a slow link, copy it onto the server and use `mwga import-actual`;
   - without `WriteTimeout`, a client that stops reading a large response keeps its connection open; a `WriteTimeout` would also cut off a long Actual import while it runs.
+
+## 44. Failed logins slow down per username, and password checks share a few slots (2026-12-23)
+
+- **Decision:** a username gets 5 failed logins in a row, then waits 1 minute before the next try, doubling with each further failure up to 1 hour. Every name counts, known or not, matched in any letter case; a success clears the count, and failures are forgotten 15 minutes after the wait ends. Each try counts before its password check. The counts live in server memory (`auth.throttle`). At most half the CPUs (at least one) check passwords for logins at once; a login past that gets 503 at once. There is no limit per IP.
+- **Why:**
+  - online guessing had no bound, and passwords have no minimum length;
+  - each try costs a bcrypt check, so a flood of logins could take every CPU;
+  - per username needs no client IP: behind the proxy that means trusting `X-Forwarded-For`, which anyone reaching mwga's port directly can forge;
+  - counting unknown names too, and making the right password wait as well, keeps a wait from telling whether a user exists or a guess was right;
+  - counting before the check stops parallel guesses from slipping past the count.
+- **Cost:**
+  - someone who knows a username can keep it waiting, so it can't sign in on a new device; devices already signed in and API tokens keep working, and restarting mwga clears every count (`docs/operations.md`);
+  - a restart also gives a guesser 5 fresh tries;
+  - during a flood, real logins can get "Too many logins at once";
+  - memory grows with the names tried in about the last 75 minutes, bounded by how fast the password check slots run.

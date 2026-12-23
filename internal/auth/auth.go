@@ -59,13 +59,14 @@ func toUser(id int64, username string, admin, active int64) User {
 }
 
 type Service struct {
-	db  *sql.DB
-	q   *gen.Queries
-	now func() time.Time
+	db       *sql.DB
+	q        *gen.Queries
+	now      func() time.Time
+	throttle *throttle
 }
 
 func New(conn *sql.DB) *Service {
-	return &Service{db: conn, q: gen.New(conn), now: time.Now}
+	return &Service{db: conn, q: gen.New(conn), now: time.Now, throttle: newThrottle()}
 }
 
 func (s *Service) CreateUser(ctx context.Context, username, password string) error {
@@ -93,8 +94,19 @@ func (s *Service) CreateUser(ctx context.Context, username, password string) err
 	return err
 }
 
-// Login checks the password and returns a new session token.
+// Login checks the password and returns a new session token. After freeAttempts
+// failures in a row a username waits (TooManyAttemptsError), and when every
+// password check slot is taken it returns ErrBusy.
 func (s *Service) Login(ctx context.Context, username, password string) (string, time.Time, error) {
+	select {
+	case s.throttle.slots <- struct{}{}:
+		defer func() { <-s.throttle.slots }()
+	default:
+		return "", time.Time{}, ErrBusy
+	}
+	if err := s.throttle.attempt(username, s.now()); err != nil {
+		return "", time.Time{}, err
+	}
 	u, err := s.q.GetUserByUsername(ctx, strings.TrimSpace(username))
 	if errors.Is(err, sql.ErrNoRows) {
 		_ = bcrypt.CompareHashAndPassword(dummyHash(), []byte(password))
@@ -106,6 +118,7 @@ func (s *Service) Login(ctx context.Context, username, password string) (string,
 	if bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(password)) != nil || u.Active != 1 {
 		return "", time.Time{}, ErrInvalidCredentials
 	}
+	s.throttle.succeeded(username)
 	now := s.now()
 	if err := s.q.DeleteExpiredSessions(ctx, s.timestamp(now)); err != nil {
 		return "", time.Time{}, err

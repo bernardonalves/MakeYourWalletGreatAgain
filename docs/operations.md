@@ -26,6 +26,10 @@ docker logs mwga 2>&1 | grep "adding interest failed"
 
 Once the cause is fixed, press **Add missing interest** in that account's settings, restart mwga, or wait for the next 05:00: each adds everything missing, with its own dates, and never a day twice.
 
+## Locked out after failed logins
+
+After 5 failed logins in a row, a username waits 1 minute before the next try, then 2, 4 and so on up to 1 hour (decision 44). Devices already signed in and API tokens keep working. To clear every count at once, restart mwga: the counts live in memory.
+
 ## Delete an old account
 
 `delete-account` permanently deletes a closed off-budget account, with its cards and transactions. Without `--yes` it only shows what would go:

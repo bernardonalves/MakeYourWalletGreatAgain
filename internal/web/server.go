@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -242,6 +243,18 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		s.render(w, r, http.StatusUnauthorized, views.Login("Wrong username or password.", views.Tagline()))
 		return
 	}
+	var tooMany *auth.TooManyAttemptsError
+	if errors.As(err, &tooMany) {
+		w.Header().Set("Retry-After", strconv.Itoa(int((tooMany.RetryAfter+time.Second-1)/time.Second)))
+		msg := "Too many failed logins. Try again in " + minutes(tooMany.RetryAfter) + "."
+		s.render(w, r, http.StatusTooManyRequests, views.Login(msg, views.Tagline()))
+		return
+	}
+	if errors.Is(err, auth.ErrBusy) {
+		w.Header().Set("Retry-After", "5")
+		s.render(w, r, http.StatusServiceUnavailable, views.Login("Too many logins at once. Try again in a moment.", views.Tagline()))
+		return
+	}
 	if err != nil {
 		s.serverError(w, r, err)
 		return
@@ -251,6 +264,15 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		HttpOnly: true, Secure: !s.Dev, SameSite: http.SameSiteLaxMode,
 	})
 	http.Redirect(w, r, "/", http.StatusSeeOther)
+}
+
+// minutes is d rounded up to whole minutes, as "1 minute" or "5 minutes".
+func minutes(d time.Duration) string {
+	n := int((d + time.Minute - 1) / time.Minute)
+	if n == 1 {
+		return "1 minute"
+	}
+	return strconv.Itoa(n) + " minutes"
 }
 
 // savePreferences stores the sidebar toggles (theme=light|dark, privacy=1|0) in
