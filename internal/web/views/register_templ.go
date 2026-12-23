@@ -2618,7 +2618,7 @@ func TxEditor(f TxForm, o FormOptions) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		if f.AddedBy != "" || makeRuleURL(f) != "" {
+		if f.AddedBy != "" || makeRuleURL(f, o) != "" {
 			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 213, "<p class=\"flex items-center justify-between gap-2 text-xs text-navy-500\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
@@ -2647,7 +2647,7 @@ func TxEditor(f TxForm, o FormOptions) templ.Component {
 					return templ_7745c5c3_Err
 				}
 			}
-			if u := makeRuleURL(f); u != "" {
+			if u := makeRuleURL(f, o); u != "" {
 				{
 					templ_7745c5c3_ElementWriter := templ_7745c5c3_Buffer
 					templ_7745c5c3_Buffer := templ.GetBuffer()

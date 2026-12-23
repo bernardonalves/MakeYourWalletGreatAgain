@@ -377,14 +377,14 @@ templ TxEditor(f TxForm, o FormOptions) {
 		<form hx-post={ "/transactions/" + f.ID } hx-target={ "#tx-" + f.ID } hx-swap="outerHTML" hx-disable="find button" class="space-y-4">
 			<input type="hidden" name="from" value={ f.From }/>
 			@TxFields(f, o, true)
-			if f.AddedBy != "" || makeRuleURL(f) != "" {
+			if f.AddedBy != "" || makeRuleURL(f, o) != "" {
 				<p class="flex items-center justify-between gap-2 text-xs text-navy-500">
 					if f.AddedBy != "" {
 						<span>Added by { f.AddedBy }</span>
 					} else {
 						<span></span>
 					}
-					if u := makeRuleURL(f); u != "" {
+					if u := makeRuleURL(f, o); u != "" {
 						<a href={ templ.URL(u) } class={ link }>Make a rule</a>
 					}
 				</p>

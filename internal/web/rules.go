@@ -2,7 +2,9 @@ package web
 
 import (
 	"net/http"
+	"net/url"
 	"strconv"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 
@@ -10,23 +12,56 @@ import (
 	"mwga/internal/web/views"
 )
 
-// rules is Settings > Rules, for every user.
+// ruleLists are the open budgets, then Off budget, as the Rules page's switch
+// shows them.
+func (s *Server) ruleLists(r *http.Request) ([]views.RuleList, error) {
+	open, err := s.ledger.OpenBudgets(r.Context())
+	if err != nil {
+		return nil, err
+	}
+	var out []views.RuleList
+	for _, b := range open {
+		out = append(out, views.RuleList{ID: b.ID, Name: b.Name})
+	}
+	return append(out, views.RuleList{ID: ledger.OffBudget, Name: "Off budget"}), nil
+}
+
+// ruleList is the list a request names (list=<budget id> or list=off), or the
+// current budget's.
+func (s *Server) ruleList(r *http.Request, lists []views.RuleList) (views.RuleList, error) {
+	if v := r.FormValue("list"); v != "" {
+		for _, l := range lists {
+			if views.ListParam(l.ID) == v {
+				return l, nil
+			}
+		}
+		return views.RuleList{}, ledger.ErrNotFound
+	}
+	b, _, err := s.currentBudget(r)
+	return views.RuleList{ID: b.ID, Name: b.Name}, err
+}
+
+// rules is Settings > Rules, for every user: one list's rules.
 func (s *Server) rules(w http.ResponseWriter, r *http.Request) {
 	p, err := s.rulesPage(r)
 	if err != nil {
-		s.serverError(w, r, err)
+		s.fail(w, r, err)
 		return
 	}
 	s.render(w, r, http.StatusOK, views.Rules(p))
 }
 
 func (s *Server) rulesPage(r *http.Request) (views.RulesPage, error) {
-	b, _, err := s.currentBudget(r)
+	lists, err := s.ruleLists(r)
 	if err != nil {
 		return views.RulesPage{}, err
 	}
-	rules, err := s.ledger.Rules(r.Context(), b.ID)
-	return views.RulesPage{Rules: rules}, err
+	list, err := s.ruleList(r, lists)
+	if err != nil {
+		return views.RulesPage{}, err
+	}
+	rules, err := s.ledger.Rules(r.Context(), list.ID)
+	return views.RulesPage{Rules: rules, Lists: lists, List: list}, err
 }
 
 // rulesChanged re-renders #rules after a move or a delete.
@@ -40,7 +75,7 @@ func (s *Server) rulesChanged(w http.ResponseWriter, r *http.Request, err error)
 	}
 	p, err := s.rulesPage(r)
 	if err != nil {
-		s.serverError(w, r, err)
+		s.fail(w, r, err)
 		return
 	}
 	p.Error = msg
@@ -55,11 +90,24 @@ func (s *Server) deleteRule(w http.ResponseWriter, r *http.Request) {
 	s.rulesChanged(w, r, s.ledger.DeleteRule(r.Context(), chi.URLParam(r, "id")))
 }
 
-// newRule is the editor for a new rule. Make a rule (a transaction's editor) fills
-// it in with ?payee= and ?category=.
+// newRule is the editor for a new rule in ?list=. Make a rule (a transaction's
+// editor) fills it in with ?payee= and ?category=.
 func (s *Server) newRule(w http.ResponseWriter, r *http.Request) {
+	lists, err := s.ruleLists(r)
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	list, err := s.ruleList(r, lists)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	q := r.URL.Query()
-	f := views.RuleForm{Conditions: []ledger.Condition{{Field: "payee", Op: "contains"}}, SetCategoryID: q.Get("category")}
+	f := views.RuleForm{List: list, Conditions: []ledger.Condition{{Field: "payee", Op: "contains"}}}
+	if list.ID != ledger.OffBudget {
+		f.SetCategoryID = q.Get("category")
+	}
 	if payee := q.Get("payee"); payee != "" {
 		f.Conditions = []ledger.Condition{{Field: "payee", Op: "is", Value: payee}}
 	}
@@ -69,29 +117,56 @@ func (s *Server) newRule(w http.ResponseWriter, r *http.Request) {
 // editRule is a saved rule's editor, with what applying it to existing
 // transactions would change.
 func (s *Server) editRule(w http.ResponseWriter, r *http.Request) {
-	rule, err := s.ledger.Rule(r.Context(), chi.URLParam(r, "id"))
+	f, err := s.savedRuleForm(r, chi.URLParam(r, "id"))
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	p := views.RulePage{Form: views.RuleForm{
-		ID: rule.ID, MatchAny: rule.MatchAny, Conditions: rule.Conditions, SetPayee: rule.SetPayeeName, SetCategoryID: rule.SetCategoryID,
-	}}
-	switch r.URL.Query().Get("done") {
+	p, list := views.RulePage{Form: f}, f.List
+	q := r.URL.Query()
+	without := ""
+	if d := q["dropped"]; len(d) > 0 {
+		without = ", without " + strings.Join(d, " and ") + ". Add what it needs from this list"
+	}
+	switch q.Get("done") {
 	case "saved":
 		p.Notice = "Saved. New transactions get it from now on."
 	case "applied":
 		p.Notice = "Applied to 1 transaction."
-		if n := r.URL.Query().Get("n"); n != "1" {
+		if n := q.Get("n"); n != "1" {
 			p.Notice = "Applied to " + n + " transactions."
 		}
+	case "copied":
+		p.Notice = "Copied to " + list.Name + without + "."
+	case "moved":
+		p.Notice = "Moved to " + list.Name + without + "."
 	}
 	s.renderRule(w, r, http.StatusOK, p)
 }
 
+// savedRuleForm is a saved rule as its editor shows it.
+func (s *Server) savedRuleForm(r *http.Request, id string) (views.RuleForm, error) {
+	rule, err := s.ledger.Rule(r.Context(), id)
+	if err != nil {
+		return views.RuleForm{}, err
+	}
+	list := views.RuleList{ID: rule.BudgetID, Name: "Off budget"}
+	if rule.BudgetID != ledger.OffBudget {
+		b, err := s.ledger.Budget(r.Context(), rule.BudgetID)
+		if err != nil {
+			return views.RuleForm{}, err
+		}
+		list.Name = b.Name
+	}
+	return views.RuleForm{
+		ID: rule.ID, List: list, MatchAny: rule.MatchAny, Conditions: rule.Conditions,
+		SetPayee: rule.SetPayeeName, SetCategoryID: rule.SetCategoryID, SetCardID: rule.SetCardID,
+	}, nil
+}
+
 // renderRule fills in the editor's options and, for a saved rule, its changes.
 func (s *Server) renderRule(w http.ResponseWriter, r *http.Request, status int, p views.RulePage) {
-	o, err := s.ruleOptions(r)
+	o, err := s.ruleOptions(r, p.Form.List.ID)
 	if err != nil {
 		s.serverError(w, r, err)
 		return
@@ -106,7 +181,9 @@ func (s *Server) renderRule(w http.ResponseWriter, r *http.Request, status int, 
 	s.render(w, r, status, views.RuleEditor(p))
 }
 
-func (s *Server) ruleOptions(r *http.Request) (views.RuleOptions, error) {
+// ruleOptions are what a list's rules can use: its open accounts and their cards,
+// its budget's categories, every payee, and the other lists to copy or move to.
+func (s *Server) ruleOptions(r *http.Request, list string) (views.RuleOptions, error) {
 	ctx := r.Context()
 	var o views.RuleOptions
 	accounts, err := s.ledger.Accounts(ctx)
@@ -114,8 +191,16 @@ func (s *Server) ruleOptions(r *http.Request) (views.RuleOptions, error) {
 		return o, err
 	}
 	for _, a := range accounts {
-		if !a.Closed {
-			o.Accounts = append(o.Accounts, a)
+		if a.Closed || a.BudgetID != list {
+			continue
+		}
+		o.Accounts = append(o.Accounts, a)
+		cards, err := s.ledger.Cards(ctx, a.ID)
+		if err != nil {
+			return o, err
+		}
+		if len(cards) > 0 {
+			o.Cards = append(o.Cards, views.AccountCards{Account: a, Cards: cards})
 		}
 	}
 	payees, err := s.ledger.Payees(ctx)
@@ -125,27 +210,29 @@ func (s *Server) ruleOptions(r *http.Request) (views.RuleOptions, error) {
 	for _, p := range payees {
 		o.Payees = append(o.Payees, p.Name)
 	}
-	budgets, err := s.ledger.OpenBudgets(ctx)
-	if err != nil {
-		return o, err
-	}
-	for _, b := range budgets {
-		groups, err := s.ledger.CategoryGroups(ctx, b.ID)
-		if err != nil {
+	if list != ledger.OffBudget {
+		if o.Groups, err = s.ledger.CategoryGroups(ctx, list); err != nil {
 			return o, err
 		}
-		o.Categories = append(o.Categories, views.BudgetCategories{Budget: b, Groups: groups})
 	}
-	return o, nil
+	o.Lists, err = s.ruleLists(r)
+	return o, err
 }
 
-// readRuleForm reads the editor: the conditions come as four lists in step (field,
-// op, value, account).
-func readRuleForm(r *http.Request) views.RuleForm {
+// readRuleForm reads the editor: the conditions come as five lists in step (field,
+// op, value, account, category).
+func (s *Server) readRuleForm(r *http.Request) (views.RuleForm, error) {
 	// FormValue parses the form, so r.Form is filled below.
 	f := views.RuleForm{
 		ID: chi.URLParam(r, "id"), MatchAny: r.FormValue("match") == "any",
-		SetPayee: r.FormValue("set_payee"), SetCategoryID: r.FormValue("set_category"),
+		SetPayee: r.FormValue("set_payee"), SetCategoryID: r.FormValue("set_category"), SetCardID: r.FormValue("set_card"),
+	}
+	lists, err := s.ruleLists(r)
+	if err != nil {
+		return f, err
+	}
+	if f.List, err = s.ruleList(r, lists); err != nil {
+		return f, err
 	}
 	at := func(list []string, i int) string {
 		if i < len(list) {
@@ -155,20 +242,28 @@ func readRuleForm(r *http.Request) views.RuleForm {
 	}
 	for i, field := range r.Form["field"] {
 		f.Conditions = append(f.Conditions, ledger.Condition{
-			Field: field, Op: at(r.Form["op"], i), Value: at(r.Form["value"], i), AccountID: at(r.Form["account"], i),
+			Field: field, Op: at(r.Form["op"], i), Value: at(r.Form["value"], i),
+			AccountID: at(r.Form["account"], i), CategoryID: at(r.Form["category"], i),
 		})
 	}
-	return f
+	return f, nil
 }
 
 func ruleInput(f views.RuleForm) ledger.RuleInput {
-	return ledger.RuleInput{BudgetID: ledger.DefaultBudget, MatchAny: f.MatchAny, Conditions: f.Conditions, SetPayee: f.SetPayee, SetCategoryID: f.SetCategoryID}
+	return ledger.RuleInput{
+		BudgetID: f.List.ID, MatchAny: f.MatchAny, Conditions: f.Conditions,
+		SetPayee: f.SetPayee, SetCategoryID: f.SetCategoryID, SetCardID: f.SetCardID,
+	}
 }
 
-// ruleForm re-renders the editor's conditions: after a field changes (an account
-// row gets the account select), or with add or remove.
+// ruleForm re-renders the editor's conditions: after a field changes (an account or
+// category row gets its select), or with add or remove.
 func (s *Server) ruleForm(w http.ResponseWriter, r *http.Request) {
-	f := readRuleForm(r)
+	f, err := s.readRuleForm(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	if r.FormValue("add") != "" {
 		f.Conditions = append(f.Conditions, ledger.Condition{Field: "payee", Op: "contains"})
 	}
@@ -176,11 +271,11 @@ func (s *Server) ruleForm(w http.ResponseWriter, r *http.Request) {
 		f.Conditions = append(f.Conditions[:i], f.Conditions[i+1:]...)
 	}
 	for i, c := range f.Conditions {
-		if c.Field != "account" && c.Op == "is" && c.Value == "" && c.AccountID != "" {
-			f.Conditions[i].Op = "contains" // a row that just stopped being an account
+		if c.Field != "account" && c.Field != "category" && c.Op == "is" && c.Value == "" && (c.AccountID != "" || c.CategoryID != "") {
+			f.Conditions[i].Op = "contains" // a row that just stopped being an account or a category
 		}
 	}
-	o, err := s.ruleOptions(r)
+	o, err := s.ruleOptions(r, f.List.ID)
 	if err != nil {
 		s.serverError(w, r, err)
 		return
@@ -189,13 +284,21 @@ func (s *Server) ruleForm(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) createRule(w http.ResponseWriter, r *http.Request) {
-	f := readRuleForm(r)
+	f, err := s.readRuleForm(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	id, err := s.ledger.CreateRule(r.Context(), ruleInput(f))
 	s.ruleSaved(w, r, f, id, err)
 }
 
 func (s *Server) updateRule(w http.ResponseWriter, r *http.Request) {
-	f := readRuleForm(r)
+	f, err := s.readRuleForm(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	s.ruleSaved(w, r, f, f.ID, s.ledger.UpdateRule(r.Context(), f.ID, ruleInput(f)))
 }
 
@@ -220,4 +323,45 @@ func (s *Server) applyRule(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, "/rules/"+id+"?done=applied&n="+strconv.Itoa(n), http.StatusSeeOther)
+}
+
+// copyRule and moveRuleTo send a rule to the list in to=, then open it there. When
+// it can't go, the rule's page shows why.
+func (s *Server) copyRule(w http.ResponseWriter, r *http.Request) {
+	s.sendRule(w, r, true)
+}
+
+func (s *Server) moveRuleTo(w http.ResponseWriter, r *http.Request) {
+	s.sendRule(w, r, false)
+}
+
+func (s *Server) sendRule(w http.ResponseWriter, r *http.Request, asCopy bool) {
+	id := chi.URLParam(r, "id")
+	to := r.FormValue("to")
+	if to == "off" {
+		to = ledger.OffBudget
+	}
+	var dropped []string
+	var err error
+	done, at := "moved", id
+	if asCopy {
+		done = "copied"
+		at, dropped, err = s.ledger.CopyRuleTo(r.Context(), id, to)
+	} else {
+		dropped, err = s.ledger.MoveRuleTo(r.Context(), id, to)
+	}
+	if msg := validationMsg(err); msg != "" {
+		f, err := s.savedRuleForm(r, id)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		s.renderRule(w, r, http.StatusUnprocessableEntity, views.RulePage{Form: f, Error: msg})
+		return
+	}
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	http.Redirect(w, r, "/rules/"+at+"?"+url.Values{"done": {done}, "dropped": dropped}.Encode(), http.StatusSeeOther)
 }

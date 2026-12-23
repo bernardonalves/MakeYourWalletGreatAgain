@@ -6,36 +6,69 @@ import (
 	"mwga/internal/ledger"
 )
 
-// RulesPage is Settings > Rules: every rule as a sentence, in the order they run.
+// RuleList is one list of rules: a budget, or Off budget (ID ledger.OffBudget).
+type RuleList struct {
+	ID, Name string
+}
+
+// ListParam is a list as URLs and forms name it: its budget id, or "off".
+func ListParam(id string) string {
+	if id == ledger.OffBudget {
+		return "off"
+	}
+	return id
+}
+
+func listVals(id string) string { return `{"list":"` + ListParam(id) + `"}` }
+
+func moveVals(dir, list string) string {
+	return `{"dir":"` + dir + `","list":"` + ListParam(list) + `"}`
+}
+
+// RulesPage is Settings > Rules: one list's rules as sentences, in the order they run.
 type RulesPage struct {
 	Rules []ledger.Rule
+	Lists []RuleList
+	List  RuleList // the one shown
 	Error string
 }
 
 templ Rules(p RulesPage) {
 	@Layout("Rules", true) {
-		<div class="mb-1 flex items-center justify-between gap-4">
+		<div class="mb-4 flex items-center justify-between gap-4">
 			<h1 class="text-xl font-semibold">Rules</h1>
-			<a href="/rules/new" class={ subtle }>New rule</a>
+			<a href={ templ.URL("/rules/new?list=" + ListParam(p.List.ID)) } class={ subtle }>New rule</a>
 		</div>
-		<p class="mb-4 text-sm text-navy-500">Rules fill in new transactions from the form, the Add page, the Shortcuts and CSV imports. Rules that rename the payee run first, then the rest, top to bottom; for each field the first rule that sets it wins. A category you pick always wins.</p>
+		<nav aria-label="Rule list" class="mb-4 flex flex-wrap gap-2">
+			for _, l := range p.Lists {
+				<a href={ templ.URL("/rules?list=" + ListParam(l.ID)) } aria-current={ ariaCurrent(l.ID == p.List.ID) } class={ whoPill(l.ID == p.List.ID) }>{ l.Name }</a>
+			}
+		</nav>
+		<p class="mb-4 text-sm text-navy-500">
+			if p.List.ID == ledger.OffBudget {
+				These rules fill in new transactions in off-budget accounts
+			} else {
+				These rules fill in new transactions in { p.List.Name }'s accounts
+			}
+			from the form, the Add page, the Shortcuts and CSV imports. Rules that rename the payee run first, then the rest, top to bottom; for each field the first rule that sets it wins. A category or card you pick always wins.
+		</p>
 		@RulesBody(p)
 	}
 }
 
 // RulesBody is swapped as a whole after a move or a delete.
 templ RulesBody(p RulesPage) {
-	<div id="rules">
+	<div id="rules" hx-vals:inherited={ listVals(p.List.ID) }>
 		@ErrorBanner(p.Error)
 		if len(p.Rules) == 0 {
-			<p class={ card + " p-4 text-navy-500" }>No rules yet. Make one here, or from a transaction with Make a rule.</p>
+			<p class={ card + " p-4 text-navy-500" }>No rules here yet. Make one here, or from a transaction with Make a rule.</p>
 		} else {
 			<ul class={ card + " divide-y divide-navy-200 dark:divide-navy-800" }>
 				for _, r := range p.Rules {
 					<li class="flex items-center gap-2 px-4 py-3">
 						<a href={ templ.URL("/rules/" + r.ID) } class="min-w-0 flex-1 text-sm hover:underline">{ RuleSentence(r) }</a>
-						<button type="button" hx-post={ "/rules/" + r.ID + "/move" } hx-vals={ `{"dir":"up"}` } hx-target="#rules" hx-swap="outerHTML" aria-label="Move up" class="rounded px-2 py-1 text-navy-500">&uarr;</button>
-						<button type="button" hx-post={ "/rules/" + r.ID + "/move" } hx-vals={ `{"dir":"down"}` } hx-target="#rules" hx-swap="outerHTML" aria-label="Move down" class="rounded px-2 py-1 text-navy-500">&darr;</button>
+						<button type="button" hx-post={ "/rules/" + r.ID + "/move" } hx-vals={ moveVals("up", p.List.ID) } hx-target="#rules" hx-swap="outerHTML" aria-label="Move up" class="rounded px-2 py-1 text-navy-500">&uarr;</button>
+						<button type="button" hx-post={ "/rules/" + r.ID + "/move" } hx-vals={ moveVals("down", p.List.ID) } hx-target="#rules" hx-swap="outerHTML" aria-label="Move down" class="rounded px-2 py-1 text-navy-500">&darr;</button>
 						<button type="button" hx-post={ "/rules/" + r.ID + "/delete" } hx-confirm="Delete this rule? Transactions it already changed stay as they are." hx-target="#rules" hx-swap="outerHTML" class={ subtle }>Delete</button>
 					</li>
 				}
@@ -46,13 +79,16 @@ templ RulesBody(p RulesPage) {
 
 var ruleOpLabels = map[string]string{"is": "is", "contains": "contains", "starts_with": "starts with"}
 
-// RuleSentence reads a rule: If payee contains "continente" -> payee Continente, category Groceries.
+// RuleSentence reads a rule: If payee contains "continente" -> payee Continente, category Groceries, card Visa (Checking).
 func RuleSentence(r ledger.Rule) string {
 	var conds []string
 	for _, c := range r.Conditions {
-		if c.Field == "account" {
+		switch c.Field {
+		case "account":
 			conds = append(conds, "account is "+c.AccountName)
-		} else {
+		case "category":
+			conds = append(conds, "category is "+c.CategoryName)
+		default:
 			conds = append(conds, c.Field+" "+ruleOpLabels[c.Op]+` "`+c.Value+`"`)
 		}
 	}
@@ -67,6 +103,9 @@ func RuleSentence(r ledger.Rule) string {
 	if r.SetCategoryName != "" {
 		acts = append(acts, "category "+r.SetCategoryName)
 	}
+	if r.SetCardName != "" {
+		acts = append(acts, "card "+r.SetCardName+" ("+r.CardAccountName+")")
+	}
 	return "If " + strings.Join(conds, join) + " -> " + strings.Join(acts, ", ")
 }
 
@@ -74,22 +113,27 @@ func RuleSentence(r ledger.Rule) string {
 // and a re-render of the conditions.
 type RuleForm struct {
 	ID            string // "" for a new rule
+	List          RuleList
 	MatchAny      bool
 	Conditions    []ledger.Condition
 	SetPayee      string
 	SetCategoryID string
+	SetCardID     string
 }
 
-// BudgetCategories is one budget's groups, for the category select.
-type BudgetCategories struct {
-	Budget ledger.Budget
-	Groups []ledger.CategoryGroup
+// AccountCards is one account's cards, for the card select.
+type AccountCards struct {
+	Account ledger.Account
+	Cards   []ledger.Card
 }
 
+// RuleOptions are what a list's rules can use.
 type RuleOptions struct {
-	Accounts   []ledger.Account
-	Payees     []string
-	Categories []BudgetCategories
+	Accounts []ledger.Account       // the list's open accounts
+	Payees   []string               // every payee
+	Groups   []ledger.CategoryGroup // the budget's; none off budget
+	Cards    []AccountCards         // the cards of the list's open accounts
+	Lists    []RuleList             // every list, to copy or move to
 }
 
 type RulePage struct {
@@ -102,18 +146,20 @@ type RulePage struct {
 
 templ RuleEditor(p RulePage) {
 	@Layout("Rule", true) {
-		<h1 class="mb-4 text-xl font-semibold">
+		<h1 class="text-xl font-semibold">
 			if p.Form.ID == "" {
 				New rule
 			} else {
 				Rule
 			}
 		</h1>
+		<p class="mb-4 text-sm text-navy-500">In <a href={ templ.URL("/rules?list=" + ListParam(p.Form.List.ID)) } class={ link }>{ p.Form.List.Name }</a></p>
 		if p.Notice != "" {
 			<p role="status" class="mb-4 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-900 ring-1 ring-emerald-200 dark:bg-emerald-950 dark:text-emerald-200 dark:ring-emerald-900">{ p.Notice }</p>
 		}
 		@ErrorBanner(p.Error)
 		<form method="post" action={ templ.SafeURL(ruleAction(p.Form.ID)) } class="space-y-4">
+			<input type="hidden" name="list" value={ ListParam(p.Form.List.ID) }/>
 			<section class={ card + " space-y-3 p-4" }>
 				<div class="flex flex-wrap items-center gap-2 text-sm">
 					<span class="font-medium">If</span>
@@ -138,31 +184,52 @@ templ RuleEditor(p RulePage) {
 						</ul>
 					</div>
 				</div>
-				<div>
-					<label for="rule-category" class={ label }>Set the category to</label>
-					<select id="rule-category" name="set_category" class={ input }>
-						<option value="">Leave as it is</option>
-						for _, b := range p.Options.Categories {
-							for _, g := range b.Groups {
-								<optgroup label={ groupLabel(b, g, len(p.Options.Categories) > 1) }>
-									for _, c := range g.Categories {
-										<option value={ c.ID } selected?={ c.ID == p.Form.SetCategoryID }>{ hiddenLabel(c.Name, c.Hidden) }</option>
+				if len(p.Options.Groups) > 0 {
+					<div>
+						<label for="rule-category" class={ label }>Set the category to</label>
+						<select id="rule-category" name="set_category" class={ input }>
+							<option value="">Leave as it is</option>
+							@categoryOptions(p.Options.Groups, p.Form.SetCategoryID)
+						</select>
+						<p class="mt-1 text-xs text-navy-500">Only when no category was picked.</p>
+					</div>
+				}
+				if len(p.Options.Cards) > 0 {
+					<div>
+						<label for="rule-card" class={ label }>Set the card to</label>
+						<select id="rule-card" name="set_card" class={ input }>
+							<option value="">Leave as it is</option>
+							for _, a := range p.Options.Cards {
+								<optgroup label={ a.Account.Name }>
+									for _, c := range a.Cards {
+										<option value={ c.ID } selected?={ c.ID == p.Form.SetCardID }>{ c.Name }</option>
 									}
 								</optgroup>
 							}
-						}
-					</select>
-					<p class="mt-1 text-xs text-navy-500">Only on transactions in that budget's accounts, and only when no category was picked.</p>
-				</div>
+						</select>
+						<p class="mt-1 text-xs text-navy-500">Only on transactions in that card's account, and only when no card was picked.</p>
+					</div>
+				}
 			</section>
 			<div class="flex gap-2">
 				<button class={ button + " flex-1" }>Save</button>
-				<a href="/rules" class={ subtle + " flex items-center" }>Back</a>
+				<a href={ templ.URL("/rules?list=" + ListParam(p.Form.List.ID)) } class={ subtle + " flex items-center" }>Back</a>
 			</div>
 		</form>
 		if p.Form.ID != "" {
 			@ruleChanges(p.Form.ID, p.Changes)
+			@ruleSend(p.Form, p.Options.Lists)
 		}
+	}
+}
+
+templ categoryOptions(groups []ledger.CategoryGroup, selected string) {
+	for _, g := range groups {
+		<optgroup label={ g.Name }>
+			for _, c := range g.Categories {
+				<option value={ c.ID } selected?={ c.ID == selected }>{ hiddenLabel(c.Name, c.Hidden) }</option>
+			}
+		</optgroup>
 	}
 }
 
@@ -173,17 +240,29 @@ func ruleAction(id string) string {
 	return "/rules/" + id
 }
 
-func groupLabel(b BudgetCategories, g ledger.CategoryGroup, many bool) string {
-	if many {
-		return b.Budget.Name + ": " + g.Name
-	}
-	return g.Name
+// ruleSend copies or moves a saved rule to another list.
+templ ruleSend(f RuleForm, lists []RuleList) {
+	<section class={ card + " mt-6 space-y-3 p-4" }>
+		<h2 class="font-medium">Copy or move to another list</h2>
+		<form method="post" class="flex flex-wrap items-center gap-2">
+			<select name="to" aria-label="List" class={ input + " w-auto min-w-0 flex-1" }>
+				for _, l := range lists {
+					if l.ID != f.List.ID {
+						<option value={ ListParam(l.ID) }>{ l.Name }</option>
+					}
+				}
+			</select>
+			<button formaction={ templ.SafeURL("/rules/" + f.ID + "/copy") } class={ subtle }>Copy</button>
+			<button formaction={ templ.SafeURL("/rules/" + f.ID + "/move-to") } class={ subtle }>Move</button>
+		</form>
+		<p class="text-xs text-navy-500">Categories go to the ones with the same name there. Accounts and cards belong to this list: a rule matching on an account can't go, and a card stays behind.</p>
+	</section>
 }
 
 // RuleConditions is one row per condition, swapped as a whole when a field changes
-// or a row is added or removed (POST /rules/form). Every row sends field, op, value
-// and account, so the four lists stay in step. A row is one line on wide screens;
-// on phones the text (or the account) goes under the field and operator.
+// or a row is added or removed (POST /rules/form). Every row sends field, op, value,
+// account and category, so the five lists stay in step. A row is one line on wide
+// screens; on phones the text (or the select) goes under the field and operator.
 templ RuleConditions(f RuleForm, o RuleOptions) {
 	<div id="rule-conditions" class="space-y-2">
 		for i, c := range f.Conditions {
@@ -192,24 +271,38 @@ templ RuleConditions(f RuleForm, o RuleOptions) {
 					<option value="payee" selected?={ c.Field == "payee" }>Payee</option>
 					<option value="notes" selected?={ c.Field == "notes" }>Notes</option>
 					<option value="account" selected?={ c.Field == "account" }>Account</option>
+					if len(o.Groups) > 0 {
+						<option value="category" selected?={ c.Field == "category" }>Category</option>
+					}
 				</select>
-				if c.Field == "account" {
-					<input type="hidden" name="op" value="is"/>
-					<input type="hidden" name="value" value=""/>
-					<span class="px-1 text-sm">is</span>
-					<select name="account" aria-label="Account" class={ input + " order-1 col-span-3 py-2 sm:order-none sm:col-span-1" }>
-						for _, a := range o.Accounts {
-							<option value={ a.ID } selected?={ a.ID == c.AccountID }>{ a.Name }</option>
-						}
-					</select>
-				} else {
-					<select name="op" aria-label="Operator" class={ input + " py-2" }>
-						<option value="contains" selected?={ c.Op == "contains" }>contains</option>
-						<option value="is" selected?={ c.Op == "is" }>is</option>
-						<option value="starts_with" selected?={ c.Op == "starts_with" }>starts with</option>
-					</select>
-					<input name="value" value={ c.Value } aria-label="Text" autocomplete="off" class={ input + " order-1 col-span-3 py-2 sm:order-none sm:col-span-1" }/>
-					<input type="hidden" name="account" value=""/>
+				switch c.Field {
+					case "account":
+						<input type="hidden" name="op" value="is"/>
+						<input type="hidden" name="value" value=""/>
+						<input type="hidden" name="category" value=""/>
+						<span class="px-1 text-sm">is</span>
+						<select name="account" aria-label="Account" class={ input + " order-1 col-span-3 py-2 sm:order-none sm:col-span-1" }>
+							for _, a := range o.Accounts {
+								<option value={ a.ID } selected?={ a.ID == c.AccountID }>{ a.Name }</option>
+							}
+						</select>
+					case "category":
+						<input type="hidden" name="op" value="is"/>
+						<input type="hidden" name="value" value=""/>
+						<input type="hidden" name="account" value=""/>
+						<span class="px-1 text-sm">is</span>
+						<select name="category" aria-label="Category" class={ input + " order-1 col-span-3 py-2 sm:order-none sm:col-span-1" }>
+							@categoryOptions(o.Groups, c.CategoryID)
+						</select>
+					default:
+						<select name="op" aria-label="Operator" class={ input + " py-2" }>
+							<option value="contains" selected?={ c.Op == "contains" }>contains</option>
+							<option value="is" selected?={ c.Op == "is" }>is</option>
+							<option value="starts_with" selected?={ c.Op == "starts_with" }>starts with</option>
+						</select>
+						<input name="value" value={ c.Value } aria-label="Text" autocomplete="off" class={ input + " order-1 col-span-3 py-2 sm:order-none sm:col-span-1" }/>
+						<input type="hidden" name="account" value=""/>
+						<input type="hidden" name="category" value=""/>
 				}
 				if len(f.Conditions) > 1 {
 					<button type="button" hx-post="/rules/form" hx-vals={ `{"remove":"` + itoa(int64(i)) + `"}` } hx-include="closest form" hx-target="#rule-conditions" hx-swap="outerHTML" aria-label="Remove condition" class="rounded px-2 py-1 text-navy-500">&times;</button>
@@ -227,7 +320,7 @@ templ ruleChanges(id string, changes []ledger.RuleChange) {
 		if len(changes) == 0 {
 			<p class="text-sm text-navy-500">No existing transaction would change. Locked transactions and transfers are never changed.</p>
 		} else {
-			<p class="mb-3 text-sm text-navy-500">Changes { itoa(int64(len(changes))) } { plural(len(changes), "transaction", "transactions") }, replacing a category already set. Locked transactions and transfers are left alone.</p>
+			<p class="mb-3 text-sm text-navy-500">Changes { itoa(int64(len(changes))) } { plural(len(changes), "transaction", "transactions") }, replacing a category or card already set. Locked transactions and transfers are left alone.</p>
 			<ul class="mb-3 divide-y divide-navy-200 text-sm dark:divide-navy-800">
 				for i, c := range changes {
 					if i < 10 {
@@ -250,6 +343,18 @@ templ ruleChanges(id string, changes []ledger.RuleChange) {
 											-&gt;
 										</span>
 										{ c.NewCategory }
+									}
+									if c.NewCard != "" {
+										<span class="text-navy-500">
+											-
+											if c.Card != "" {
+												{ c.Card }
+											} else {
+												No card
+											}
+											-&gt;
+										</span>
+										{ c.NewCard }
 									}
 								</p>
 								<p class="truncate text-xs text-navy-500">{ c.Date } - { c.Account }</p>

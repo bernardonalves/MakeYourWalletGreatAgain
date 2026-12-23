@@ -343,11 +343,17 @@ func inBudget(accounts []ledger.Account, budgetID string) []ledger.Account {
 	return filterAccounts(accounts, func(a ledger.Account) bool { return a.BudgetID == budgetID })
 }
 
-// makeRuleURL opens a new rule filled in from a saved transaction: payee is its payee
-// -> its category. "" for transfers and transactions without a payee.
-func makeRuleURL(f TxForm) string {
+// makeRuleURL opens a new rule in the transaction's list, filled in from it: payee
+// is its payee -> its category. "" for transfers and transactions without a payee.
+func makeRuleURL(f TxForm, o FormOptions) string {
 	if f.Payee == "" || strings.HasPrefix(f.Payee, TransferPrefix) {
 		return ""
 	}
-	return "/rules/new?" + url.Values{"payee": {f.Payee}, "category": {f.CategoryID}}.Encode()
+	v := url.Values{"payee": {f.Payee}, "category": {f.CategoryID}}
+	for _, a := range o.Accounts {
+		if a.ID == f.AccountID {
+			v.Set("list", ListParam(a.BudgetID))
+		}
+	}
+	return "/rules/new?" + v.Encode()
 }

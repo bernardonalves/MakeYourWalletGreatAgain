@@ -169,7 +169,7 @@ type Deletion struct {
 	// paid to a payee named after the deleted account.
 	Transfers int
 	Locked    int // transactions locked by a reconciliation; they go too
-	Rules     int // rules with a condition on the account; they go too
+	Rules     int // rules matching on the account or setting one of its cards; they go too
 }
 
 // AccountDeletion says what DeleteAccount would remove, without changing anything.

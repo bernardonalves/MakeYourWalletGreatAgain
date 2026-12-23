@@ -18,7 +18,7 @@ func TestRulesPages(t *testing.T) {
 	groceries, _ := ts.l.CreateCategory(ctx, g, "Groceries")
 	old, _, _ := ts.l.CreateTransaction(ctx, ledger.TxInput{AccountID: chk, Date: "2026-12-01", Amount: -100, PayeeName: "CONTINENTE 1"})
 
-	if b := getAs(ts, ts.cookie, "/rules").Body.String(); !strings.Contains(b, "No rules yet") || !strings.Contains(b, `href="/rules"`) {
+	if b := getAs(ts, ts.cookie, "/rules").Body.String(); !strings.Contains(b, "No rules here yet") || !strings.Contains(b, `href="/rules"`) || !strings.Contains(b, `href="/rules?list=off"`) {
 		t.Fatalf("empty list: %s", b)
 	}
 	if b := getAs(ts, ts.cookie, "/rules/new").Body.String(); !strings.Contains(b, `name="field"`) || !strings.Contains(b, `name="set_payee"`) || !strings.Contains(b, ">Groceries</option>") {
@@ -70,7 +70,7 @@ func TestRulesPages(t *testing.T) {
 	// Make a rule from a transaction's editor.
 	other, _, _ := ts.l.CreateTransaction(ctx, ledger.TxInput{AccountID: chk, Date: "2026-12-03", Amount: -5, PayeeName: "Cafe", CategoryID: groceries})
 	editor := getAs(ts, ts.cookie, "/transactions/"+other+"/edit?from="+url.QueryEscape("register:"+chk+":1")).Body.String()
-	if !strings.Contains(editor, `href="/rules/new?category=`+groceries+`&amp;payee=Cafe"`) {
+	if !strings.Contains(editor, `href="/rules/new?category=`+groceries+`&amp;list=default&amp;payee=Cafe"`) {
 		t.Fatalf("Make a rule: %s", editor)
 	}
 	if b := getAs(ts, ts.cookie, "/rules/new?payee=Cafe&category="+groceries).Body.String(); !strings.Contains(b, `value="Cafe"`) || !strings.Contains(b, `<option value="`+groceries+`" selected>`) {
@@ -80,7 +80,76 @@ func TestRulesPages(t *testing.T) {
 	if rec := ts.post(t, "/rules/"+id+"/move", url.Values{"dir": {"up"}}); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `id="rules"`) {
 		t.Fatalf("move: %d", rec.Code)
 	}
-	if rec := ts.post(t, "/rules/"+id+"/delete", nil); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "No rules yet") {
+	if rec := ts.post(t, "/rules/"+id+"/delete", url.Values{"list": {"default"}}); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "No rules here yet") {
 		t.Fatalf("delete: %d", rec.Code)
+	}
+}
+
+func TestRuleListsCardsAndCopies(t *testing.T) {
+	ts := newTestServer(t)
+	ctx := context.Background()
+	chk, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", BudgetID: ledger.DefaultBudget})
+	ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Broker"})
+	visa, _ := ts.l.CreateCard(ctx, chk, "Visa")
+	bills, _ := ts.l.CreateCategoryGroup(ctx, ledger.DefaultBudget, "Bills", false)
+	power, _ := ts.l.CreateCategory(ctx, bills, "Eletricity")
+
+	b := getAs(ts, ts.cookie, "/rules/new?list=default").Body.String()
+	for _, want := range []string{`<option value="category">Category</option>`, `name="set_category"`, `name="set_card"`, `<optgroup label="Checking"><option value="` + visa + `">Visa</option>`, `name="list" value="default"`} {
+		if !strings.Contains(b, want) {
+			t.Errorf("Default's editor lacks %s", want)
+		}
+	}
+	if b := getAs(ts, ts.cookie, "/rules/new?list=off").Body.String(); strings.Contains(b, `value="category"`) || strings.Contains(b, `name="set_category"`) || strings.Contains(b, `name="set_card"`) || !strings.Contains(b, "Off budget") {
+		t.Fatalf("Off budget's editor: no categories, and Broker has no cards: %s", b)
+	}
+	if rec := getAs(ts, ts.cookie, "/rules?list=nope"); rec.Code != http.StatusNotFound {
+		t.Fatalf("unknown list: %d", rec.Code)
+	}
+	b = ts.post(t, "/rules/form", url.Values{"list": {"default"}, "field": {"category"}, "op": {"contains"}, "value": {""}, "account": {""}, "category": {""}}).Body.String()
+	if !strings.Contains(b, `name="category" aria-label="Category"`) || !strings.Contains(b, ">Eletricity</option>") {
+		t.Fatalf("a category condition: %s", b)
+	}
+
+	// Category is Eletricity -> payee and card, from the form.
+	rec := ts.post(t, "/rules", url.Values{"list": {"default"}, "field": {"category"}, "op": {"is"}, "value": {""}, "account": {""}, "category": {power}, "set_payee": {"Eletricity Company"}, "set_card": {visa}})
+	loc := rec.Header().Get("Location")
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("save: %d %s", rec.Code, rec.Body.String())
+	}
+	id := strings.TrimSuffix(strings.TrimPrefix(loc, "/rules/"), "?done=saved")
+	if b := getAs(ts, ts.cookie, "/rules?list=default").Body.String(); !strings.Contains(b, "If category is Eletricity -&gt; payee Eletricity Company, card Visa (Checking)") {
+		t.Fatalf("list: %s", b)
+	}
+	newID := ledger.NewID()
+	ts.post(t, "/transactions", url.Values{"id": {newID}, "account_id": {chk}, "date": {"2026-12-02"}, "kind": {"expense"}, "amount": {"40.00"}, "payee": {"EDP"}, "category_id": {power}})
+	if tx, _ := ts.l.Transaction(ctx, newID); tx.PayeeName != "Eletricity Company" || tx.CardID != visa {
+		t.Fatalf("from the form: %q %q", tx.PayeeName, tx.CardID)
+	}
+
+	// Copy to Off budget: the category condition can't come.
+	rec = ts.post(t, "/rules/"+id+"/copy", url.Values{"to": {"off"}})
+	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "Off budget has no category Eletricity") {
+		t.Fatalf("copy refused: %d %s", rec.Code, rec.Body.String())
+	}
+	// A payee rule copies, leaving its card behind, and moves.
+	rec = ts.post(t, "/rules", url.Values{"list": {"default"}, "field": {"payee"}, "op": {"contains"}, "value": {"continente"}, "account": {""}, "category": {""}, "set_payee": {"Continente"}, "set_card": {visa}})
+	shop := strings.TrimSuffix(strings.TrimPrefix(rec.Header().Get("Location"), "/rules/"), "?done=saved")
+	rec = ts.post(t, "/rules/"+shop+"/copy", url.Values{"to": {"off"}})
+	if rec.Code != http.StatusSeeOther || strings.HasPrefix(rec.Header().Get("Location"), "/rules/"+shop) {
+		t.Fatalf("copy: %d %s", rec.Code, rec.Header().Get("Location"))
+	}
+	if b := getAs(ts, ts.cookie, rec.Header().Get("Location")).Body.String(); !strings.Contains(b, "Copied to Off budget, without the card Visa.") || !strings.Contains(b, `name="list" value="off"`) {
+		t.Fatalf("the copy's page: %s", b)
+	}
+	rec = ts.post(t, "/rules/"+shop+"/move-to", url.Values{"to": {"off"}})
+	if loc := rec.Header().Get("Location"); rec.Code != http.StatusSeeOther || !strings.HasPrefix(loc, "/rules/"+shop+"?") || !strings.Contains(loc, "done=moved") {
+		t.Fatalf("move: %d %s", rec.Code, loc)
+	}
+	if rules, _ := ts.l.Rules(ctx, ledger.OffBudget); len(rules) != 2 {
+		t.Fatalf("Off budget's rules: %+v", rules)
+	}
+	if b := getAs(ts, ts.cookie, "/rules?list=off").Body.String(); strings.Count(b, "If payee contains") != 2 || !strings.Contains(b, `hx-vals:inherited="{&#34;list&#34;:&#34;off&#34;}"`) {
+		t.Fatalf("Off budget's list: %s", b)
 	}
 }

@@ -147,6 +147,8 @@ func (s *Server) Handler() http.Handler {
 			r.Post("/rules/{id}/move", s.moveRule)
 			r.Post("/rules/{id}/delete", s.deleteRule)
 			r.Post("/rules/{id}/apply", s.applyRule)
+			r.Post("/rules/{id}/copy", s.copyRule)
+			r.Post("/rules/{id}/move-to", s.moveRuleTo)
 			r.Get("/refresh", s.refresh)
 
 			r.Get("/categories", s.categories)
