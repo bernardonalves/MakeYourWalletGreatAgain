@@ -14,7 +14,7 @@ import (
 func throttled(t *testing.T) (*Service, *time.Time) {
 	t.Helper()
 	s := New(db.OpenTest(t))
-	if err := s.CreateUser(context.Background(), "ana", "right"); err != nil {
+	if err := s.CreateUser(context.Background(), "ana", "right password"); err != nil {
 		t.Fatal(err)
 	}
 	now := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
@@ -44,7 +44,7 @@ func TestLoginWaitsAfterFailures(t *testing.T) {
 		}
 	}
 	// Even the right password waits, so a wait reveals nothing about guesses.
-	if d := retryAfter(t, login(s, "ana", "right")); d != time.Minute {
+	if d := retryAfter(t, login(s, "ana", "right password")); d != time.Minute {
 		t.Fatalf("retry after %s, want 1m", d)
 	}
 
@@ -52,12 +52,12 @@ func TestLoginWaitsAfterFailures(t *testing.T) {
 	if err := login(s, "ana", "wrong"); !errors.Is(err, ErrInvalidCredentials) {
 		t.Fatalf("after the wait: %v", err)
 	}
-	if d := retryAfter(t, login(s, "ana", "right")); d != 2*time.Minute {
+	if d := retryAfter(t, login(s, "ana", "right password")); d != 2*time.Minute {
 		t.Fatalf("second wait %s, want 2m", d)
 	}
 
 	*now = now.Add(2 * time.Minute)
-	if err := login(s, "ana", "right"); err != nil {
+	if err := login(s, "ana", "right password"); err != nil {
 		t.Fatalf("right password after the wait: %v", err)
 	}
 	// Success starts the count over.
@@ -89,7 +89,7 @@ func TestLoginThrottleNames(t *testing.T) {
 	for range freeAttempts {
 		login(s, " ANA ", "wrong")
 	}
-	retryAfter(t, login(s, "ana", "right"))
+	retryAfter(t, login(s, "ana", "right password"))
 }
 
 func TestLoginForgetsOldFailures(t *testing.T) {
@@ -113,11 +113,11 @@ func TestLoginBusy(t *testing.T) {
 	for range cap(s.throttle.slots) {
 		s.throttle.slots <- struct{}{}
 	}
-	if err := login(s, "ana", "right"); !errors.Is(err, ErrBusy) {
+	if err := login(s, "ana", "right password"); !errors.Is(err, ErrBusy) {
 		t.Fatalf("got %v, want ErrBusy", err)
 	}
 	<-s.throttle.slots
-	if err := login(s, "ana", "right"); err != nil {
+	if err := login(s, "ana", "right password"); err != nil {
 		t.Fatalf("with a free slot: %v", err)
 	}
 }

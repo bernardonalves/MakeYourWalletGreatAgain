@@ -13,18 +13,18 @@ import (
 func TestLoginSessionLogout(t *testing.T) {
 	ctx := context.Background()
 	s := New(db.OpenTest(t))
-	if err := s.CreateUser(ctx, "bernardo", "secret"); err != nil {
+	if err := s.CreateUser(ctx, "bernardo", "secret secret"); err != nil {
 		t.Fatal(err)
 	}
 
 	if _, _, err := s.Login(ctx, "bernardo", "wrong"); !errors.Is(err, ErrInvalidCredentials) {
 		t.Fatalf("wrong password: got %v", err)
 	}
-	if _, _, err := s.Login(ctx, "nobody", "secret"); !errors.Is(err, ErrInvalidCredentials) {
+	if _, _, err := s.Login(ctx, "nobody", "secret secret"); !errors.Is(err, ErrInvalidCredentials) {
 		t.Fatalf("unknown user: got %v", err)
 	}
 
-	token, _, err := s.Login(ctx, "Bernardo", "secret")
+	token, _, err := s.Login(ctx, "Bernardo", "secret secret")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,8 +44,8 @@ func TestLoginSessionLogout(t *testing.T) {
 func TestSessionExpires(t *testing.T) {
 	ctx := context.Background()
 	s := New(db.OpenTest(t))
-	s.CreateUser(ctx, "u", "p")
-	token, _, err := s.Login(ctx, "u", "p")
+	s.CreateUser(ctx, "u", "u's password")
+	token, _, err := s.Login(ctx, "u", "u's password")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,8 +58,8 @@ func TestSessionExpires(t *testing.T) {
 func TestAPITokens(t *testing.T) {
 	ctx := context.Background()
 	s := New(db.OpenTest(t))
-	s.CreateUser(ctx, "me", "pw")
-	s.CreateUser(ctx, "her", "pw")
+	s.CreateUser(ctx, "me", "correct horse")
+	s.CreateUser(ctx, "her", "correct horse")
 	me, _ := s.UserByName(ctx, "Me")
 	her, _ := s.UserByName(ctx, "her")
 	if _, err := s.UserByName(ctx, "nobody"); err == nil {
@@ -108,7 +108,7 @@ func TestAPITokens(t *testing.T) {
 func TestCreateAPITokenWithPassword(t *testing.T) {
 	ctx := context.Background()
 	s := New(db.OpenTest(t))
-	s.CreateUser(ctx, "me", "pw")
+	s.CreateUser(ctx, "me", "correct horse")
 	me, _ := s.UserByName(ctx, "me")
 
 	for name, c := range map[string]struct {
@@ -116,8 +116,8 @@ func TestCreateAPITokenWithPassword(t *testing.T) {
 		want            error
 	}{
 		"wrong password": {"nope", "phone", ErrWrongPassword},
-		"empty name":     {"pw", "   ", ErrTokenNameEmpty},
-		"long name":      {"pw", strings.Repeat("x", 65), ErrTokenNameTooLong},
+		"empty name":     {"correct horse", "   ", ErrTokenNameEmpty},
+		"long name":      {"correct horse", strings.Repeat("x", 65), ErrTokenNameTooLong},
 	} {
 		if _, err := s.CreateAPITokenWithPassword(ctx, me.ID, c.password, c.token); !errors.Is(err, c.want) {
 			t.Errorf("%s: %v, want %v", name, err, c.want)
@@ -127,7 +127,7 @@ func TestCreateAPITokenWithPassword(t *testing.T) {
 		t.Fatalf("a failed create left tokens: %+v", list)
 	}
 
-	token, err := s.CreateAPITokenWithPassword(ctx, me.ID, "pw", strings.Repeat("x", 64))
+	token, err := s.CreateAPITokenWithPassword(ctx, me.ID, "correct horse", strings.Repeat("x", 64))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,30 +139,30 @@ func TestCreateAPITokenWithPassword(t *testing.T) {
 func TestChangePassword(t *testing.T) {
 	ctx := context.Background()
 	s := New(db.OpenTest(t))
-	if err := s.CreateUser(ctx, "bernardo", "old"); err != nil {
+	if err := s.CreateUser(ctx, "bernardo", "old password"); err != nil {
 		t.Fatal(err)
 	}
-	phone, _, _ := s.Login(ctx, "bernardo", "old")
-	laptop, _, _ := s.Login(ctx, "bernardo", "old")
+	phone, _, _ := s.Login(ctx, "bernardo", "old password")
+	laptop, _, _ := s.Login(ctx, "bernardo", "old password")
 	u, _ := s.SessionUser(ctx, laptop)
 
-	if err := s.ChangePassword(ctx, u.ID, laptop, "wrong", "new"); !errors.Is(err, ErrWrongPassword) {
+	if err := s.ChangePassword(ctx, u.ID, laptop, "wrong", "new password"); !errors.Is(err, ErrWrongPassword) {
 		t.Fatalf("wrong current password: %v", err)
 	}
-	if err := s.ChangePassword(ctx, u.ID, laptop, "old", ""); !errors.Is(err, ErrEmptyPassword) {
-		t.Fatalf("empty new password: %v", err)
+	if err := s.ChangePassword(ctx, u.ID, laptop, "old password", "short"); !errors.Is(err, ErrPasswordTooShort) {
+		t.Fatalf("short new password: %v", err)
 	}
 	if _, err := s.SessionUser(ctx, phone); err != nil {
 		t.Fatal("a failed change signed the phone out")
 	}
 
-	if err := s.ChangePassword(ctx, u.ID, laptop, "old", "new"); err != nil {
+	if err := s.ChangePassword(ctx, u.ID, laptop, "old password", "new password"); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := s.Login(ctx, "bernardo", "old"); !errors.Is(err, ErrInvalidCredentials) {
+	if _, _, err := s.Login(ctx, "bernardo", "old password"); !errors.Is(err, ErrInvalidCredentials) {
 		t.Fatalf("old password still works: %v", err)
 	}
-	if _, _, err := s.Login(ctx, "bernardo", "new"); err != nil {
+	if _, _, err := s.Login(ctx, "bernardo", "new password"); err != nil {
 		t.Fatalf("new password: %v", err)
 	}
 	if _, err := s.SessionUser(ctx, laptop); err != nil {
@@ -176,10 +176,10 @@ func TestChangePassword(t *testing.T) {
 func TestHouseholdUsers(t *testing.T) {
 	ctx := context.Background()
 	s := New(db.OpenTest(t))
-	if err := s.CreateUser(ctx, "me", "pw"); err != nil {
+	if err := s.CreateUser(ctx, "me", "correct horse"); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.CreateUser(ctx, "ME", "pw"); !errors.Is(err, ErrUserExists) {
+	if err := s.CreateUser(ctx, "ME", "correct horse"); !errors.Is(err, ErrUserExists) {
 		t.Fatalf("duplicate user: %v", err)
 	}
 	pw, err := s.AddUser(ctx, "her")
@@ -268,13 +268,13 @@ func TestHouseholdUsers(t *testing.T) {
 func TestRenameByName(t *testing.T) {
 	ctx := context.Background()
 	s := New(db.OpenTest(t))
-	if err := s.CreateUser(ctx, "bernardo", "secret"); err != nil {
+	if err := s.CreateUser(ctx, "bernardo", "secret secret"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.AddUser(ctx, "ana"); err != nil {
 		t.Fatal(err)
 	}
-	session, _, err := s.Login(ctx, "bernardo", "secret")
+	session, _, err := s.Login(ctx, "bernardo", "secret secret")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -294,7 +294,7 @@ func TestRenameByName(t *testing.T) {
 		t.Fatalf("token after rename: %+v %v", u, err)
 	}
 	for _, typed := range []string{"bernardo", "Bernardo", "BERNARDO"} {
-		if _, _, err := s.Login(ctx, typed, "secret"); err != nil {
+		if _, _, err := s.Login(ctx, typed, "secret secret"); err != nil {
 			t.Errorf("login as %q: %v", typed, err)
 		}
 	}
@@ -310,5 +310,26 @@ func TestRenameByName(t *testing.T) {
 		if err := s.RenameByName(ctx, c.old, c.new); err == nil || err.Error() != c.want {
 			t.Errorf("%s: %v, want %q", name, err, c.want)
 		}
+	}
+}
+
+func TestPasswordRule(t *testing.T) {
+	for p, want := range map[string]error{
+		"":                           ErrPasswordTooShort,
+		"eleven char":                ErrPasswordTooShort,
+		"twelve chars":               nil,
+		strings.Repeat("\u00e9", 11): ErrPasswordTooShort, // 22 bytes, but 11 characters
+		strings.Repeat("\u00e9", 12): nil,
+		strings.Repeat("x", 72):      nil,
+		strings.Repeat("x", 73):      ErrPasswordTooLong,
+		strings.Repeat("\u00e9", 37): ErrPasswordTooLong, // 37 characters, but 74 bytes
+		randomPassword():             nil,
+	} {
+		if err := checkPassword(p); !errors.Is(err, want) {
+			t.Errorf("%q: got %v, want %v", p, err, want)
+		}
+	}
+	if err := New(db.OpenTest(t)).CreateUser(context.Background(), "me", "short"); !errors.Is(err, ErrPasswordTooShort) {
+		t.Fatalf("create with a short password: %v", err)
 	}
 }

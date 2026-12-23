@@ -88,8 +88,10 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case errors.Is(err, auth.ErrWrongPassword):
 			msg = "The current password is wrong."
-		case errors.Is(err, auth.ErrEmptyPassword):
-			msg = "Type a new password."
+		case errors.Is(err, auth.ErrPasswordTooShort):
+			msg = "Use at least 12 characters."
+		case errors.Is(err, auth.ErrPasswordTooLong):
+			msg = "Use at most 72 characters, fewer with accented letters or emoji."
 		case err != nil:
 			s.serverError(w, r, err)
 			return

@@ -29,7 +29,8 @@ var (
 	ErrTokenNameTooLong   = fmt.Errorf("the token name is longer than %d characters", maxTokenName)
 	ErrTokenExists        = errors.New("there is already a token with that name")
 	ErrWrongPassword      = errors.New("the current password is wrong")
-	ErrEmptyPassword      = errors.New("the new password is empty")
+	ErrPasswordTooShort   = fmt.Errorf("the password is shorter than %d characters", minPassword)
+	ErrPasswordTooLong    = fmt.Errorf("the password is longer than %d bytes", maxPassword)
 	ErrUserExists         = errors.New("there is already a user with that name")
 	ErrEmptyUsername      = errors.New("the username is empty")
 	ErrAdminProtected     = errors.New("the admin's account can't be changed here")
@@ -69,10 +70,31 @@ func New(conn *sql.DB) *Service {
 	return &Service{db: conn, q: gen.New(conn), now: time.Now, throttle: newThrottle()}
 }
 
+const (
+	minPassword = 12 // characters
+	maxPassword = 72 // bytes: bcrypt refuses longer passwords
+)
+
+// checkPassword is the rule for a password someone chooses. Generated passwords (16
+// characters) pass it. Stored passwords are never checked, so older, shorter ones
+// still log in.
+func checkPassword(p string) error {
+	switch {
+	case utf8.RuneCountInString(p) < minPassword:
+		return ErrPasswordTooShort
+	case len(p) > maxPassword:
+		return ErrPasswordTooLong
+	}
+	return nil
+}
+
 func (s *Service) CreateUser(ctx context.Context, username, password string) error {
 	username = strings.TrimSpace(username)
-	if username == "" || password == "" {
-		return errors.New("username and password are required")
+	if username == "" {
+		return ErrEmptyUsername
+	}
+	if err := checkPassword(password); err != nil {
+		return err
 	}
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), PasswordCost)
 	if err != nil {
@@ -164,8 +186,8 @@ func (s *Service) ChangePassword(ctx context.Context, userID int64, keep, curren
 	if bcrypt.CompareHashAndPassword([]byte(old), []byte(current)) != nil {
 		return ErrWrongPassword
 	}
-	if next == "" {
-		return ErrEmptyPassword
+	if err := checkPassword(next); err != nil {
+		return err
 	}
 	newHash, err := bcrypt.GenerateFromPassword([]byte(next), PasswordCost)
 	if err != nil {

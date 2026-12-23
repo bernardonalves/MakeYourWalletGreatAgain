@@ -46,8 +46,8 @@ func TestTokensPage(t *testing.T) {
 		want string
 	}{
 		"wrong password": {url.Values{"name": {"iphone"}, "password": {"nope"}}, "The current password is wrong."},
-		"no name":        {url.Values{"name": {"  "}, "password": {"pw"}}, "Type a name for the token."},
-		"long name":      {url.Values{"name": {strings.Repeat("x", 65)}, "password": {"pw"}}, "Keep the name to 64 characters."},
+		"no name":        {url.Values{"name": {"  "}, "password": {"correct horse"}}, "Type a name for the token."},
+		"long name":      {url.Values{"name": {strings.Repeat("x", 65)}, "password": {"correct horse"}}, "Keep the name to 64 characters."},
 	} {
 		rec := ts.post(t, "/settings/tokens", c.form)
 		if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), c.want) {
@@ -59,7 +59,7 @@ func TestTokensPage(t *testing.T) {
 	}
 
 	// Creating shows the token once, uncached, and it works as me straight away.
-	rec := ts.post(t, "/settings/tokens", url.Values{"name": {" iphone "}, "password": {"pw"}})
+	rec := ts.post(t, "/settings/tokens", url.Values{"name": {" iphone "}, "password": {"correct horse"}})
 	body := rec.Body.String()
 	token := regexp.MustCompile(`mwga_[A-Za-z0-9_-]{20,}`).FindString(body)
 	if rec.Code != http.StatusOK || token == "" || !strings.Contains(body, `<div id="tokens"`) || !strings.Contains(body, `data-copy="new-token"`) {
@@ -79,7 +79,7 @@ func TestTokensPage(t *testing.T) {
 		t.Fatalf("page after create: shows the token, or misses mine, or shows hers: %s", page)
 	}
 
-	rec = ts.post(t, "/settings/tokens", url.Values{"name": {"iphone"}, "password": {"pw"}})
+	rec = ts.post(t, "/settings/tokens", url.Values{"name": {"iphone"}, "password": {"correct horse"}})
 	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "You already have a token named iphone.") {
 		t.Fatalf("same name again: %d", rec.Code)
 	}

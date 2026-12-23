@@ -34,7 +34,7 @@ func TestOnBudgetRegister(t *testing.T) {
 		check(err)
 	}
 	a := auth.New(conn)
-	check(a.CreateUser(ctx, "me", "pw"))
+	check(a.CreateUser(ctx, "me", "correct horse"))
 	_, err := a.AddUser(ctx, "her")
 	check(err)
 	me, _ := a.UserByName(ctx, "me")

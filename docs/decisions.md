@@ -380,3 +380,17 @@ Each entry records a choice, why it was made, and what it costs. Add one when yo
 - **Cost:**
   - bumping mise, a tool or an action takes a lookup and a commit (`docs/operations.md`, "Bump mise, a tool or an action");
   - pinned actions don't pick up fixes by themselves.
+
+## 47. A chosen password is 12 characters to 72 bytes, with no other rules (2026-12-23)
+
+- **Decision:**
+  - `create-user` and Change password refuse a password shorter than 12 characters or longer than 72 bytes (`auth.checkPassword`). No rules on letters, digits or symbols, and no expiry;
+  - passwords already stored are never checked, so older, shorter ones keep logging in until their owner changes them;
+  - generated passwords (adding a user, resetting one) are 16 random characters and pass the rule.
+- **Why:**
+  - mwga is reachable from the internet for phones, and the login throttle (decision 44) only slows guessing per username; length is what makes guessing slow;
+  - bcrypt refuses more than 72 bytes, which showed up as a 500 on Change password;
+  - composition rules and expiry push people to predictable passwords (NIST SP 800-63B).
+- **Cost:**
+  - 72 bytes is fewer characters with accented letters or emoji; the message says so;
+  - NIST SP 800-63B-4 asks for 15 characters when the password is the only factor, as here; 12 is a household compromise.

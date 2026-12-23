@@ -28,7 +28,7 @@ func setup(t *testing.T) apiTest {
 	conn := db.OpenTest(t)
 	x := apiTest{l: ledger.New(conn), a: auth.New(conn)}
 	x.h = New(x.l, x.a).Handler()
-	if err := x.a.CreateUser(ctx, "me", "pw"); err != nil {
+	if err := x.a.CreateUser(ctx, "me", "correct horse"); err != nil {
 		t.Fatal(err)
 	}
 	var err error

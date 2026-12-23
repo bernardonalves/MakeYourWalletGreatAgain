@@ -31,7 +31,7 @@ func newTestServer(t *testing.T) testServer {
 	t.Helper()
 	conn := db.OpenTest(t)
 	a := auth.New(conn)
-	if err := a.CreateUser(context.Background(), "me", "pw"); err != nil {
+	if err := a.CreateUser(context.Background(), "me", "correct horse"); err != nil {
 		t.Fatal(err)
 	}
 	srv := New(ledger.New(conn), a, budget.New(conn), stats.New(conn))
@@ -39,7 +39,7 @@ func newTestServer(t *testing.T) testServer {
 	srv.DB = conn
 	ts := testServer{db: conn, h: srv.Handler(), l: ledger.New(conn), b: budget.New(conn), a: a}
 
-	rec := ts.post(t, "/login", url.Values{"username": {"me"}, "password": {"pw"}})
+	rec := ts.post(t, "/login", url.Values{"username": {"me"}, "password": {"correct horse"}})
 	if rec.Code != http.StatusSeeOther {
 		t.Fatalf("login: %d", rec.Code)
 	}

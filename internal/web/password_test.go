@@ -22,7 +22,7 @@ func TestChangePasswordPage(t *testing.T) {
 	other := ts
 	other.cookie = nil
 	var phone *http.Cookie
-	for _, c := range other.post(t, "/login", url.Values{"username": {"me"}, "password": {"pw"}}).Result().Cookies() {
+	for _, c := range other.post(t, "/login", url.Values{"username": {"me"}, "password": {"correct horse"}}).Result().Cookies() {
 		if c.Name == sessionCookie {
 			phone = c
 		}
@@ -41,9 +41,10 @@ func TestChangePasswordPage(t *testing.T) {
 		form url.Values
 		want string
 	}{
-		"mismatch":      {url.Values{"current": {"pw"}, "new": {"a"}, "confirm": {"b"}}, "match."},
+		"mismatch":      {url.Values{"current": {"correct horse"}, "new": {"a"}, "confirm": {"b"}}, "match."},
 		"wrong current": {url.Values{"current": {"nope"}, "new": {"a"}, "confirm": {"a"}}, "The current password is wrong."},
-		"empty new":     {url.Values{"current": {"pw"}, "new": {""}, "confirm": {""}}, "Type a new password."},
+		"short new":     {url.Values{"current": {"correct horse"}, "new": {"short"}, "confirm": {"short"}}, "Use at least 12 characters."},
+		"long new":      {url.Values{"current": {"correct horse"}, "new": {strings.Repeat("x", 73)}, "confirm": {strings.Repeat("x", 73)}}, "Use at most 72 characters"},
 	} {
 		rec := ts.post(t, "/settings/password", c.form)
 		if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), c.want) {
@@ -54,7 +55,7 @@ func TestChangePasswordPage(t *testing.T) {
 		t.Fatal("a refused change signed the other device out")
 	}
 
-	rec := ts.post(t, "/settings/password", url.Values{"current": {"pw"}, "new": {"n3w"}, "confirm": {"n3w"}})
+	rec := ts.post(t, "/settings/password", url.Values{"current": {"correct horse"}, "new": {"new password"}, "confirm": {"new password"}})
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Password changed.") {
 		t.Fatalf("change: %d", rec.Code)
 	}
@@ -65,10 +66,10 @@ func TestChangePasswordPage(t *testing.T) {
 		t.Fatalf("other device still signed in: %d", rec.Code)
 	}
 	other.cookie = nil
-	if rec := other.post(t, "/login", url.Values{"username": {"me"}, "password": {"pw"}}); rec.Code == http.StatusSeeOther {
+	if rec := other.post(t, "/login", url.Values{"username": {"me"}, "password": {"correct horse"}}); rec.Code == http.StatusSeeOther {
 		t.Fatal("old password still logs in")
 	}
-	if rec := other.post(t, "/login", url.Values{"username": {"me"}, "password": {"n3w"}}); rec.Code != http.StatusSeeOther {
+	if rec := other.post(t, "/login", url.Values{"username": {"me"}, "password": {"new password"}}); rec.Code != http.StatusSeeOther {
 		t.Fatalf("new password: %d", rec.Code)
 	}
 }
