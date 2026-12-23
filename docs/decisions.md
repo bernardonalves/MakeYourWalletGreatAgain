@@ -284,3 +284,14 @@ Each entry records a choice, why it was made, and what it costs. Add one when yo
   - banks round in their own ways, so the total can be off by cents; Reconcile shows it, and editing the latest interest transaction fixes it;
   - `serve` now has a goroutine to stop before the database closes, and "today" depends on `TZ` being set;
   - one rate per account: no balance tiers and no promotional rates that end by themselves.
+
+## 39. Savings categories count as saved on the Statistics page only (2026-12-23)
+
+- **Decision:** an expense category can be marked as savings (`categories.savings`). The Statistics page counts its money as saved, not spent: Saved stays Income - Spent, and the Sankey draws the savings categories and Left over under Saved. The Budget page ignores the flag. From savings is renamed From earlier months. Spec: [savings-categories.md](specs/savings-categories.md).
+- **Why:**
+  - money moved to a vacation fund or an investment account is kept, not spent, and the owner wants the statistics to say so;
+  - the Budget page is a port of Actual's tracking budget, where every expense category spends; changing it would break the `0 mismatches` check against real exports;
+  - with savings categories, "From savings -> Saved" would read as savings moving into savings; the money is what the accounts already held.
+- **Cost:**
+  - the Statistics page's Spent and the Budget page's spent differ by the savings categories;
+  - one flag per category, not per group: a savings group means ticking each of its categories.
