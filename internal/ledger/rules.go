@@ -2,16 +2,17 @@ package ledger
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"strings"
 
 	"mwga/internal/db/gen"
 )
 
-// Rules fill in new transactions: a rule whose conditions match renames the payee,
-// sets the category and sets the card. Each rule belongs to one list, a budget or
-// OffBudget, and only sees that list's transactions. See docs/specs/phase-3.md and
-// docs/specs/rules-per-budget.md.
+// Rules fill in new transactions: a rule whose conditions match renames the payee or
+// makes a transfer, sets the category and sets the card. Each rule belongs to one
+// list, a budget or OffBudget, and only sees that list's transactions. See
+// docs/specs/phase-3.md, docs/specs/rules-per-budget.md and docs/specs/rule-transfers.md.
 
 // OffBudget is the list of the off-budget accounts' rules.
 const OffBudget = ""
@@ -68,6 +69,9 @@ type Rule struct {
 	SetCategoryID, SetCategoryName, SetCategoryGroup string
 	SetCardID, SetCardName                           string
 	CardAccountID, CardAccountName                   string
+	// A transfer to any account, instead of a payee.
+	SetTransferAccountID, SetTransferAccountName string
+	TransferAccountClosed                        bool
 }
 
 func (r Rule) matches(payee, notes, accountID, categoryID string) bool {
@@ -89,12 +93,13 @@ func (r Rule) matches(payee, notes, accountID, categoryID string) bool {
 // RuleInput is a rule as the editor saves it. SetPayee is a payee name, created
 // when mwga doesn't have it yet.
 type RuleInput struct {
-	BudgetID      string // the list; UpdateRule keeps the rule's
-	MatchAny      bool
-	Conditions    []Condition
-	SetPayee      string
-	SetCategoryID string
-	SetCardID     string
+	BudgetID             string // the list; UpdateRule keeps the rule's
+	MatchAny             bool
+	Conditions           []Condition
+	SetPayee             string
+	SetTransferAccountID string // instead of SetPayee
+	SetCategoryID        string
+	SetCardID            string
 }
 
 func rulesCount(n int64) string {
@@ -163,29 +168,39 @@ func loadRules(ctx context.Context, q *gen.Queries) ([]Rule, error) {
 			SetPayeeID: r.SetPayeeID, SetPayeeName: r.SetPayeeName,
 			SetCategoryID: r.SetCategoryID, SetCategoryName: r.SetCategoryName, SetCategoryGroup: r.SetCategoryGroup,
 			SetCardID: r.SetCardID, SetCardName: r.SetCardName, CardAccountID: r.CardAccountID, CardAccountName: r.CardAccountName,
+			SetTransferAccountID: r.SetTransferAccountID, SetTransferAccountName: r.TransferAccountName,
+			TransferAccountClosed: r.TransferAccountClosed == 1,
 		}
 	}
 	return out, nil
 }
 
 // applyRules runs the rules of a's list on a new transaction (one of
-// CreateTransaction's inputs or a CSV row): rules that rename the payee first, then
-// the rest, each in list order, every rule seeing the transaction as filled in so
-// far. That repeats until a round changes nothing, so a rule can match on a category
-// a later rule set. For each field the first rule that sets it wins. The payee is
-// always renamed; the category and the card are set only when none was picked, and
-// the card only in its own account. Each field changes at most once, so it ends.
-func applyRules(rules []Rule, payee, notes string, a Account, category, card string) (string, string, string) {
+// CreateTransaction's inputs or a CSV row): rules that rename the payee or make a
+// transfer first, then the rest, each in list order, every rule seeing the
+// transaction as filled in so far. That repeats until a round changes nothing, so a
+// rule can match on a category a later rule set. For each field the first rule that
+// sets it wins; a transfer counts as the payee, which later conditions still see as
+// typed. The payee is always renamed; a transfer to a closed account or to a itself
+// is no action; the category and the card are set only when none was picked, and the
+// card only in its own account. Each field changes at most once, so it ends. The
+// caller makes the transfer (see transferLeg).
+func applyRules(rules []Rule, payee, notes string, a Account, category, card string) (newPayee, transfer, newCategory, newCard string) {
 	renamed := false
 	for changed := true; changed; {
 		changed = false
 		for _, renames := range []bool{true, false} {
 			for _, r := range rules {
-				if r.BudgetID != a.BudgetID || (r.SetPayeeID != "") != renames || !r.matches(payee, notes, a.ID, category) {
+				moves := r.SetTransferAccountID != "" && !r.TransferAccountClosed && r.SetTransferAccountID != a.ID
+				if r.BudgetID != a.BudgetID || (r.SetPayeeID != "" || moves) != renames || !r.matches(payee, notes, a.ID, category) {
 					continue
 				}
-				if r.SetPayeeID != "" && !renamed {
+				switch {
+				case renamed:
+				case r.SetPayeeID != "":
 					payee, renamed, changed = r.SetPayeeName, true, true
+				case moves:
+					transfer, renamed, changed = r.SetTransferAccountID, true, true
 				}
 				if category == "" && r.SetCategoryID != "" {
 					category, changed = r.SetCategoryID, true
@@ -196,7 +211,37 @@ func applyRules(rules []Rule, payee, notes string, a Account, category, card str
 			}
 		}
 	}
-	return payee, category, card
+	return payee, transfer, category, card
+}
+
+// transferLeg is how a rule's transfer to target goes for a new transaction of amount
+// on date. The other leg is the target's one transaction on that date with the
+// opposite amount that isn't a transfer or a starting balance; with none, a new leg
+// (nil). With several, or a locked one, there is no transfer (ok false), so nothing
+// gets a second copy.
+func transferLeg(ctx context.Context, q *gen.Queries, target, date string, amount int64) (link *gen.Transaction, ok bool, err error) {
+	rows, err := q.ListTransferMatches(ctx, gen.ListTransferMatchesParams{AccountID: target, Date: date, Amount: -amount})
+	switch {
+	case err != nil:
+		return nil, false, err
+	case len(rows) == 0:
+		return nil, true, nil
+	case len(rows) == 1 && rows[0].Reconciled == 0:
+		return &rows[0], true, nil
+	}
+	return nil, false, nil
+}
+
+// linkLeg makes m, a transaction already in v.transfer, the other leg of id: its
+// payee and who go, and its category follows the transfer rules; cleared, the card
+// and the notes stay.
+func linkLeg(ctx context.Context, q *gen.Queries, m gen.Transaction, id string, v validated) error {
+	category, _, _ := legCategories(*v.transfer, v.account, m.CategoryID.String)
+	if v.otherCategory != "" {
+		category = v.otherCategory
+	}
+	m.PayeeID, m.ForUserID, m.CategoryID, m.TransferID = sql.NullString{}, sql.NullInt64{}, nullString(category), nullString(id)
+	return q.UpdateTransaction(ctx, updateParams(m))
 }
 
 // listName is a budget's name, or "Off budget".
@@ -272,8 +317,20 @@ func validRule(ctx context.Context, q *gen.Queries, in RuleInput) (RuleInput, er
 	}
 	in.Conditions = conds
 	in.SetPayee = strings.TrimSpace(in.SetPayee)
-	if in.SetPayee == "" && in.SetCategoryID == "" && in.SetCardID == "" {
-		return in, invalid("actions", "pick a payee, a category or a card: what the rule does")
+	if in.SetPayee == "" && in.SetTransferAccountID == "" && in.SetCategoryID == "" && in.SetCardID == "" {
+		return in, invalid("actions", "pick a payee, a transfer, a category or a card: what the rule does")
+	}
+	if in.SetTransferAccountID != "" {
+		if in.SetPayee != "" {
+			return in, invalid("actions", "a rule renames the payee or makes a transfer, not both")
+		}
+		t, err := loadAccount(ctx, q, in.SetTransferAccountID)
+		if err != nil {
+			return in, invalid("actions", "unknown transfer account")
+		}
+		if t.Closed {
+			return in, invalid("actions", "%s is closed", t.Name)
+		}
 	}
 	if in.SetCategoryID != "" {
 		if err := inList(in.SetCategoryID); err != nil {
@@ -332,7 +389,8 @@ func saveRule(ctx context.Context, q *gen.Queries, id string, in RuleInput, crea
 		if err == nil {
 			err = q.CreateRule(ctx, gen.CreateRuleParams{
 				ID: id, BudgetID: nullString(in.BudgetID), MatchAny: boolInt(in.MatchAny), SetPayeeID: nullString(payeeID),
-				SetCategoryID: nullString(in.SetCategoryID), SetCardID: nullString(in.SetCardID), SortOrder: order,
+				SetCategoryID: nullString(in.SetCategoryID), SetCardID: nullString(in.SetCardID),
+				SetTransferAccountID: nullString(in.SetTransferAccountID), SortOrder: order,
 			})
 		}
 		if err != nil {
@@ -341,7 +399,8 @@ func saveRule(ctx context.Context, q *gen.Queries, id string, in RuleInput, crea
 	} else {
 		err = q.UpdateRule(ctx, gen.UpdateRuleParams{
 			BudgetID: nullString(in.BudgetID), MatchAny: boolInt(in.MatchAny), SetPayeeID: nullString(payeeID),
-			SetCategoryID: nullString(in.SetCategoryID), SetCardID: nullString(in.SetCardID), ID: id,
+			SetCategoryID: nullString(in.SetCategoryID), SetCardID: nullString(in.SetCardID),
+			SetTransferAccountID: nullString(in.SetTransferAccountID), ID: id,
 		})
 		if err != nil {
 			return err
@@ -387,13 +446,13 @@ func (l *Ledger) MoveRule(ctx context.Context, id string, up bool) error {
 	})
 }
 
-// carryRule is r as a rule of the list to. Payee and notes conditions and the payee
-// come as they are; categories go to the target budget's category of the same name
+// carryRule is r as a rule of the list to. Payee and notes conditions, the payee and
+// the transfer come as they are; categories go to the target budget's category of the same name
 // (and group, when two share the name). Accounts and cards belong to their list, so
 // they never come. A condition that can't come refuses, since the rule would match
 // other transactions; an action that can't is left behind and named in dropped.
 func carryRule(ctx context.Context, q *gen.Queries, r Rule, to string) (RuleInput, []string, error) {
-	in := RuleInput{BudgetID: to, MatchAny: r.MatchAny, SetPayee: r.SetPayeeName}
+	in := RuleInput{BudgetID: to, MatchAny: r.MatchAny, SetPayee: r.SetPayeeName, SetTransferAccountID: r.SetTransferAccountID}
 	if to == r.BudgetID {
 		return in, nil, invalid("list", "pick another list: the rule is already in this one")
 	}
@@ -449,7 +508,7 @@ func carryRule(ctx context.Context, q *gen.Queries, r Rule, to string) (RuleInpu
 	if r.SetCardID != "" {
 		dropped = append(dropped, "the card "+r.SetCardName)
 	}
-	if in.SetPayee == "" && in.SetCategoryID == "" {
+	if in.SetPayee == "" && in.SetTransferAccountID == "" && in.SetCategoryID == "" {
 		return in, nil, invalid("list", "nothing would be left for the rule to do in %s", name)
 	}
 	return in, dropped, nil
@@ -518,7 +577,8 @@ type RuleChange struct {
 
 // RuleChanges lists the existing transactions of its list a rule would change,
 // newest first. Transfers, starting balances and locked transactions are never
-// changed. Unlike on new transactions, a category or card already set is replaced.
+// changed, and a rule's transfer only happens on new transactions. Unlike on new
+// transactions, a category or card already set is replaced.
 func (l *Ledger) RuleChanges(ctx context.Context, id string) ([]RuleChange, error) {
 	r, err := l.Rule(ctx, id)
 	if err != nil {

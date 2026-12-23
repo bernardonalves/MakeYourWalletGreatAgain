@@ -1,6 +1,7 @@
 -- +goose Up
 -- Rules per list: a budget, or the off-budget accounts when budget_id is NULL. Rules
--- also match on a category and set a card. See docs/specs/rules-per-budget.md.
+-- also match on a category, set a card and make a transfer. See
+-- docs/specs/rules-per-budget.md and docs/specs/rule-transfers.md.
 -- SQLite can't change a CHECK in place, so both tables are rebuilt. rule_conditions
 -- goes aside first, so dropping rules cascades into nothing.
 CREATE TABLE rule_conditions_copy AS SELECT * FROM rule_conditions;
@@ -13,8 +14,11 @@ CREATE TABLE rules_new (
   set_payee_id    TEXT REFERENCES payees(id),
   set_category_id TEXT REFERENCES categories(id),
   set_card_id     TEXT REFERENCES cards(id),
+  set_transfer_account_id TEXT REFERENCES accounts(id),  -- any account: the other leg
   sort_order      REAL NOT NULL,
-  CHECK (set_payee_id IS NOT NULL OR set_category_id IS NOT NULL OR set_card_id IS NOT NULL),
+  CHECK (set_payee_id IS NOT NULL OR set_category_id IS NOT NULL OR set_card_id IS NOT NULL
+    OR set_transfer_account_id IS NOT NULL),
+  CHECK (set_payee_id IS NULL OR set_transfer_account_id IS NULL),
   CHECK (budget_id IS NOT NULL OR set_category_id IS NULL)
 );
 
@@ -135,8 +139,8 @@ END;
 -- +goose StatementEnd
 
 -- +goose Down
--- Back to one list: card actions and category conditions go, with any rule left
--- without an action or a condition.
+-- Back to one list: card and transfer actions and category conditions go, with any
+-- rule left without an action or a condition.
 CREATE TABLE rule_conditions_copy AS SELECT * FROM rule_conditions WHERE field <> 'category';
 DROP TABLE rule_conditions;
 CREATE TABLE rules_old (

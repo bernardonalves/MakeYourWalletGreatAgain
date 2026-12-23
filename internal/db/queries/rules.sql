@@ -9,13 +9,17 @@ SELECT r.id, CAST(IFNULL(r.budget_id, '') AS TEXT) AS budget_id, r.match_any,
   CAST(IFNULL(r.set_card_id, '') AS TEXT) AS set_card_id,
   CAST(IFNULL(k.name, '') AS TEXT) AS set_card_name,
   CAST(IFNULL(k.account_id, '') AS TEXT) AS card_account_id,
-  CAST(IFNULL(a.name, '') AS TEXT) AS card_account_name
+  CAST(IFNULL(a.name, '') AS TEXT) AS card_account_name,
+  CAST(IFNULL(r.set_transfer_account_id, '') AS TEXT) AS set_transfer_account_id,
+  CAST(IFNULL(ta.name, '') AS TEXT) AS transfer_account_name,
+  CAST(IFNULL(ta.closed, 0) AS INTEGER) AS transfer_account_closed
 FROM rules r
 LEFT JOIN payees p ON p.id = r.set_payee_id
 LEFT JOIN categories c ON c.id = r.set_category_id
 LEFT JOIN category_groups g ON g.id = c.group_id
 LEFT JOIN cards k ON k.id = r.set_card_id
 LEFT JOIN accounts a ON a.id = k.account_id
+LEFT JOIN accounts ta ON ta.id = r.set_transfer_account_id
 ORDER BY r.sort_order, r.id;
 
 -- name: ListRuleConditions :many
@@ -35,10 +39,12 @@ ORDER BY rc.rule_id, rc.position;
 SELECT CAST(IFNULL(MAX(sort_order), 0) + 1 AS REAL) FROM rules;
 
 -- name: CreateRule :exec
-INSERT INTO rules (id, budget_id, match_any, set_payee_id, set_category_id, set_card_id, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?);
+INSERT INTO rules (id, budget_id, match_any, set_payee_id, set_category_id, set_card_id, set_transfer_account_id, sort_order)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: UpdateRule :exec
-UPDATE rules SET budget_id = ?, match_any = ?, set_payee_id = ?, set_category_id = ?, set_card_id = ? WHERE id = ?;
+UPDATE rules SET budget_id = ?, match_any = ?, set_payee_id = ?, set_category_id = ?, set_card_id = ?, set_transfer_account_id = ?
+WHERE id = ?;
 
 -- name: SetRuleSortOrder :exec
 UPDATE rules SET sort_order = ? WHERE id = ?;
@@ -68,15 +74,17 @@ SELECT COUNT(*) FROM rules WHERE set_card_id = ?;
 UPDATE rules SET set_payee_id = sqlc.arg(to_id) WHERE set_payee_id = sqlc.arg(from_id);
 
 -- name: CountRulesOnAccount :one
--- Rules matching on the account or setting one of its cards.
+-- Rules matching on the account, setting one of its cards or transferring to it.
 SELECT COUNT(*) FROM rules
 WHERE id IN (SELECT rc.rule_id FROM rule_conditions rc WHERE rc.account_id = sqlc.arg(account_id))
-  OR set_card_id IN (SELECT k.id FROM cards k WHERE k.account_id = sqlc.arg(account_id));
+  OR set_card_id IN (SELECT k.id FROM cards k WHERE k.account_id = sqlc.arg(account_id))
+  OR set_transfer_account_id = sqlc.arg(account_id);
 
 -- name: DeleteRulesOnAccount :exec
 DELETE FROM rules
 WHERE id IN (SELECT rc.rule_id FROM rule_conditions rc WHERE rc.account_id = sqlc.arg(account_id))
-  OR set_card_id IN (SELECT k.id FROM cards k WHERE k.account_id = sqlc.arg(account_id));
+  OR set_card_id IN (SELECT k.id FROM cards k WHERE k.account_id = sqlc.arg(account_id))
+  OR set_transfer_account_id = sqlc.arg(account_id);
 
 -- name: ListRuleCandidates :many
 -- Transactions a rule can change: not transfers, starting balances or locked ones.

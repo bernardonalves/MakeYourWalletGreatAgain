@@ -32,8 +32,7 @@ Candidates are the target account's transactions on the same date with the oppos
 
 ## Apply to existing
 
-- The preview lists the transactions that would become transfers ("-> Transfer: Savings").
-- Applying uses the same other-leg steps. Locked transactions, transfers and starting balances are skipped, as now.
+- Transfers only happen on new transactions. Apply to existing uses the rule's other actions (category, card) and leaves the payee alone; the section says so on a rule with a transfer.
 
 ## Lists, copy and move
 
@@ -51,6 +50,6 @@ Candidates are the target account's transactions on the same date with the oppos
 
 ## Implementation order
 
-1. Migration, queries, ledger: `applyRules` returns the transfer; `createTransaction`, `importRows` and `ApplyRule` share one link-or-create step; `carryRule` carries the target. Tests.
-2. Web: the picker in the rule editor, the sentence, the Apply preview. Tests and a browser check.
+1. Migration, queries, ledger: `applyRules` returns the transfer; `createTransaction` and `importRows` share one link-or-create step; `ruleChanges` ignores the transfer; `carryRule` carries the target. Tests.
+2. Web: the picker in the rule editor, the sentence, the Apply note. Tests and a browser check.
 3. Docs: architecture.md, decision 41, README.

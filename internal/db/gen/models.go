@@ -99,13 +99,14 @@ type Rollover struct {
 }
 
 type Rule struct {
-	ID            string
-	BudgetID      sql.NullString
-	MatchAny      int64
-	SetPayeeID    sql.NullString
-	SetCategoryID sql.NullString
-	SetCardID     sql.NullString
-	SortOrder     float64
+	ID                   string
+	BudgetID             sql.NullString
+	MatchAny             int64
+	SetPayeeID           sql.NullString
+	SetCategoryID        sql.NullString
+	SetCardID            sql.NullString
+	SetTransferAccountID sql.NullString
+	SortOrder            float64
 }
 
 type RuleCondition struct {

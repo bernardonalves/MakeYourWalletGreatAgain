@@ -50,9 +50,10 @@ const countRulesOnAccount = `-- name: CountRulesOnAccount :one
 SELECT COUNT(*) FROM rules
 WHERE id IN (SELECT rc.rule_id FROM rule_conditions rc WHERE rc.account_id = ?1)
   OR set_card_id IN (SELECT k.id FROM cards k WHERE k.account_id = ?1)
+  OR set_transfer_account_id = ?1
 `
 
-// Rules matching on the account or setting one of its cards.
+// Rules matching on the account, setting one of its cards or transferring to it.
 func (q *Queries) CountRulesOnAccount(ctx context.Context, accountID sql.NullString) (int64, error) {
 	row := q.db.QueryRowContext(ctx, countRulesOnAccount, accountID)
 	var count int64
@@ -61,17 +62,19 @@ func (q *Queries) CountRulesOnAccount(ctx context.Context, accountID sql.NullStr
 }
 
 const createRule = `-- name: CreateRule :exec
-INSERT INTO rules (id, budget_id, match_any, set_payee_id, set_category_id, set_card_id, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?)
+INSERT INTO rules (id, budget_id, match_any, set_payee_id, set_category_id, set_card_id, set_transfer_account_id, sort_order)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type CreateRuleParams struct {
-	ID            string
-	BudgetID      sql.NullString
-	MatchAny      int64
-	SetPayeeID    sql.NullString
-	SetCategoryID sql.NullString
-	SetCardID     sql.NullString
-	SortOrder     float64
+	ID                   string
+	BudgetID             sql.NullString
+	MatchAny             int64
+	SetPayeeID           sql.NullString
+	SetCategoryID        sql.NullString
+	SetCardID            sql.NullString
+	SetTransferAccountID sql.NullString
+	SortOrder            float64
 }
 
 func (q *Queries) CreateRule(ctx context.Context, arg CreateRuleParams) error {
@@ -82,6 +85,7 @@ func (q *Queries) CreateRule(ctx context.Context, arg CreateRuleParams) error {
 		arg.SetPayeeID,
 		arg.SetCategoryID,
 		arg.SetCardID,
+		arg.SetTransferAccountID,
 		arg.SortOrder,
 	)
 	return err
@@ -141,6 +145,7 @@ const deleteRulesOnAccount = `-- name: DeleteRulesOnAccount :exec
 DELETE FROM rules
 WHERE id IN (SELECT rc.rule_id FROM rule_conditions rc WHERE rc.account_id = ?1)
   OR set_card_id IN (SELECT k.id FROM cards k WHERE k.account_id = ?1)
+  OR set_transfer_account_id = ?1
 `
 
 func (q *Queries) DeleteRulesOnAccount(ctx context.Context, accountID sql.NullString) error {
@@ -291,29 +296,36 @@ SELECT r.id, CAST(IFNULL(r.budget_id, '') AS TEXT) AS budget_id, r.match_any,
   CAST(IFNULL(r.set_card_id, '') AS TEXT) AS set_card_id,
   CAST(IFNULL(k.name, '') AS TEXT) AS set_card_name,
   CAST(IFNULL(k.account_id, '') AS TEXT) AS card_account_id,
-  CAST(IFNULL(a.name, '') AS TEXT) AS card_account_name
+  CAST(IFNULL(a.name, '') AS TEXT) AS card_account_name,
+  CAST(IFNULL(r.set_transfer_account_id, '') AS TEXT) AS set_transfer_account_id,
+  CAST(IFNULL(ta.name, '') AS TEXT) AS transfer_account_name,
+  CAST(IFNULL(ta.closed, 0) AS INTEGER) AS transfer_account_closed
 FROM rules r
 LEFT JOIN payees p ON p.id = r.set_payee_id
 LEFT JOIN categories c ON c.id = r.set_category_id
 LEFT JOIN category_groups g ON g.id = c.group_id
 LEFT JOIN cards k ON k.id = r.set_card_id
 LEFT JOIN accounts a ON a.id = k.account_id
+LEFT JOIN accounts ta ON ta.id = r.set_transfer_account_id
 ORDER BY r.sort_order, r.id
 `
 
 type ListRulesRow struct {
-	ID               string
-	BudgetID         string
-	MatchAny         int64
-	SetPayeeID       string
-	SetPayeeName     string
-	SetCategoryID    string
-	SetCategoryName  string
-	SetCategoryGroup string
-	SetCardID        string
-	SetCardName      string
-	CardAccountID    string
-	CardAccountName  string
+	ID                    string
+	BudgetID              string
+	MatchAny              int64
+	SetPayeeID            string
+	SetPayeeName          string
+	SetCategoryID         string
+	SetCategoryName       string
+	SetCategoryGroup      string
+	SetCardID             string
+	SetCardName           string
+	CardAccountID         string
+	CardAccountName       string
+	SetTransferAccountID  string
+	TransferAccountName   string
+	TransferAccountClosed int64
 }
 
 // Every list's rules; budget_id ” is the off-budget accounts' list.
@@ -339,6 +351,9 @@ func (q *Queries) ListRules(ctx context.Context) ([]ListRulesRow, error) {
 			&i.SetCardName,
 			&i.CardAccountID,
 			&i.CardAccountName,
+			&i.SetTransferAccountID,
+			&i.TransferAccountName,
+			&i.TransferAccountClosed,
 		); err != nil {
 			return nil, err
 		}
@@ -414,16 +429,18 @@ func (q *Queries) SetTransactionFromRule(ctx context.Context, arg SetTransaction
 }
 
 const updateRule = `-- name: UpdateRule :exec
-UPDATE rules SET budget_id = ?, match_any = ?, set_payee_id = ?, set_category_id = ?, set_card_id = ? WHERE id = ?
+UPDATE rules SET budget_id = ?, match_any = ?, set_payee_id = ?, set_category_id = ?, set_card_id = ?, set_transfer_account_id = ?
+WHERE id = ?
 `
 
 type UpdateRuleParams struct {
-	BudgetID      sql.NullString
-	MatchAny      int64
-	SetPayeeID    sql.NullString
-	SetCategoryID sql.NullString
-	SetCardID     sql.NullString
-	ID            string
+	BudgetID             sql.NullString
+	MatchAny             int64
+	SetPayeeID           sql.NullString
+	SetCategoryID        sql.NullString
+	SetCardID            sql.NullString
+	SetTransferAccountID sql.NullString
+	ID                   string
 }
 
 func (q *Queries) UpdateRule(ctx context.Context, arg UpdateRuleParams) error {
@@ -433,6 +450,7 @@ func (q *Queries) UpdateRule(ctx context.Context, arg UpdateRuleParams) error {
 		arg.SetPayeeID,
 		arg.SetCategoryID,
 		arg.SetCardID,
+		arg.SetTransferAccountID,
 		arg.ID,
 	)
 	return err

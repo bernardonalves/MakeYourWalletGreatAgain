@@ -457,6 +457,57 @@ func (q *Queries) ListRegister(ctx context.Context, arg ListRegisterParams) ([]L
 	return items, nil
 }
 
+const listTransferMatches = `-- name: ListTransferMatches :many
+SELECT id, account_id, date, amount, payee_id, category_id, notes, transfer_id, cleared, reconciled, is_starting_balance, sort_order, card_id, for_user_id, created_by FROM transactions
+WHERE account_id = ? AND date = ? AND amount = ? AND transfer_id IS NULL AND is_starting_balance = 0
+`
+
+type ListTransferMatchesParams struct {
+	AccountID string
+	Date      string
+	Amount    int64
+}
+
+// An account's transactions that could be the other leg of a transfer a rule makes.
+func (q *Queries) ListTransferMatches(ctx context.Context, arg ListTransferMatchesParams) ([]Transaction, error) {
+	rows, err := q.db.QueryContext(ctx, listTransferMatches, arg.AccountID, arg.Date, arg.Amount)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Transaction
+	for rows.Next() {
+		var i Transaction
+		if err := rows.Scan(
+			&i.ID,
+			&i.AccountID,
+			&i.Date,
+			&i.Amount,
+			&i.PayeeID,
+			&i.CategoryID,
+			&i.Notes,
+			&i.TransferID,
+			&i.Cleared,
+			&i.Reconciled,
+			&i.IsStartingBalance,
+			&i.SortOrder,
+			&i.CardID,
+			&i.ForUserID,
+			&i.CreatedBy,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const setTransactionCleared = `-- name: SetTransactionCleared :exec
 UPDATE transactions SET cleared = ? WHERE id = ?
 `

@@ -133,6 +133,7 @@ func TestRulesShape(t *testing.T) {
 		`INSERT INTO rules (id, budget_id, set_payee_id, sort_order) VALUES ('r', 'default', 'p', 1)`,
 		`INSERT INTO rules (id, budget_id, set_card_id, sort_order) VALUES ('cardonly', 'default', 'visa', 2)`,
 		`INSERT INTO rules (id, budget_id, set_card_id, sort_order) VALUES ('offrule', NULL, 'broker', 3)`,
+		`INSERT INTO rules (id, budget_id, set_transfer_account_id, sort_order) VALUES ('move', 'default', 'off', 4)`,
 		`INSERT INTO rule_conditions (id, rule_id, field, op, value, position) VALUES ('c1', 'r', 'payee', 'contains', 'shop', 0)`,
 		`INSERT INTO rule_conditions (id, rule_id, field, op, account_id, position) VALUES ('c2', 'r', 'account', 'is', 'a', 1)`,
 		`INSERT INTO rule_conditions (id, rule_id, field, op, category_id, position) VALUES ('c3', 'r', 'category', 'is', 'c', 2)`,
@@ -143,6 +144,8 @@ func TestRulesShape(t *testing.T) {
 	}
 	for name, q := range map[string]string{
 		"no action":                    `INSERT INTO rules (id, budget_id, sort_order) VALUES ('r2', 'default', 2)`,
+		"payee and transfer":           `INSERT INTO rules (id, budget_id, set_payee_id, set_transfer_account_id, sort_order) VALUES ('r2', 'default', 'p', 'off', 2)`,
+		"an account in use":            `DELETE FROM accounts WHERE id = 'off'`,
 		"unknown payee":                `INSERT INTO rules (id, budget_id, set_payee_id, sort_order) VALUES ('r2', 'default', 'nope', 2)`,
 		"off budget, a category":       `INSERT INTO rules (id, budget_id, set_category_id, sort_order) VALUES ('r2', NULL, 'c', 2)`,
 		"another budget's category":    `INSERT INTO rules (id, budget_id, set_category_id, sort_order) VALUES ('r2', 'side', 'c', 2)`,

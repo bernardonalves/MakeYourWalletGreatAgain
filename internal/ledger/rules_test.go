@@ -359,3 +359,149 @@ func payeeID(t *testing.T, l *Ledger, name string) string {
 	t.Fatalf("no payee %q", name)
 	return ""
 }
+
+func TestRulesMakeTransfers(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	visa := must(t)(f.l.CreateCard(ctx, f.checking, "Visa"))
+	must(t)(f.l.CreateRule(ctx, RuleInput{BudgetID: DefaultBudget, Conditions: []Condition{{Field: "payee", Op: "contains", Value: "poupanca"}}, SetTransferAccountID: f.savings, SetCardID: visa}))
+	must(t)(f.l.CreateRule(ctx, RuleInput{BudgetID: DefaultBudget, Conditions: payeeIs("broker"), SetTransferAccountID: f.inv}))
+	// A rename later in the list doesn't take the payee back.
+	must(t)(f.l.CreateRule(ctx, RuleInput{BudgetID: DefaultBudget, Conditions: []Condition{{Field: "payee", Op: "contains", Value: "transf"}}, SetPayee: "Bank"}))
+	// Transferring to the account itself is no action.
+	must(t)(f.l.CreateRule(ctx, RuleInput{BudgetID: DefaultBudget, Conditions: payeeIs("self"), SetTransferAccountID: f.checking}))
+
+	tx := func(in TxInput) Transaction {
+		t.Helper()
+		got, err := f.l.Transaction(ctx, create(t, f.l, in))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	legs := func(account, date string) []RegisterRow {
+		t.Helper()
+		rows, _, err := f.l.Register(ctx, account, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []RegisterRow
+		for _, r := range rows {
+			if r.Date == date {
+				out = append(out, r)
+			}
+		}
+		return out
+	}
+
+	// No other leg yet: a new one, as from the form. The category goes: one budget.
+	got := tx(TxInput{AccountID: f.checking, Date: "2026-12-01", Amount: -100, PayeeName: "Transf poupanca", Notes: "monthly", CategoryID: f.groceries})
+	if got.TransferAccountID != f.savings || got.PayeeName != "" || got.CategoryID != "" || got.CardID != visa {
+		t.Fatalf("a new transfer: %+v", got)
+	}
+	if l := legs(f.savings, "2026-12-01"); len(l) != 1 || l[0].Amount != 100 || l[0].TransferAccountName != "Checking" || l[0].Notes != "monthly" || l[0].Cleared {
+		t.Fatalf("Savings' new leg: %+v", l)
+	}
+
+	// The other leg already there: linked, keeping its cleared, notes and who-less.
+	there := create(t, f.l, TxInput{AccountID: f.savings, Date: "2026-12-02", Amount: 200, PayeeName: "From checking", Notes: "theirs", Cleared: true})
+	got = tx(TxInput{AccountID: f.checking, Date: "2026-12-02", Amount: -200, PayeeName: "poupanca"})
+	if other, _ := f.l.Transaction(ctx, there); got.TransferAccountID != f.savings || other.TransferAccountID != f.checking || other.PayeeName != "" || !other.Cleared || other.Notes != "theirs" {
+		t.Fatalf("linked: %+v and %+v", got, other)
+	}
+	if l := legs(f.savings, "2026-12-02"); len(l) != 1 {
+		t.Fatalf("a second copy in Savings: %+v", l)
+	}
+
+	// Two candidates, or a locked one: no transfer, the payee as typed, the card still set.
+	create(t, f.l, TxInput{AccountID: f.savings, Date: "2026-12-03", Amount: 300, PayeeName: "A"})
+	create(t, f.l, TxInput{AccountID: f.savings, Date: "2026-12-03", Amount: 300, PayeeName: "B"})
+	if got = tx(TxInput{AccountID: f.checking, Date: "2026-12-03", Amount: -300, PayeeName: "Transf poupanca"}); got.TransferAccountID != "" || got.PayeeName != "Transf poupanca" || got.CardID != visa {
+		t.Fatalf("two candidates: %+v", got)
+	}
+	locked := create(t, f.l, TxInput{AccountID: f.savings, Date: "2026-12-04", Amount: 400, PayeeName: "A"})
+	if _, err := f.l.db.ExecContext(ctx, `UPDATE transactions SET cleared = 1, reconciled = 1 WHERE id = ?`, locked); err != nil {
+		t.Fatal(err)
+	}
+	if got = tx(TxInput{AccountID: f.checking, Date: "2026-12-04", Amount: -400, PayeeName: "poupanca"}); got.TransferAccountID != "" || len(legs(f.savings, "2026-12-04")) != 1 {
+		t.Fatalf("a locked candidate: %+v", got)
+	}
+
+	// On budget to off budget: the category stays on the on-budget leg.
+	if got = tx(TxInput{AccountID: f.checking, Date: "2026-12-05", Amount: -500, PayeeName: "Broker", CategoryID: f.groceries}); got.TransferAccountID != f.inv || got.CategoryID != f.groceries {
+		t.Fatalf("to off budget: %+v", got)
+	}
+	// To itself, or a transaction already a transfer: rules leave it.
+	if got = tx(TxInput{AccountID: f.checking, Date: "2026-12-06", Amount: -1, PayeeName: "self"}); got.TransferAccountID != "" || got.PayeeName != "self" {
+		t.Fatalf("to itself: %+v", got)
+	}
+	if got = tx(TxInput{AccountID: f.checking, Date: "2026-12-06", Amount: -2, TransferAccountID: f.inv, Notes: "poupanca"}); got.TransferAccountID != f.inv {
+		t.Fatalf("a transfer: %+v", got)
+	}
+	if k, _ := f.l.Card(ctx, visa); k.Balance != -1000 {
+		t.Fatalf("visa %d", k.Balance)
+	}
+
+	// CSV: the same, and importing Savings' own file later skips the leg already there.
+	res, err := f.l.ImportTransactions(ctx, f.checking, 0, []ImportRow{
+		{Line: 2, Date: "2026-12-10", Amount: -700, Payee: "POUPANCA 1", Group: "Food", Category: "Groceries"},
+		{Line: 3, Date: "2026-12-11", Amount: -800, Payee: "POUPANCA 2"},
+	})
+	if err != nil || res.Imported != 2 || len(res.Uncategorized) != 0 {
+		t.Fatalf("import: %+v %v", res, err)
+	}
+	if l := legs(f.checking, "2026-12-10"); len(l) != 1 || l[0].TransferAccountName != "Savings" || l[0].Category != "" || l[0].CardName != "Visa" {
+		t.Fatalf("the imported transfer: %+v", l)
+	}
+	if res, err := f.l.ImportTransactions(ctx, f.savings, 0, []ImportRow{{Line: 2, Date: "2026-12-10", Amount: 700, Payee: "Checking"}}); err != nil || res.Skipped != 1 {
+		t.Fatalf("Savings' file: %+v %v", res, err)
+	}
+	if len(legs(f.savings, "2026-12-11")) != 1 {
+		t.Fatal("no leg for the second row")
+	}
+}
+
+func TestRuleTransfersKeepToOpenAccounts(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	old := must(t)(f.l.CreateAccount(ctx, NewAccount{Name: "Old broker"}))
+	create(t, f.l, TxInput{AccountID: f.savings, Date: "2026-12-01", Amount: -1, PayeeName: "old"}) // before the rule
+	id := must(t)(f.l.CreateRule(ctx, RuleInput{BudgetID: DefaultBudget, Conditions: payeeIs("old"), SetTransferAccountID: old}))
+	wantError(t, mustErr(f.l.CreateRule(ctx, RuleInput{BudgetID: DefaultBudget, Conditions: payeeIs("x"), SetPayee: "X", SetTransferAccountID: old})), "not both")
+	wantError(t, mustErr(f.l.CreateRule(ctx, RuleInput{BudgetID: DefaultBudget, Conditions: payeeIs("x"), SetTransferAccountID: "nope"})), "unknown transfer account")
+
+	// Copy and move carry the transfer; Apply to existing never makes one.
+	side := must(t)(f.l.CreateBudget(ctx, "Side"))
+	copied, dropped, err := f.l.CopyRuleTo(ctx, id, side)
+	if r, _ := f.l.Rule(ctx, copied); err != nil || len(dropped) != 0 || r.SetTransferAccountID != old || r.SetTransferAccountName != "Old broker" {
+		t.Fatalf("copy: %+v %v %v", r, dropped, err)
+	}
+	if c, err := f.l.RuleChanges(ctx, id); err != nil || len(c) != 0 {
+		t.Fatalf("changes: %+v %v", c, err)
+	}
+
+	// A closed target: no transfer, and the rule can't be saved again until it changes.
+	if err := f.l.CloseAccount(ctx, old); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := f.l.Transaction(ctx, create(t, f.l, TxInput{AccountID: f.checking, Date: "2026-12-02", Amount: -1, PayeeName: "old"})); got.TransferAccountID != "" || got.PayeeName != "old" {
+		t.Fatalf("to a closed account: %+v", got)
+	}
+	if r, _ := f.l.Rule(ctx, id); !r.TransferAccountClosed {
+		t.Fatalf("rule: %+v", r)
+	}
+	wantError(t, f.l.UpdateRule(ctx, id, RuleInput{Conditions: payeeIs("old"), SetTransferAccountID: old}), "Old broker is closed")
+
+	// Deleting the account deletes the rules transferring to it.
+	if d, err := f.l.AccountDeletion(ctx, old); err != nil || d.Rules != 2 {
+		t.Fatalf("preview: %+v %v", d, err)
+	}
+	if _, err := f.l.DeleteAccount(ctx, old); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.l.Rule(ctx, id); err != ErrNotFound {
+		t.Fatalf("the rule is still there: %v", err)
+	}
+}
+
+func mustErr(_ string, err error) error { return err }

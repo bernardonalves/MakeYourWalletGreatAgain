@@ -112,11 +112,28 @@ func (l *Ledger) importRows(ctx context.Context, q *gen.Queries, a Account, user
 		if a.OnBudget && r.Category != "" {
 			category = byName[strings.ToLower(r.Group)+"\x00"+strings.ToLower(r.Category)]
 		}
-		payee, card := r.Payee, ""
+		payee, card, transfer := r.Payee, "", ""
 		if !r.StartingBalance {
-			payee, category, card = applyRules(rules, r.Payee, r.Notes, a, category, "")
+			payee, transfer, category, card = applyRules(rules, r.Payee, r.Notes, a, category, "")
 		}
-		if a.OnBudget && r.Category != "" && category == "" {
+		var v validated // a rule's transfer: v.transfer and the categories of both legs
+		var link *gen.Transaction
+		if transfer != "" {
+			var ok bool
+			if link, ok, err = transferLeg(ctx, q, transfer, r.Date, r.Amount); err != nil {
+				return res, err
+			}
+			if ok {
+				t, err := loadAccount(ctx, q, transfer)
+				if err != nil {
+					return res, err
+				}
+				v = validated{account: &a, transfer: &t}
+				category, v.otherCategory, _ = legCategories(a, &t, category)
+				payee = ""
+			}
+		}
+		if a.OnBudget && r.Category != "" && category == "" && v.transfer == nil {
 			if r.Group != "" {
 				missing[r.Group+": "+r.Category] = true
 			} else {
@@ -129,12 +146,28 @@ func (l *Ledger) importRows(ctx context.Context, q *gen.Queries, a Account, user
 				return res, err
 			}
 		}
+		id, otherID := NewID(), ""
+		if v.transfer != nil {
+			otherID = NewID()
+			if link != nil {
+				otherID = link.ID
+			}
+		}
 		err := q.InsertTransaction(ctx, gen.InsertTransactionParams{
-			ID: NewID(), AccountID: a.ID, Date: r.Date, Amount: r.Amount,
+			ID: id, AccountID: a.ID, Date: r.Date, Amount: r.Amount,
 			PayeeID: nullString(payeeID), CategoryID: nullString(category), CardID: nullString(card), Notes: r.Notes,
-			Cleared: boolInt(r.Cleared || r.Reconciled), Reconciled: boolInt(r.Reconciled),
+			Cleared: boolInt(r.Cleared || r.Reconciled), Reconciled: boolInt(r.Reconciled), TransferID: nullString(otherID),
 			IsStartingBalance: boolInt(r.StartingBalance), SortOrder: base - float64(i), CreatedBy: nullUser(userID),
 		})
+		if err != nil {
+			return res, err
+		}
+		switch {
+		case link != nil:
+			err = linkLeg(ctx, q, *link, id, v)
+		case v.transfer != nil:
+			err = l.insertCounterpart(ctx, q, otherID, id, TxInput{Date: r.Date, Amount: r.Amount, Notes: r.Notes, CreatedBy: userID}, v)
+		}
 		if err != nil {
 			return res, err
 		}

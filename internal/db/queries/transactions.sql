@@ -41,6 +41,11 @@ WHERE t.id = ?;
 -- How many transactions an account has per date and amount, to skip imported rows already there.
 SELECT date, amount, COUNT(*) AS n FROM transactions WHERE account_id = ? GROUP BY date, amount;
 
+-- name: ListTransferMatches :many
+-- An account's transactions that could be the other leg of a transfer a rule makes.
+SELECT * FROM transactions
+WHERE account_id = ? AND date = ? AND amount = ? AND transfer_id IS NULL AND is_starting_balance = 0;
+
 -- name: CountRegister :one
 SELECT COUNT(*) FROM transactions WHERE account_id = ?;
 

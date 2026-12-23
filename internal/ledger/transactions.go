@@ -240,13 +240,23 @@ func (l *Ledger) createTransaction(ctx context.Context, q *gen.Queries, id strin
 	} else if !errors.Is(err, sql.ErrNoRows) {
 		return false, err
 	}
+	var link *gen.Transaction // a rule's transfer: the other leg already there
 	if in.TransferAccountID == "" {
 		if a, err := loadAccount(ctx, q, in.AccountID); err == nil {
 			rules, err := loadRules(ctx, q)
 			if err != nil {
 				return false, err
 			}
-			in.PayeeName, in.CategoryID, in.CardID = applyRules(rules, in.PayeeName, in.Notes, a, in.CategoryID, in.CardID)
+			var transfer string
+			in.PayeeName, transfer, in.CategoryID, in.CardID = applyRules(rules, in.PayeeName, in.Notes, a, in.CategoryID, in.CardID)
+			if transfer != "" {
+				var ok bool
+				if link, ok, err = transferLeg(ctx, q, transfer, in.Date, in.Amount); err != nil {
+					return false, err
+				} else if ok {
+					in.TransferAccountID, in.PayeeName = transfer, ""
+				}
+			}
 		}
 	}
 	v, err := validate(ctx, q, in)
@@ -261,11 +271,19 @@ func (l *Ledger) createTransaction(ctx context.Context, q *gen.Queries, id strin
 	}
 	if v.transfer != nil {
 		otherID := NewID()
+		if link != nil {
+			otherID = link.ID
+		}
 		row.TransferID = nullString(otherID)
 		if err := q.InsertTransaction(ctx, row); err != nil {
 			return false, err
 		}
-		if err := l.insertCounterpart(ctx, q, otherID, id, in, v); err != nil {
+		if link != nil {
+			err = linkLeg(ctx, q, *link, id, v)
+		} else {
+			err = l.insertCounterpart(ctx, q, otherID, id, in, v)
+		}
+		if err != nil {
 			return false, err
 		}
 	} else if err := q.InsertTransaction(ctx, row); err != nil {
