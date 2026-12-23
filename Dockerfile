@@ -2,7 +2,7 @@
 
 # Build on the runner's own platform and cross-compile, so arm64 images need no emulation.
 # Generated code (sqlc, templ) and the CSS are committed, so only the Go toolchain is needed.
-FROM --platform=$BUILDPLATFORM golang:1.27.4-alpine AS build
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
