@@ -167,7 +167,7 @@ func TestVisibleCategories(t *testing.T) {
 	food, _ := x.l.CreateCategoryGroup(ctx, ledger.DefaultBudget, "Food", false)
 	x.l.CreateCategory(ctx, food, "Groceries")
 	old, _ := x.l.CreateCategory(ctx, food, "Old")
-	x.l.UpdateCategory(ctx, old, "Old", food, true)
+	x.l.UpdateCategory(ctx, old, "Old", food, true, false)
 	gone, _ := x.l.CreateCategoryGroup(ctx, ledger.DefaultBudget, "Gone", false)
 	x.l.CreateCategory(ctx, gone, "Misc")
 	x.l.UpdateCategoryGroup(ctx, gone, "Gone", true)

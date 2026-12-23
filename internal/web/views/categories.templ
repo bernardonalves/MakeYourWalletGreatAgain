@@ -59,12 +59,8 @@ templ CategoriesBody(p CategoriesPage) {
 									@moveButtons("/categories/" + c.ID + "/move", p.Budget.ID)
 								</div>
 								<details class="px-1 text-sm">
-									<summary class={ "cursor-pointer text-navy-500", templ.KV("font-medium text-amber-700 dark:text-amber-400", c.Hidden) }>
-										if c.Hidden {
-											Hidden
-										} else {
-											More
-										}
+									<summary class={ "cursor-pointer text-navy-500", templ.KV("font-medium text-navy-700 dark:text-navy-200", c.Savings), templ.KV("font-medium text-amber-700 dark:text-amber-400", c.Hidden) }>
+										{ categoryMore(c) }
 									</summary>
 									<div class="mt-2 space-y-3">
 										<select name="group_id" aria-label="Group" class={ input }>
@@ -77,8 +73,17 @@ templ CategoriesBody(p CategoriesPage) {
 												<input type="checkbox" name="hidden" value="1" checked?={ c.Hidden } class="size-5 accent-navy-900 dark:accent-navy-400"/>
 												<span>Hidden</span>
 											</label>
+											if !g.IsIncome {
+												<label class="flex items-center gap-2">
+													<input type="checkbox" name="savings" value="1" checked?={ c.Savings } class="size-5 accent-navy-900 dark:accent-navy-400"/>
+													<span>Savings</span>
+												</label>
+											}
 											<button type="button" hx-post={ "/categories/" + c.ID + "/delete" } hx-confirm="Delete this category?" hx-target="#categories" hx-swap="outerHTML" class={ danger }>Delete</button>
 										</div>
+										if !g.IsIncome {
+											<p class="text-navy-500">Savings: Statistics counts its money as saved, not spent.</p>
+										}
 										<p class="text-navy-500">Only unused categories can be deleted. Hide a used one instead.</p>
 									</div>
 								</details>
@@ -111,4 +116,17 @@ templ CategoriesBody(p CategoriesPage) {
 templ moveButtons(action, budgetID string) {
 	<button type="button" hx-post={ action } hx-vals={ `{"dir":"up","budget":"` + budgetID + `"}` } hx-target="#categories" hx-swap="outerHTML" aria-label="Move up" class="rounded px-2 py-1 text-navy-500">&uarr;</button>
 	<button type="button" hx-post={ action } hx-vals={ `{"dir":"down","budget":"` + budgetID + `"}` } hx-target="#categories" hx-swap="outerHTML" aria-label="Move down" class="rounded px-2 py-1 text-navy-500">&darr;</button>
+}
+
+// categoryMore labels a category's More panel with the flags it has.
+func categoryMore(c ledger.Category) string {
+	switch {
+	case c.Hidden && c.Savings:
+		return "Hidden, savings"
+	case c.Hidden:
+		return "Hidden"
+	case c.Savings:
+		return "Savings"
+	}
+	return "More"
 }

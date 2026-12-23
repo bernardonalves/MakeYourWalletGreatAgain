@@ -2,7 +2,7 @@
 SELECT * FROM category_groups ORDER BY is_income, sort_order, name;
 
 -- name: ListCategories :many
-SELECT c.id, c.group_id, c.name, c.hidden, c.sort_order, g.name AS group_name, g.is_income, g.hidden AS group_hidden, g.budget_id
+SELECT c.id, c.group_id, c.name, c.hidden, c.savings, c.sort_order, g.name AS group_name, g.is_income, g.hidden AS group_hidden, g.budget_id
 FROM categories c JOIN category_groups g ON g.id = c.group_id
 ORDER BY g.is_income, g.sort_order, g.name, c.sort_order, c.name;
 
@@ -39,10 +39,10 @@ DELETE FROM category_groups WHERE id = ?;
 SELECT COUNT(*) FROM categories WHERE group_id = ?;
 
 -- name: CreateCategory :exec
-INSERT INTO categories (id, group_id, name, hidden, sort_order) VALUES (?, ?, ?, ?, ?);
+INSERT INTO categories (id, group_id, name, hidden, savings, sort_order) VALUES (?, ?, ?, ?, ?, ?);
 
 -- name: UpdateCategory :exec
-UPDATE categories SET name = ?, group_id = ?, hidden = ? WHERE id = ?;
+UPDATE categories SET name = ?, group_id = ?, hidden = ?, savings = ? WHERE id = ?;
 
 -- name: SetCategorySortOrder :exec
 UPDATE categories SET sort_order = ? WHERE id = ?;

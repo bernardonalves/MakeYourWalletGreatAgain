@@ -405,3 +405,27 @@ func TestInterestLimits(t *testing.T) {
 		t.Fatalf("after deleting: %d rows, %d still set, %v", rows, set, err)
 	}
 }
+
+func TestSavingsCategoriesLimits(t *testing.T) {
+	conn := OpenTest(t)
+	ctx := context.Background()
+	for _, q := range []string{
+		`INSERT INTO category_groups (id, budget_id, name, is_income, sort_order) VALUES ('e', 'default', 'Goals', 0, 1), ('i', 'default', 'Income', 1, 2)`,
+		`INSERT INTO categories (id, group_id, name, savings, sort_order) VALUES ('vacation', 'e', 'Vacation', 1, 1)`,
+		`INSERT INTO categories (id, group_id, name, sort_order) VALUES ('salary', 'i', 'Salary', 1)`,
+	} {
+		if _, err := conn.ExecContext(ctx, q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	for name, q := range map[string]string{
+		"not 0 or 1":        `UPDATE categories SET savings = 2 WHERE id = 'vacation'`,
+		"income on insert":  `INSERT INTO categories (id, group_id, name, savings, sort_order) VALUES ('bonus', 'i', 'Bonus', 1, 2)`,
+		"income on update":  `UPDATE categories SET savings = 1 WHERE id = 'salary'`,
+		"moved into income": `UPDATE categories SET group_id = 'i' WHERE id = 'vacation'`,
+	} {
+		if _, err := conn.ExecContext(ctx, q); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}

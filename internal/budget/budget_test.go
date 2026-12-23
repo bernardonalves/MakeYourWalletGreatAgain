@@ -36,7 +36,7 @@ func setup(t *testing.T) fixture {
 	f.groceries = id(f.l.CreateCategory(ctx, food, "Groceries"))
 	f.fun = id(f.l.CreateCategory(ctx, food, "Fun"))
 	f.secret = id(f.l.CreateCategory(ctx, food, "Secret"))
-	if err := f.l.UpdateCategory(ctx, f.secret, "Secret", food, true); err != nil {
+	if err := f.l.UpdateCategory(ctx, f.secret, "Secret", food, true, false); err != nil {
 		t.Fatal(err)
 	}
 	old := id(f.l.CreateCategoryGroup(ctx, ledger.DefaultBudget, "Old", false))

@@ -33,7 +33,7 @@ func (q *Queries) CountTransactionsForCategory(ctx context.Context, categoryID s
 }
 
 const createCategory = `-- name: CreateCategory :exec
-INSERT INTO categories (id, group_id, name, hidden, sort_order) VALUES (?, ?, ?, ?, ?)
+INSERT INTO categories (id, group_id, name, hidden, savings, sort_order) VALUES (?, ?, ?, ?, ?, ?)
 `
 
 type CreateCategoryParams struct {
@@ -41,6 +41,7 @@ type CreateCategoryParams struct {
 	GroupID   string
 	Name      string
 	Hidden    int64
+	Savings   int64
 	SortOrder float64
 }
 
@@ -50,6 +51,7 @@ func (q *Queries) CreateCategory(ctx context.Context, arg CreateCategoryParams) 
 		arg.GroupID,
 		arg.Name,
 		arg.Hidden,
+		arg.Savings,
 		arg.SortOrder,
 	)
 	return err
@@ -139,7 +141,7 @@ func (q *Queries) FindCategoriesByName(ctx context.Context, arg FindCategoriesBy
 }
 
 const getCategory = `-- name: GetCategory :one
-SELECT id, group_id, name, hidden, sort_order FROM categories WHERE id = ?
+SELECT id, group_id, name, hidden, sort_order, savings FROM categories WHERE id = ?
 `
 
 func (q *Queries) GetCategory(ctx context.Context, id string) (Category, error) {
@@ -151,6 +153,7 @@ func (q *Queries) GetCategory(ctx context.Context, id string) (Category, error) 
 		&i.Name,
 		&i.Hidden,
 		&i.SortOrder,
+		&i.Savings,
 	)
 	return i, err
 }
@@ -174,7 +177,7 @@ func (q *Queries) GetCategoryGroup(ctx context.Context, id string) (CategoryGrou
 }
 
 const listCategories = `-- name: ListCategories :many
-SELECT c.id, c.group_id, c.name, c.hidden, c.sort_order, g.name AS group_name, g.is_income, g.hidden AS group_hidden, g.budget_id
+SELECT c.id, c.group_id, c.name, c.hidden, c.savings, c.sort_order, g.name AS group_name, g.is_income, g.hidden AS group_hidden, g.budget_id
 FROM categories c JOIN category_groups g ON g.id = c.group_id
 ORDER BY g.is_income, g.sort_order, g.name, c.sort_order, c.name
 `
@@ -184,6 +187,7 @@ type ListCategoriesRow struct {
 	GroupID     string
 	Name        string
 	Hidden      int64
+	Savings     int64
 	SortOrder   float64
 	GroupName   string
 	IsIncome    int64
@@ -205,6 +209,7 @@ func (q *Queries) ListCategories(ctx context.Context) ([]ListCategoriesRow, erro
 			&i.GroupID,
 			&i.Name,
 			&i.Hidden,
+			&i.Savings,
 			&i.SortOrder,
 			&i.GroupName,
 			&i.IsIncome,
@@ -309,13 +314,14 @@ func (q *Queries) SetCategorySortOrder(ctx context.Context, arg SetCategorySortO
 }
 
 const updateCategory = `-- name: UpdateCategory :exec
-UPDATE categories SET name = ?, group_id = ?, hidden = ? WHERE id = ?
+UPDATE categories SET name = ?, group_id = ?, hidden = ?, savings = ? WHERE id = ?
 `
 
 type UpdateCategoryParams struct {
 	Name    string
 	GroupID string
 	Hidden  int64
+	Savings int64
 	ID      string
 }
 
@@ -324,6 +330,7 @@ func (q *Queries) UpdateCategory(ctx context.Context, arg UpdateCategoryParams) 
 		arg.Name,
 		arg.GroupID,
 		arg.Hidden,
+		arg.Savings,
 		arg.ID,
 	)
 	return err

@@ -53,6 +53,7 @@ type Category struct {
 	Name      string
 	Hidden    int64
 	SortOrder float64
+	Savings   int64
 }
 
 type CategoryGroup struct {

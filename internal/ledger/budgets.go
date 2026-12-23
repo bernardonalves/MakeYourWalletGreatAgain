@@ -167,7 +167,8 @@ type CopyResult struct {
 // CopyCategories copies the given categories of the budget from into the budget to,
 // with their groups, in one database transaction. A group the target already has
 // (by name, any case) gets the categories it lacks; nothing is duplicated. Names,
-// order, hidden flags and income groups are copied; amounts and rollovers are not.
+// order, hidden and savings flags and income groups are copied; amounts and rollovers
+// are not.
 func (l *Ledger) CopyCategories(ctx context.Context, from, to string, categoryIDs []string) (CopyResult, error) {
 	var res CopyResult
 	if from == to {
@@ -240,7 +241,7 @@ func (l *Ledger) CopyCategories(ctx context.Context, from, to string, categoryID
 					return err
 				}
 				if err := q.CreateCategory(ctx, gen.CreateCategoryParams{
-					ID: NewID(), GroupID: dest.ID, Name: c.Name, Hidden: boolInt(c.Hidden), SortOrder: order,
+					ID: NewID(), GroupID: dest.ID, Name: c.Name, Hidden: boolInt(c.Hidden), Savings: boolInt(c.Savings), SortOrder: order,
 				}); err != nil {
 					return err
 				}

@@ -99,7 +99,7 @@ func TestCopyCategories(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	check(l.UpdateCategory(ctx, coffee, "Coffee", food, true))
+	check(l.UpdateCategory(ctx, coffee, "Coffee", food, true, false))
 	income := id(l.CreateCategoryGroup(ctx, ledger.DefaultBudget, "Income", true))
 	salary := id(l.CreateCategory(ctx, income, "Salary"))
 	side := id(l.CreateBudget(ctx, "Side"))
@@ -140,6 +140,49 @@ func TestCopyCategories(t *testing.T) {
 	}
 	if _, err := l.CopyCategories(ctx, side, side, []string{groceries}); err == nil {
 		t.Fatal("copying a budget into itself")
+	}
+}
+
+func TestSavingsCategories(t *testing.T) {
+	ctx := context.Background()
+	l := ledger.New(db.OpenTest(t))
+	id := func(s string, err error) string {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	goals := id(l.CreateCategoryGroup(ctx, ledger.DefaultBudget, "Goals", false))
+	income := id(l.CreateCategoryGroup(ctx, ledger.DefaultBudget, "Income", true))
+	vacation := id(l.CreateCategory(ctx, goals, "Vacation"))
+	salary := id(l.CreateCategory(ctx, income, "Salary"))
+	if err := l.UpdateCategory(ctx, vacation, "Vacation", goals, false, true); err != nil {
+		t.Fatal(err)
+	}
+	if c, _ := l.Category(ctx, vacation); !c.Savings {
+		t.Fatal("savings not saved")
+	}
+	if err := l.UpdateCategory(ctx, salary, "Salary", income, false, true); err != nil {
+		t.Fatal(err)
+	}
+	if c, _ := l.Category(ctx, salary); c.Savings {
+		t.Fatal("an income category became savings")
+	}
+
+	// Copying keeps the flag; moving into an income group clears it.
+	side := id(l.CreateBudget(ctx, "Side"))
+	if _, err := l.CopyCategories(ctx, ledger.DefaultBudget, side, []string{vacation}); err != nil {
+		t.Fatal(err)
+	}
+	if groups, _ := l.CategoryGroups(ctx, side); len(groups) != 1 || !groups[0].Categories[0].Savings {
+		t.Fatalf("copy: %+v", groups)
+	}
+	if err := l.UpdateCategory(ctx, vacation, "Vacation", income, false, true); err != nil {
+		t.Fatal(err)
+	}
+	if c, _ := l.Category(ctx, vacation); c.Savings || c.GroupID != income {
+		t.Fatalf("moved into income: %+v", c)
 	}
 }
 
@@ -242,7 +285,7 @@ func TestTwoBudgets(t *testing.T) {
 		t.Fatalf("Side's combined view: %d rows, total %d, %v", n, total, err)
 	}
 	// Copying categories and moving them stays inside a budget.
-	if err := l.UpdateCategory(ctx, sideFood, "Groceries", mustGroup(t, l, ledger.DefaultBudget, "Food"), false); err == nil || !strings.Contains(err.Error(), "another budget") {
+	if err := l.UpdateCategory(ctx, sideFood, "Groceries", mustGroup(t, l, ledger.DefaultBudget, "Food"), false, false); err == nil || !strings.Contains(err.Error(), "another budget") {
 		t.Fatalf("moving a category to another budget's group: %v", err)
 	}
 	if _, err := l.ResolveCategory(ctx, side, homeFood); !errors.Is(err, ledger.ErrNotFound) {

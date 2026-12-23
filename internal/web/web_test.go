@@ -342,6 +342,16 @@ func TestCategoriesAndPayeesInline(t *testing.T) {
 	if c, _ := ts.l.Category(ctx, groc); rec.Code != http.StatusOK || !c.Hidden {
 		t.Fatalf("hide: %d %+v", rec.Code, c)
 	}
+	rec = ts.post(t, "/categories/"+groc, url.Values{"name": {"Food shopping"}, "group_id": {g}, "hidden": {"1"}, "savings": {"1"}})
+	if c, _ := ts.l.Category(ctx, groc); rec.Code != http.StatusOK || !c.Savings || !strings.Contains(rec.Body.String(), "Hidden, savings") {
+		t.Fatalf("savings: %d %+v", rec.Code, c)
+	}
+	// Income categories have no Savings box.
+	income, _ := ts.l.CreateCategoryGroup(ctx, ledger.DefaultBudget, "Income", true)
+	ts.l.CreateCategory(ctx, income, "Salary")
+	if body := getAs(ts, ts.cookie, "/categories").Body.String(); strings.Count(body, `name="savings"`) != 2 {
+		t.Fatalf("savings boxes: %d, want one per expense category", strings.Count(body, `name="savings"`))
+	}
 	rec = ts.post(t, "/categories/"+groc+"/delete", nil)
 	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "hide it instead") {
 		t.Fatalf("delete used category: %d", rec.Code)

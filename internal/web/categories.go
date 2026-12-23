@@ -72,7 +72,7 @@ func (s *Server) createCategory(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) updateCategory(w http.ResponseWriter, r *http.Request) {
-	err := s.ledger.UpdateCategory(r.Context(), chi.URLParam(r, "id"), r.FormValue("name"), r.FormValue("group_id"), r.FormValue("hidden") != "")
+	err := s.ledger.UpdateCategory(r.Context(), chi.URLParam(r, "id"), r.FormValue("name"), r.FormValue("group_id"), r.FormValue("hidden") != "", r.FormValue("savings") != "")
 	s.categoriesChanged(w, r, err)
 }
 

@@ -24,6 +24,7 @@ type Category struct {
 	GroupName string
 	Name      string
 	Hidden    bool
+	Savings   bool // counts as saved, not spent, on the Statistics page
 }
 
 // CategoryGroups returns a budget's expense groups then its income groups, each with
@@ -56,7 +57,7 @@ func groupsOf(ctx context.Context, q *gen.Queries, budgetID string) ([]CategoryG
 			continue
 		}
 		out[i].Categories = append(out[i].Categories, Category{
-			ID: c.ID, GroupID: c.GroupID, GroupName: c.GroupName, Name: c.Name, Hidden: c.Hidden == 1,
+			ID: c.ID, GroupID: c.GroupID, GroupName: c.GroupName, Name: c.Name, Hidden: c.Hidden == 1, Savings: c.Savings == 1,
 		})
 	}
 	return out, nil
@@ -93,7 +94,7 @@ func (l *Ledger) Category(ctx context.Context, id string) (Category, error) {
 	if err != nil {
 		return Category{}, notFound(err)
 	}
-	return Category{ID: c.ID, GroupID: c.GroupID, Name: c.Name, Hidden: c.Hidden == 1}, nil
+	return Category{ID: c.ID, GroupID: c.GroupID, Name: c.Name, Hidden: c.Hidden == 1, Savings: c.Savings == 1}, nil
 }
 
 // AmbiguousCategoryError lists the categories that share the requested name.
@@ -216,7 +217,9 @@ func (l *Ledger) CreateCategory(ctx context.Context, groupID, name string) (stri
 	return id, err
 }
 
-func (l *Ledger) UpdateCategory(ctx context.Context, id, name, groupID string, hidden bool) error {
+// UpdateCategory saves a category. Income categories can't be savings, so moving one
+// into an income group clears the flag.
+func (l *Ledger) UpdateCategory(ctx context.Context, id, name, groupID string, hidden, savings bool) error {
 	name, err := cleanName("name", name)
 	if err != nil {
 		return err
@@ -234,7 +237,9 @@ func (l *Ledger) UpdateCategory(ctx context.Context, id, name, groupID string, h
 	} else if old.BudgetID != g.BudgetID {
 		return invalid("group", "that group is in another budget")
 	}
-	err = l.q().UpdateCategory(ctx, gen.UpdateCategoryParams{Name: name, GroupID: groupID, Hidden: boolInt(hidden), ID: id})
+	err = l.q().UpdateCategory(ctx, gen.UpdateCategoryParams{
+		Name: name, GroupID: groupID, Hidden: boolInt(hidden), Savings: boolInt(savings && !g.IsIncome), ID: id,
+	})
 	if isUniqueViolation(err) {
 		return invalid("name", "%q already exists in that group", name)
 	}
