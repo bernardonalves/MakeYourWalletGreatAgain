@@ -7,8 +7,7 @@ import (
 	"mwga/internal/ledger"
 )
 
-// BudgetPicker switches the budget the Budget, Statistics and Categories pages show,
-// for this browser. It shows only when there are two or more open budgets; each
+// BudgetPicker switches the budget every page shows, for this browser. It shows only when there are two or more open budgets; each
 // button posts the choice and comes back to back.
 templ BudgetPicker(current ledger.Budget, budgets []ledger.Budget, back string) {
 	if len(budgets) > 1 {

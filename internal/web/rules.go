@@ -42,12 +42,16 @@ func (s *Server) ruleList(r *http.Request, lists []views.RuleList) (views.RuleLi
 	return views.RuleList{ID: b.ID, Name: b.Name}, err
 }
 
-// rules is Settings > Rules, for every user: one list's rules.
+// rules is Settings > Rules, for every user: one list's rules. Opening a budget's
+// list picks that budget for the other pages too; Off budget leaves it.
 func (s *Server) rules(w http.ResponseWriter, r *http.Request) {
 	p, err := s.rulesPage(r)
 	if err != nil {
 		s.fail(w, r, err)
 		return
+	}
+	if r.FormValue("list") != "" && p.List.ID != ledger.OffBudget {
+		s.rememberBudget(w, ledger.Budget{ID: p.List.ID})
 	}
 	s.render(w, r, http.StatusOK, views.Rules(p))
 }

@@ -128,6 +128,29 @@ func TestBudgetsPages(t *testing.T) {
 		t.Fatalf("statistics: %s", b)
 	}
 
+	// Opening a budget's Rules list or Combined view picks it for every page; Off
+	// budget and a view that names no budget leave the pick as it is.
+	picks := func(path string) string {
+		t.Helper()
+		for _, c := range ts.do(t, httptest.NewRequest(http.MethodGet, path, nil)).Result().Cookies() {
+			if c.Name == budgetCookie {
+				return c.Value
+			}
+		}
+		return ""
+	}
+	for path, want := range map[string]string{
+		"/rules?list=" + side: side, "/accounts/on-budget?budget=" + side: side,
+		"/rules?list=off": "", "/rules": "", "/accounts/on-budget": "",
+	} {
+		if got := picks(path); got != want {
+			t.Errorf("%s picks %q, want %q", path, got, want)
+		}
+	}
+	if b := get("/rules", side); !strings.Contains(b, `href="/rules?list=`+side+`" aria-current="page"`) {
+		t.Fatalf("Rules doesn't open on the picked budget: %s", b)
+	}
+
 	// The sidebar has a section per budget, each with its combined view.
 	b = get("/accounts/on-budget?budget="+side, "")
 	for _, want := range []string{"<h3>Default</h3>", "<h3>Side</h3>", `href="/accounts/on-budget?budget=default"`, `href="/accounts/on-budget?budget=` + side + `" class="flex items-center gap-2 rounded-md px-3 py-2 bg-navy-800`} {

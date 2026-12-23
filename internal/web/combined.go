@@ -15,13 +15,17 @@ import (
 
 // combined is the combined view: every on-budget account's transactions, filtered by
 // repeated ?who=, ?group= and ?category= parameters. A filter change answers with
-// only the list; the back button's full-page request gets the whole page.
+// only the list; the back button's full-page request gets the whole page. Opening a
+// budget's view picks that budget for the other pages too.
 func (s *Server) combined(w http.ResponseWriter, r *http.Request) {
 	page, _ := strconv.Atoi(r.URL.Query().Get("page"))
 	p, err := s.combinedPage(r, r.URL.Query(), page)
 	if err != nil {
 		s.serverError(w, r, err)
 		return
+	}
+	if r.URL.Query().Get("budget") != "" {
+		s.rememberBudget(w, p.Budget)
 	}
 	if partial(r) {
 		s.render(w, r, http.StatusOK, views.CombinedFiltered(p))

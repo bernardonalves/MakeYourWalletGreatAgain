@@ -12,8 +12,8 @@ import (
 	"mwga/internal/web/views"
 )
 
-// budgetCookie remembers, per browser, which budget the Budget, Statistics and
-// Categories pages show.
+// budgetCookie remembers, per browser, the budget last picked on any page: the one
+// the Budget, Statistics, Categories and Rules pages and the Combined view show.
 const budgetCookie = "mwga_budget"
 
 // currentBudget is the budget those pages show: the one picked in this browser, or
@@ -60,20 +60,29 @@ func (s *Server) budgetFor(r *http.Request, categoryID string) (ledger.Budget, [
 // pickBudget is the selector: it remembers the budget picked and goes back to the
 // page it was on.
 func (s *Server) pickBudget(w http.ResponseWriter, r *http.Request) {
-	id := r.FormValue("budget")
-	if b, err := s.ledger.Budget(r.Context(), id); err != nil || b.Closed {
+	b, err := s.ledger.Budget(r.Context(), r.FormValue("budget"))
+	if err != nil || b.Closed {
 		s.fail(w, r, ledger.ErrNotFound)
 		return
 	}
-	http.SetCookie(w, &http.Cookie{
-		Name: budgetCookie, Value: id, Path: "/", MaxAge: 365 * 24 * 60 * 60,
-		HttpOnly: true, Secure: !s.Dev, SameSite: http.SameSiteLaxMode,
-	})
+	s.rememberBudget(w, b)
 	back := r.FormValue("back")
 	if !strings.HasPrefix(back, "/") || strings.HasPrefix(back, "//") {
 		back = "/budget"
 	}
 	http.Redirect(w, r, back, http.StatusSeeOther)
+}
+
+// rememberBudget makes b the budget this browser's pages show, from the next request
+// on. A closed budget is not remembered.
+func (s *Server) rememberBudget(w http.ResponseWriter, b ledger.Budget) {
+	if b.Closed {
+		return
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name: budgetCookie, Value: b.ID, Path: "/", MaxAge: 365 * 24 * 60 * 60,
+		HttpOnly: true, Secure: !s.Dev, SameSite: http.SameSiteLaxMode,
+	})
 }
 
 // budgets is Settings > Budgets, for the admin.
