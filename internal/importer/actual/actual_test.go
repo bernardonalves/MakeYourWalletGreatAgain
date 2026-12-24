@@ -318,3 +318,33 @@ func accountID(l *ledger.Ledger, name string) (string, error) {
 	a, err := l.ResolveAccount(context.Background(), name)
 	return a.ID, err
 }
+
+// Ids go into the pages' URLs as they are, so an export with an id that isn't made
+// of letters, digits, '-' and '_' is refused, and nothing is written.
+func TestImportRefusesUnsafeIDs(t *testing.T) {
+	bad := "../people/2/deactivate?x="
+	for kind, data := range map[string]string{
+		"account":        `INSERT INTO accounts VALUES ('` + bad + `', 'Vacation', 0, 0, 1, 0);`,
+		"category group": `INSERT INTO category_groups VALUES ('` + bad + `', 'Trips', 0, 1, 0, 0);`,
+		"category": `INSERT INTO category_groups VALUES ('trips', 'Trips', 0, 1, 0, 0);
+			INSERT INTO categories VALUES ('` + bad + `', 'Flights', 0, 'trips', 1, 0, 0);`,
+		"payee": `INSERT INTO accounts VALUES ('vac', 'Vacation', 0, 0, 1, 0);
+			INSERT INTO payees VALUES ('` + bad + `', 'Airline', NULL, 0, NULL);
+			INSERT INTO payee_mapping VALUES ('` + bad + `', '` + bad + `');
+			INSERT INTO transactions (id, acct, amount, description, date, sort_order) VALUES ('t1', 'vac', -100, '` + bad + `', 20261201, 1);`,
+		"transaction": `INSERT INTO accounts VALUES ('vac', 'Vacation', 0, 0, 1, 0);
+			INSERT INTO transactions (id, acct, amount, date, sort_order) VALUES ('` + bad + `', 'vac', -100, 20261201, 1);`,
+	} {
+		dst := db.OpenTest(t)
+		_, err := Import(context.Background(), dst, actualtest.Export(t, data))
+		var refused *Refusal
+		if !errors.As(err, &refused) || !strings.Contains(err.Error(), "a "+kind+" id") && !strings.Contains(err.Error(), "an "+kind+" id") {
+			t.Errorf("%s: got %v, want a refusal naming it", kind, err)
+		}
+		var n int
+		dst.QueryRow(`SELECT (SELECT COUNT(*) FROM accounts) + (SELECT COUNT(*) FROM category_groups) + (SELECT COUNT(*) FROM payees)`).Scan(&n)
+		if n != 0 {
+			t.Errorf("%s: a refused import left %d rows", kind, n)
+		}
+	}
+}

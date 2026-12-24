@@ -548,3 +548,43 @@ func TestTransactionIDsAreURLSafe(t *testing.T) {
 		t.Errorf("update: got %v", err)
 	}
 }
+
+// An Actual import writes the export's own ids for accounts, category groups,
+// categories and payees, and they go into URL paths unescaped like a transaction's,
+// so the database holds them to the same characters.
+func TestImportedIDsAreURLSafe(t *testing.T) {
+	conn := OpenTest(t)
+	ctx := context.Background()
+	for _, q := range []string{
+		`INSERT INTO accounts (id, name, budget_id, sort_order) VALUES ('a', 'Checking', 'default', 1)`,
+		`INSERT INTO category_groups (id, budget_id, name, sort_order) VALUES ('g', 'default', 'Food', 1)`,
+		`INSERT INTO categories (id, group_id, name, sort_order) VALUES ('019b4a2e-7c1d-7e3f-9a4b-5c6d7e8f9a0b', 'g', 'Groceries', 1)`,
+		`INSERT INTO payees (id, name) VALUES ('a_B-9', 'Shop')`,
+	} {
+		if _, err := conn.ExecContext(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, id := range []string{"", "../people/2/deactivate?x=", "a/b", "a b", `a"b`, "a.b", strings.Repeat("a", 65)} {
+		for table, q := range map[string]string{
+			"accounts":        `INSERT INTO accounts (id, name, budget_id, sort_order) VALUES (?, 'Savings', 'default', 2)`,
+			"category_groups": `INSERT INTO category_groups (id, budget_id, name, sort_order) VALUES (?, 'default', 'Home', 2)`,
+			"categories":      `INSERT INTO categories (id, group_id, name, sort_order) VALUES (?, 'g', 'Rent', 2)`,
+			"payees":          `INSERT INTO payees (id, name) VALUES (?, 'Landlord')`,
+		} {
+			if _, err := conn.ExecContext(ctx, q, id); err == nil || !strings.Contains(err.Error(), "ids are letters, digits") {
+				t.Errorf("%s %q: got %v", table, id, err)
+			}
+		}
+	}
+	for _, q := range []string{
+		`UPDATE accounts SET id = 'a/b' WHERE id = 'a'`,
+		`UPDATE category_groups SET id = 'a/b' WHERE id = 'g'`,
+		`UPDATE categories SET id = 'a/b' WHERE group_id = 'g'`,
+		`UPDATE payees SET id = 'a/b' WHERE name = 'Shop'`,
+	} {
+		if _, err := conn.ExecContext(ctx, q); err == nil || !strings.Contains(err.Error(), "ids are letters, digits") {
+			t.Errorf("%s: got %v", q, err)
+		}
+	}
+}

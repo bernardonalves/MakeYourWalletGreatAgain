@@ -508,7 +508,56 @@ func load(ctx context.Context, src *sql.DB, r *Report) (dataset, error) {
 	}
 	r.Accounts, r.Groups, r.Categories, r.Payees, r.Transactions =
 		len(d.accounts), len(d.groups), len(d.categories), len(d.payees), len(d.txns)
-	return d, nil
+	return d, d.checkIDs()
+}
+
+// checkIDs refuses an export with an id mwga can't keep. The ids of the rows it
+// writes go into the pages' URLs as they are, so they must be letters, digits, '-'
+// and '_', at most 64: Actual's own ids, which are UUIDs, always are. The database
+// refuses any other id too (migrations 00014 and 00015).
+func (d dataset) checkIDs() error {
+	check := func(kind, id string) error {
+		if !urlSafeID(id) {
+			return fmt.Errorf("%s id in the export isn't one Actual makes (letters, digits, '-' and '_'): %.40q", kind, id)
+		}
+		return nil
+	}
+	for _, a := range d.accounts {
+		if err := check("an account", a.id); err != nil {
+			return err
+		}
+	}
+	for _, g := range d.groups {
+		if err := check("a category group", g.id); err != nil {
+			return err
+		}
+	}
+	for _, c := range d.categories {
+		if err := check("a category", c.id); err != nil {
+			return err
+		}
+	}
+	for _, p := range d.payees {
+		if err := check("a payee", p.id); err != nil {
+			return err
+		}
+	}
+	for _, t := range d.txns {
+		if err := check("a transaction", t.id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func urlSafeID(id string) bool {
+	if id == "" || len(id) > 64 {
+		return false
+	}
+	ok := func(c rune) bool {
+		return c >= '0' && c <= '9' || c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c == '-' || c == '_'
+	}
+	return !strings.ContainsFunc(id, func(c rune) bool { return !ok(c) })
 }
 
 // write puts on-budget accounts and every group in budgetID; off-budget accounts
