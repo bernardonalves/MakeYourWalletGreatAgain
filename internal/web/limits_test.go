@@ -141,3 +141,37 @@ func TestSecurityHeaders(t *testing.T) {
 		t.Fatalf("dev mode: %d, HSTS %q", rec.Code, got)
 	}
 }
+
+// The session cookie has the __Host- prefix outside dev mode: Secure, Path=/ and no
+// Domain, so a sibling subdomain can't set or overwrite it. Dev mode, on plain http,
+// keeps the plain name.
+func TestSessionCookieName(t *testing.T) {
+	ts := newTestServer(t)
+	if ts.cookie.Name != "__Host-mwga_session" || !ts.cookie.Secure || ts.cookie.Path != "/" || ts.cookie.Domain != "" {
+		t.Fatalf("session cookie: %+v", ts.cookie)
+	}
+	if rec := getAs(ts, ts.cookie, "/accounts"); rec.Code != http.StatusOK {
+		t.Fatalf("with the __Host- cookie: %d", rec.Code)
+	}
+	old := &http.Cookie{Name: "mwga_session", Value: ts.cookie.Value}
+	if rec := getAs(ts, old, "/accounts"); rec.Code != http.StatusSeeOther {
+		t.Fatalf("the old name still signs in: %d", rec.Code)
+	}
+	logout := httptest.NewRequest(http.MethodPost, "/logout", nil)
+	logout.AddCookie(ts.cookie)
+	rec := httptest.NewRecorder()
+	ts.h.ServeHTTP(rec, logout)
+	if c := rec.Result().Cookies(); len(c) != 1 || c[0].Name != "__Host-mwga_session" || c[0].MaxAge >= 0 {
+		t.Fatalf("logout clears: %+v", c)
+	}
+
+	dev := New(ts.l, ts.a, ts.b, nil)
+	dev.Dev = true
+	rec = httptest.NewRecorder()
+	login := httptest.NewRequest(http.MethodPost, "/login", strings.NewReader(url.Values{"username": {"me"}, "password": {"correct horse"}}.Encode()))
+	login.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	dev.Handler().ServeHTTP(rec, login)
+	if c := rec.Result().Cookies(); rec.Code != http.StatusSeeOther || len(c) != 1 || c[0].Name != "mwga_session" || c[0].Secure {
+		t.Fatalf("dev login: %d %+v", rec.Code, c)
+	}
+}

@@ -87,7 +87,7 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 	if next := r.FormValue("new"); next != r.FormValue("confirm") {
 		msg = "The new passwords don't match."
 	} else {
-		session, _ := r.Cookie(sessionCookie) // the session middleware already required it
+		session, _ := r.Cookie(s.sessionCookieName()) // the session middleware already required it
 		err := s.auth.ChangePassword(r.Context(), u.ID, session.Value, r.FormValue("current"), next)
 		switch {
 		case errors.Is(err, auth.ErrWrongPassword):

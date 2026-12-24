@@ -26,7 +26,12 @@ import (
 )
 
 const (
-	sessionCookie = "mwga_session"
+	// sessionCookie has the __Host- prefix: browsers take it only Secure, for Path=/
+	// and with no Domain, so a sibling subdomain can't set or overwrite it. Dev mode
+	// serves plain http, where a Secure cookie isn't kept, so it uses devSessionCookie.
+	sessionCookie    = "__Host-mwga_session"
+	devSessionCookie = "mwga_session"
+
 	themeCookie   = "mwga_theme"
 	privacyCookie = "mwga_privacy"
 	cardsCookie   = "mwga_cards"
@@ -245,9 +250,16 @@ func audit(r *http.Request, level slog.Level, msg string, args ...any) {
 	slog.Log(r.Context(), level, msg, args...)
 }
 
+func (s *Server) sessionCookieName() string {
+	if s.Dev {
+		return devSessionCookie
+	}
+	return sessionCookie
+}
+
 func (s *Server) requireLogin(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		c, err := r.Cookie(sessionCookie)
+		c, err := r.Cookie(s.sessionCookieName())
 		if err == nil {
 			u, err := s.auth.SessionUser(r.Context(), c.Value)
 			if err == nil {
@@ -301,7 +313,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	}
 	audit(r, slog.LevelInfo, "login", "user.name", name)
 	http.SetCookie(w, &http.Cookie{
-		Name: sessionCookie, Value: token, Path: "/", Expires: expires,
+		Name: s.sessionCookieName(), Value: token, Path: "/", Expires: expires,
 		HttpOnly: true, Secure: !s.Dev, SameSite: http.SameSiteLaxMode,
 	})
 	http.Redirect(w, r, "/", http.StatusSeeOther)
@@ -338,14 +350,14 @@ func (s *Server) savePreferences(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
-	if c, err := r.Cookie(sessionCookie); err == nil {
+	if c, err := r.Cookie(s.sessionCookieName()); err == nil {
 		if err := s.auth.Logout(r.Context(), c.Value); err != nil {
 			s.serverError(w, r, err)
 			return
 		}
 	}
 	http.SetCookie(w, &http.Cookie{
-		Name: sessionCookie, Path: "/", Expires: time.Unix(0, 0), MaxAge: -1,
+		Name: s.sessionCookieName(), Path: "/", Expires: time.Unix(0, 0), MaxAge: -1,
 		HttpOnly: true, Secure: !s.Dev, SameSite: http.SameSiteLaxMode,
 	})
 	http.Redirect(w, r, "/login", http.StatusSeeOther)

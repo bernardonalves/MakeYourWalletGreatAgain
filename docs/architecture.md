@@ -105,7 +105,7 @@ The migrations in `internal/db/migrations` are the schema. The invariants worth 
 - The CSP is `default-src 'self'`: all JavaScript lives in `static/app.js`, with no inline scripts or styles.
 - `Server.securityHeaders` sets the CSP, `nosniff`, `Referrer-Policy: same-origin` and, outside dev mode, `Strict-Transport-Security: max-age=31536000` on every response: pages, API JSON, redirects and files.
 - Go's `http.CrossOriginProtection` guards every non-API route.
-- Session cookies are `HttpOnly`, `SameSite=Lax`, and `Secure` unless `MWGA_DEV=1`.
+- The session cookie is `__Host-mwga_session`, `HttpOnly`, `SameSite=Lax`, `Secure`, `Path=/` and without a `Domain`, so a sibling subdomain can't set or overwrite it; with `MWGA_DEV=1`, on plain http, it is `mwga_session` and not `Secure`.
 - The API accepts only bearer tokens, never the session cookie.
 - Every request body is capped at 1 MB (`limitBody`), and at 64 MB on routes ending in `/import`, whose handlers set tighter limits of their own (10 MB for a CSV); an Actual export's `db.sqlite` may unpack to at most 1 GB (`actual.maxExportDB`). The server's `ReadTimeout` is 5 minutes and its `IdleTimeout` 2 minutes (decision 43).
 - Login allows 5 failures in a row per username (`auth.throttle`), known or not and in any letter case; then the username waits 1 minute, doubling per further failure up to 1 hour, shown on the login page with 429. At most half the CPUs check passwords for logins at once; beyond that a login gets 503 (decision 44).

@@ -67,7 +67,7 @@ func TestAuth(t *testing.T) {
 	}
 	// A browser session cookie alone must not work.
 	req := httptest.NewRequest("GET", "/accounts", nil)
-	req.AddCookie(&http.Cookie{Name: "mwga_session", Value: "anything"})
+	req.AddCookie(&http.Cookie{Name: "__Host-mwga_session", Value: "anything"})
 	rec := httptest.NewRecorder()
 	x.h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusUnauthorized {
