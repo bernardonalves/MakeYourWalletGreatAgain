@@ -232,20 +232,39 @@ func currentUser(r *http.Request) auth.User {
 	return u
 }
 
+// maxLogValue is how many bytes the audit log keeps of a name or header a request
+// sent: a 1 MB X-Forwarded-For on a failed login would be a 1 MB log line.
+const maxLogValue = 256
+
 // audit logs a security event with who made the request (user.name) and from
 // where. Behind the TLS proxy, network.peer.address is the proxy, and
 // http.request.header.x-forwarded-for is the header as it came, which the client
-// can add to. Never pass it a password or a token.
+// can add to. Never pass it a password or a token. Each text is cut to maxLogValue,
+// or the header to its last maxLogValue, so what a request sends can't make a log line
+// of any size.
 func audit(r *http.Request, level slog.Level, msg string, args ...any) {
 	if u := currentUser(r); u.Username != "" {
 		args = append(args, "user.name", u.Username)
+	}
+	for i, a := range args {
+		if v, ok := a.(string); ok && len(v) > maxLogValue {
+			args[i] = v[:maxLogValue]
+		}
 	}
 	if host, port, err := net.SplitHostPort(r.RemoteAddr); err == nil {
 		p, _ := strconv.Atoi(port)
 		args = append(args, "network.peer.address", host, "network.peer.port", p)
 	}
 	if f := r.Header.Values("X-Forwarded-For"); len(f) > 0 {
-		args = append(args, "http.request.header.x-forwarded-for", f)
+		// The end is kept: the proxy adds the address it saw last.
+		var kept []string
+		for room := maxLogValue; len(f) > 0 && room > 0; f = f[:len(f)-1] {
+			v := f[len(f)-1]
+			v = v[max(0, len(v)-room):]
+			kept = append([]string{v}, kept...)
+			room -= len(v) + 1
+		}
+		args = append(args, "http.request.header.x-forwarded-for", kept)
 	}
 	slog.Log(r.Context(), level, msg, args...)
 }

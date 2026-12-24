@@ -114,3 +114,34 @@ func TestAuditLog(t *testing.T) {
 		t.Log(log)
 	}
 }
+
+// What the audit log takes from a request is cut short, so a huge header or name
+// can't fill the disk one log line at a time.
+func TestAuditLogBounded(t *testing.T) {
+	var buf bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(logs.NewHandler(&buf, slog.LevelInfo, nil)))
+	t.Cleanup(func() { slog.SetDefault(old) })
+
+	ts := newTestServer(t)
+	anon := ts
+	anon.cookie = nil
+	req := httptest.NewRequest(http.MethodPost, "/login", strings.NewReader(url.Values{"username": {"nobody"}, "password": {"typo horse"}}.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	for range 5000 {
+		req.Header.Add("X-Forwarded-For", "")
+	}
+	req.Header.Add("X-Forwarded-For", strings.Repeat("a", 900<<10)+", 203.0.113.7") // the proxy's address comes last
+	if rec := anon.do(t, req); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("login: %d", rec.Code)
+	}
+	if n := buf.Len(); n > 1024 || !strings.Contains(buf.String(), "203.0.113.7") {
+		t.Fatalf("a failed login with a 900 KB X-Forwarded-For logged %d bytes", n)
+	}
+
+	buf.Reset()
+	ts.post(t, "/settings/tokens", url.Values{"name": {strings.Repeat("n", 100<<10)}, "password": {"not it"}})
+	if n := buf.Len(); n > 1024 || !strings.Contains(buf.String(), "api token refused") {
+		t.Fatalf("a refused token with a 100 KB name logged %d bytes", n)
+	}
+}

@@ -34,6 +34,7 @@ func serve(ctx context.Context, conn *sql.DB) error {
 		Addr:              env("MWGA_ADDR", "127.0.0.1:8080"),
 		Handler:           s.Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
+		MaxHeaderBytes:    64 << 10, // Go's default is 1 MB; mwga's requests carry a few cookies
 		// The whole request, body included: room for a 64 MB Actual export over a slow
 		// link, while a client that trickles bytes can't hold a connection for ever.
 		// No WriteTimeout, since it would also cut off a long import while it runs.

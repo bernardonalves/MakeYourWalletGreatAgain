@@ -330,7 +330,7 @@ Each entry records a choice, why it was made, and what it costs. Add one when yo
 
 ## 43. Every request body has a size limit, and every request a read timeout (2026-12-23)
 
-- **Decision:** a middleware on the whole router caps request bodies at 1 MB, or at 64 MB on routes ending in `/import`, whose handlers keep their own limits within that. The server reads a whole request, body included, within 5 minutes (`ReadTimeout`) and drops idle connections after 2 (`IdleTimeout`). There is no `WriteTimeout`.
+- **Decision:** a middleware on the whole router caps request bodies at 1 MB, or at 64 MB on routes ending in `/import`, whose handlers keep their own limits within that. The server reads a whole request, body included, within 5 minutes (`ReadTimeout`) and drops idle connections after 2 (`IdleTimeout`). There is no `WriteTimeout`. A request's headers may take 64 KB (`MaxHeaderBytes`), not Go's default of 1 MB.
 - **Why:**
   - Go parses a `multipart/form-data` body on any `FormValue` call and writes file parts past 32 MB to the temp directory without an upper bound. Only the import handlers had a limit, so a request to `/login`, which needs no session, could fill the disk;
   - without `ReadTimeout`, a client sending a body a few bytes at a time held its connection, and those temp files, for as long as it liked;

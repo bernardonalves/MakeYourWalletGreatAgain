@@ -51,7 +51,8 @@ docker logs mwga 2>&1 | grep -E '"body":"(login|password|api token|user)'
 ```
 
 - **Who:** `user.name` is the user signed in, or the name typed at login, up to 64 bytes, even unknown ones. The user an admin acted on is `mwga.target_user.name` or `mwga.target_user.id`.
-- **Where from:** `network.peer.address` is the TLS proxy's address. `http.request.header.x-forwarded-for` is the header as it came; only its last address, the one your proxy added, can be trusted.
+- **Where from:** `network.peer.address` is the TLS proxy's address. `http.request.header.x-forwarded-for` is the header as it came, cut to its last 256 bytes; only the address your proxy added, the last one, can be trusted.
+- **Cut short:** every name a request sent is cut to its first 256 bytes, and that header to its last 256, so no request can write a log line of any size.
 - **Never logged:** passwords and tokens.
 - **Not logged:** the CLI commands (`create-user`, `create-token`, `rename-user` and the rest), which need a shell on the host.
 
