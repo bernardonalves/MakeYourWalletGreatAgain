@@ -168,7 +168,7 @@ Everything CI downloads is pinned to a version and checked against a checksum or
 
   An annotated tag lists two lines; use the one ending in `^{}`, which is the commit.
 
-- **An image:** the Dockerfile's `golang` base and its `# syntax=docker/dockerfile:1` line, and the SBOM scanner in `release.yml`, are pinned by digest after the tag (decision 49). Change the tag, then take the new index digest:
+- **An image:** the Dockerfile's `golang` base and its `# syntax=docker/dockerfile:1` line, and the BuildKit builder (`driver-opts`) and the SBOM scanner in `release.yml`, are pinned by digest after the tag (decision 49). Change the tag, then take the new index digest:
 
   ```sh
   docker buildx imagetools inspect golang:1.27.6-alpine | sed -n 3p

@@ -412,11 +412,11 @@ Each entry records a choice, why it was made, and what it costs. Add one when yo
 ## 49. Images are pinned by digest, and carry provenance and an SBOM (2026-12-24)
 
 - **Decision:**
-  - the Dockerfile's `golang` base image and its `# syntax=docker/dockerfile:1` frontend, and the SBOM scanner the release uses, are pinned by the digest of their multi-platform index, after the tag;
+  - the Dockerfile's `golang` base image and its `# syntax=docker/dockerfile:1` frontend, and the BuildKit builder and the SBOM scanner the release uses, are pinned by the digest of their multi-platform index, after the tag;
   - `release.yml` adds `provenance: mode=max` and an SBOM (`sbom:` with the pinned `docker/buildkit-syft-scanner`) to the image index, and runs only from `master`;
   - `mirror.yml` reads the repository only (`permissions: contents: read`) and sends `MIRROR_TOKEN` in an `Authorization` header set through `GIT_CONFIG_*` variables, not in the push URL.
 - **Why:**
-  - a tag can be moved to another image, like an action's (decision 46); BuildKit pulls the frontend and the scanner on the release runner;
+  - a tag can be moved to another image, like an action's (decision 46); BuildKit pulls the frontend and the scanner on the release runner, and the builder itself is a privileged container there;
   - provenance says which commit, base image and build arguments made an image, and the SBOM lists the Go modules in it, so a vulnerability report can be checked against a released image;
   - a release from another branch would publish code CI never checked on `master`;
   - a token in a URL can show up in git's messages, and a token on a command line in the process list.
