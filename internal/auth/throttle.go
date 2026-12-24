@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -48,6 +49,13 @@ type throttleKey [sha256.Size]byte
 // any letter case.
 func nameKey(username string) throttleKey {
 	return sha256.Sum256([]byte("name:" + strings.ToLower(strings.TrimSpace(username))))
+}
+
+// idKey files wrong current passwords under the signed-in user, apart from failed
+// logins: someone outside who keeps a username waiting can't keep its owner from
+// changing the password.
+func idKey(userID int64) throttleKey {
+	return sha256.Sum256([]byte("user:" + strconv.FormatInt(userID, 10)))
 }
 
 type failures struct {

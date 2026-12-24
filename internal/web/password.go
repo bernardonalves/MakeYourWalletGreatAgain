@@ -4,7 +4,9 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
+	"time"
 
 	"mwga/internal/auth"
 	"mwga/internal/web/views"
@@ -38,6 +40,11 @@ func (s *Server) createToken(w http.ResponseWriter, r *http.Request) {
 	name := strings.TrimSpace(r.FormValue("name"))
 	token, err := s.auth.CreateAPITokenWithPassword(r.Context(), currentUser(r).ID, r.FormValue("password"), name)
 	p := views.TokensPage{Name: name}
+	if msg, refused := passwordCheckRefused(w, r, err); refused {
+		p.FormError = msg
+		s.renderTokens(w, r, http.StatusTooManyRequests, p, true)
+		return
+	}
 	switch {
 	case err == nil:
 		audit(r, slog.LevelInfo, "api token created", "mwga.api_token.name", name)
@@ -79,6 +86,24 @@ func (s *Server) passwordPage(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, http.StatusOK, views.Password(u.Username, false, ""))
 }
 
+// passwordCheckRefused is the form's message when the current password wasn't
+// checked at all: after too many wrong ones, or with every check slot taken. It sets
+// Retry-After; refused is false for any other outcome.
+func passwordCheckRefused(w http.ResponseWriter, r *http.Request, err error) (msg string, refused bool) {
+	var tooMany *auth.TooManyAttemptsError
+	switch {
+	case errors.As(err, &tooMany):
+		seconds := int((tooMany.RetryAfter + time.Second - 1) / time.Second)
+		audit(r, slog.LevelWarn, "password check refused: too many failures", "mwga.retry_after_seconds", seconds)
+		w.Header().Set("Retry-After", strconv.Itoa(seconds))
+		return "Too many wrong passwords. Try again in " + minutes(tooMany.RetryAfter) + ".", true
+	case errors.Is(err, auth.ErrBusy):
+		w.Header().Set("Retry-After", "5")
+		return "Too many password checks at once. Try again in a moment.", true
+	}
+	return "", false
+}
+
 // changePassword checks the current password and that the new one was typed the
 // same twice; the session making the change stays signed in, the others end.
 func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
@@ -89,6 +114,10 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 	} else {
 		session, _ := r.Cookie(s.sessionCookieName()) // the session middleware already required it
 		err := s.auth.ChangePassword(r.Context(), u.ID, session.Value, r.FormValue("current"), next)
+		if msg, refused := passwordCheckRefused(w, r, err); refused {
+			s.render(w, r, http.StatusTooManyRequests, views.Password(u.Username, false, msg))
+			return
+		}
 		switch {
 		case errors.Is(err, auth.ErrWrongPassword):
 			audit(r, slog.LevelWarn, "password change refused: wrong current password")

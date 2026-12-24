@@ -152,3 +152,50 @@ func TestLoginParallelGuesses(t *testing.T) {
 		t.Fatalf("outcomes: %v", got)
 	}
 }
+
+// The current password asked for again (Change password, a new API token) gets 5
+// wrong tries per user, then waits, apart from failed logins.
+func TestCurrentPasswordWaitsAfterFailures(t *testing.T) {
+	ctx := context.Background()
+	s, now := throttled(t)
+	session, _, _ := s.Login(ctx, "ana", "right password")
+	ana, _ := s.UserByName(ctx, "ana")
+
+	// Failed logins from outside keep the username waiting, not its signed-in owner.
+	for range freeAttempts + 1 {
+		login(s, "ana", "wrong")
+	}
+	retryAfter(t, login(s, "ana", "right password"))
+	if _, err := s.CreateAPITokenWithPassword(ctx, ana.ID, "right password", "phone"); err != nil {
+		t.Fatalf("token while the username waits: %v", err)
+	}
+
+	for i := range freeAttempts {
+		var err error
+		if i%2 == 0 {
+			err = s.ChangePassword(ctx, ana.ID, session, "wrong", "a new password")
+		} else {
+			_, err = s.CreateAPITokenWithPassword(ctx, ana.ID, "wrong", "laptop")
+		}
+		if !errors.Is(err, ErrWrongPassword) {
+			t.Fatalf("wrong password %d: %v", i+1, err)
+		}
+	}
+	if d := retryAfter(t, s.ChangePassword(ctx, ana.ID, session, "right password", "a new password")); d != time.Minute {
+		t.Fatalf("retry after %s, want 1m", d)
+	}
+	_, err := s.CreateAPITokenWithPassword(ctx, ana.ID, "right password", "laptop")
+	retryAfter(t, err)
+
+	*now = now.Add(time.Minute)
+	if err := s.ChangePassword(ctx, ana.ID, session, "right password", "a new password"); err != nil {
+		t.Fatalf("after the wait: %v", err)
+	}
+
+	for range cap(s.throttle.slots) {
+		s.throttle.slots <- struct{}{}
+	}
+	if err := s.ChangePassword(ctx, ana.ID, session, "a new password", "another password"); !errors.Is(err, ErrBusy) {
+		t.Fatalf("with every slot taken: %v", err)
+	}
+}

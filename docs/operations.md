@@ -30,6 +30,8 @@ Once the cause is fixed, press **Add missing interest** in that account's settin
 
 After 5 failed logins in a row, a username waits 1 minute before the next try, then 2, 4 and so on up to 1 hour (decision 44). Devices already signed in and API tokens keep working. To clear every count at once, restart mwga: the counts live in memory.
 
+Change password and Settings > API tokens count wrong current passwords the same way, per signed-in user. Failed logins from outside don't add to that count.
+
 ## Read the log
 
 `mwga serve` writes its log to standard error, so `docker logs mwga` has it: one JSON object a line, in the shape of the OpenTelemetry log data model (decision 48):

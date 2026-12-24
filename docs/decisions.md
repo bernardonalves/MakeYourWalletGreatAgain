@@ -342,7 +342,7 @@ Each entry records a choice, why it was made, and what it costs. Add one when yo
 
 ## 44. Failed logins slow down per username, and password checks share a few slots (2026-12-23)
 
-- **Decision:** a username gets 5 failed logins in a row, then waits 1 minute before the next try, doubling with each further failure up to 1 hour. Every name counts, known or not, matched in any letter case; a success clears the count, and failures are forgotten 15 minutes after the wait ends. Each try counts before its password check. The counts live in server memory (`auth.throttle`). At most half the CPUs (at least one) check passwords for logins at once; a login past that gets 503 at once. There is no limit per IP.
+- **Decision:** a username gets 5 failed logins in a row, then waits 1 minute before the next try, doubling with each further failure up to 1 hour. Every name counts, known or not, matched in any letter case; a success clears the count, and failures are forgotten 15 minutes after the wait ends. Each try counts before its password check. The counts live in server memory (`auth.throttle`). At most half the CPUs (at least one) check passwords for logins at once; a login past that gets 503 at once. There is no limit per IP. The current password asked for again (Change password, a new API token) is counted the same way per signed-in user, apart from failed logins, and takes a slot too (`auth.confirmPassword`).
 - **Why:**
   - online guessing had no bound, and passwords have no minimum length;
   - each try costs a bcrypt check, so a flood of logins could take every CPU;

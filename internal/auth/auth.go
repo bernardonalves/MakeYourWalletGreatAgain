@@ -177,15 +177,36 @@ func (s *Service) Logout(ctx context.Context, token string) error {
 	return s.q.DeleteSession(ctx, hash(token))
 }
 
-// ChangePassword sets a new password once the current one checks out, and signs
-// out the user's other sessions. keep is the token of the session making the change.
-func (s *Service) ChangePassword(ctx context.Context, userID int64, keep, current, next string) error {
-	old, err := s.q.GetUserPasswordHash(ctx, userID)
+// confirmPassword checks the signed-in user's current password, for the changes that
+// ask for it again. It is throttled like a login, so a stolen session gets 5 guesses
+// and then waits: ErrWrongPassword, a TooManyAttemptsError or ErrBusy.
+func (s *Service) confirmPassword(ctx context.Context, userID int64, password string) error {
+	select {
+	case s.throttle.slots <- struct{}{}:
+		defer func() { <-s.throttle.slots }()
+	default:
+		return ErrBusy
+	}
+	stored, err := s.q.GetUserPasswordHash(ctx, userID)
 	if err != nil {
 		return err
 	}
-	if bcrypt.CompareHashAndPassword([]byte(old), []byte(current)) != nil {
+	key := idKey(userID)
+	if err := s.throttle.attempt(key, s.now()); err != nil {
+		return err
+	}
+	if bcrypt.CompareHashAndPassword([]byte(stored), []byte(password)) != nil {
 		return ErrWrongPassword
+	}
+	s.throttle.succeeded(key)
+	return nil
+}
+
+// ChangePassword sets a new password once the current one checks out, and signs
+// out the user's other sessions. keep is the token of the session making the change.
+func (s *Service) ChangePassword(ctx context.Context, userID int64, keep, current, next string) error {
+	if err := s.confirmPassword(ctx, userID, current); err != nil {
+		return err
 	}
 	if err := checkPassword(next); err != nil {
 		return err
@@ -241,12 +262,8 @@ func (s *Service) CreateAPIToken(ctx context.Context, userID int64, name string)
 // password must check out first, since a token outlasts the session and a password
 // change.
 func (s *Service) CreateAPITokenWithPassword(ctx context.Context, userID int64, password, name string) (string, error) {
-	stored, err := s.q.GetUserPasswordHash(ctx, userID)
-	if err != nil {
+	if err := s.confirmPassword(ctx, userID, password); err != nil {
 		return "", err
-	}
-	if bcrypt.CompareHashAndPassword([]byte(stored), []byte(password)) != nil {
-		return "", ErrWrongPassword
 	}
 	return s.CreateAPIToken(ctx, userID, name)
 }

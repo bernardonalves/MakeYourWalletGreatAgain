@@ -83,6 +83,28 @@ func TestLoginThrottled(t *testing.T) {
 	}
 }
 
+// The current password asked for again is throttled too: with a stolen session,
+// the sixth guess waits, on Change password and on a new API token alike.
+func TestCurrentPasswordThrottled(t *testing.T) {
+	ts := newTestServer(t)
+	for i := range 5 {
+		rec := ts.post(t, "/settings/password", url.Values{"current": {"a guess"}, "new": {"new password"}, "confirm": {"new password"}})
+		if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "The current password is wrong.") {
+			t.Fatalf("guess %d: %d", i+1, rec.Code)
+		}
+	}
+	for path, form := range map[string]url.Values{
+		"/settings/password": {"current": {"correct horse"}, "new": {"new password"}, "confirm": {"new password"}},
+		"/settings/tokens":   {"name": {"phone"}, "password": {"correct horse"}},
+	} {
+		rec := ts.post(t, path, form)
+		if rec.Code != http.StatusTooManyRequests || rec.Header().Get("Retry-After") != "60" ||
+			!strings.Contains(rec.Body.String(), "Too many wrong passwords. Try again in 1 minute.") {
+			t.Errorf("%s: %d Retry-After=%q", path, rec.Code, rec.Header().Get("Retry-After"))
+		}
+	}
+}
+
 func TestMinutes(t *testing.T) {
 	for d, want := range map[time.Duration]string{time.Second: "1 minute", time.Minute: "1 minute", 61 * time.Second: "2 minutes", time.Hour: "60 minutes"} {
 		if got := minutes(d); got != want {
