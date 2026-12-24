@@ -139,8 +139,17 @@ func TestRuleListsCardsAndCopies(t *testing.T) {
 	if rec.Code != http.StatusSeeOther || strings.HasPrefix(rec.Header().Get("Location"), "/rules/"+shop) {
 		t.Fatalf("copy: %d %s", rec.Code, rec.Header().Get("Location"))
 	}
-	if b := getAs(ts, ts.cookie, rec.Header().Get("Location")).Body.String(); !strings.Contains(b, "Copied to Off budget, without the card Visa.") || !strings.Contains(b, `name="list" value="off"`) {
+	if b := getAs(ts, ts.cookie, rec.Header().Get("Location")).Body.String(); !strings.Contains(b, "Copied to Off budget, without its card.") || !strings.Contains(b, `name="list" value="off"`) {
 		t.Fatalf("the copy's page: %s", b)
+	}
+	// The notice is made of fixed words and a number, never of text from the link.
+	for _, q := range []string{"?done=applied&n=free+money", "?done=copied&dropped=free+money", "?done=moved&dropped=free+money&dropped=card"} {
+		if b := getAs(ts, ts.cookie, "/rules/"+shop+q).Body.String(); strings.Contains(b, "free money") {
+			t.Errorf("%s: the page shows text from its link", q)
+		}
+	}
+	if b := getAs(ts, ts.cookie, "/rules/"+shop+"?done=applied&n=3").Body.String(); !strings.Contains(b, "Applied to 3 transactions.") {
+		t.Error("applied notice without its count")
 	}
 	rec = ts.post(t, "/rules/"+shop+"/move-to", url.Values{"to": {"off"}})
 	if loc := rec.Header().Get("Location"); rec.Code != http.StatusSeeOther || !strings.HasPrefix(loc, "/rules/"+shop+"?") || !strings.Contains(loc, "done=moved") {

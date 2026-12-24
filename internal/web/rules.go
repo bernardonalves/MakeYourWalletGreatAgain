@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -128,18 +129,25 @@ func (s *Server) editRule(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p, list := views.RulePage{Form: f}, f.List
+	// The notice is made of fixed words and a number, never of text from the link.
 	q := r.URL.Query()
+	var left []string
+	for _, d := range q["dropped"] {
+		if (d == "category" || d == "card") && !slices.Contains(left, "its "+d) {
+			left = append(left, "its "+d)
+		}
+	}
 	without := ""
-	if d := q["dropped"]; len(d) > 0 {
-		without = ", without " + strings.Join(d, " and ") + ". Add what it needs from this list"
+	if len(left) > 0 {
+		without = ", without " + strings.Join(left, " and ") + ". Add what it needs from this list"
 	}
 	switch q.Get("done") {
 	case "saved":
 		p.Notice = "Saved. New transactions get it from now on."
 	case "applied":
 		p.Notice = "Applied to 1 transaction."
-		if n := q.Get("n"); n != "1" {
-			p.Notice = "Applied to " + n + " transactions."
+		if n, _ := strconv.Atoi(q.Get("n")); n != 1 {
+			p.Notice = "Applied to " + strconv.Itoa(n) + " transactions."
 		}
 	case "copied":
 		p.Notice = "Copied to " + list.Name + without + "."
@@ -397,5 +405,14 @@ func (s *Server) sendRule(w http.ResponseWriter, r *http.Request, asCopy bool) {
 		s.fail(w, r, err)
 		return
 	}
-	http.Redirect(w, r, "/rules/"+at+"?"+url.Values{"done": {done}, "dropped": dropped}.Encode(), http.StatusSeeOther)
+	// The rule's page says which kind of action stayed behind, not its name.
+	q := url.Values{"done": {done}}
+	for _, d := range dropped {
+		kind := "category"
+		if strings.HasPrefix(d, "the card ") {
+			kind = "card"
+		}
+		q.Add("dropped", kind)
+	}
+	http.Redirect(w, r, "/rules/"+at+"?"+q.Encode(), http.StatusSeeOther)
 }

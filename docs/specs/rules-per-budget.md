@@ -48,7 +48,7 @@ Out of scope:
   - to Off budget: no categories.
 - **What can't carry over:**
   - **a condition:** refused, naming it ("Side has no category Electricity"), because the copy would match other transactions;
-  - **an action:** dropped, and the notice names it ("Copied to Side, without the card xyz."); refused when no action would be left.
+  - **an action:** dropped, and the notice says which kind ("Copied to Side, without its card."); refused when no action would be left.
 - **Copy** adds a new rule at the end of the target's list. **Move** keeps the rule (same id) and puts it at the end of the target's list. Both open the rule's page in its new list, so you can add what was dropped, such as a card of that list.
 
 ## Existing rules
