@@ -126,7 +126,8 @@ func (s *Service) Login(ctx context.Context, username, password string) (string,
 	default:
 		return "", time.Time{}, ErrBusy
 	}
-	if err := s.throttle.attempt(username, s.now()); err != nil {
+	key := nameKey(username)
+	if err := s.throttle.attempt(key, s.now()); err != nil {
 		return "", time.Time{}, err
 	}
 	u, err := s.q.GetUserByUsername(ctx, strings.TrimSpace(username))
@@ -140,7 +141,7 @@ func (s *Service) Login(ctx context.Context, username, password string) (string,
 	if bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(password)) != nil || u.Active != 1 {
 		return "", time.Time{}, ErrInvalidCredentials
 	}
-	s.throttle.succeeded(username)
+	s.throttle.succeeded(key)
 	now := s.now()
 	if err := s.q.DeleteExpiredSessions(ctx, s.timestamp(now)); err != nil {
 		return "", time.Time{}, err

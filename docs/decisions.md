@@ -353,7 +353,7 @@ Each entry records a choice, why it was made, and what it costs. Add one when yo
   - someone who knows a username can keep it waiting, so it can't sign in on a new device; devices already signed in and API tokens keep working, and restarting mwga clears every count (`docs/operations.md`);
   - a restart also gives a guesser 5 fresh tries;
   - during a flood, real logins can get "Too many logins at once";
-  - memory grows with the names tried in about the last 75 minutes, bounded by how fast the password check slots run.
+  - memory grows with the names tried in about the last 75 minutes, bounded by how fast the password check slots run. A name is kept as a hash, so a 1 MB username costs what a short one does.
 
 ## 45. A transaction id from a client must be a UUID, and the database keeps ids URL-safe (2026-12-23)
 

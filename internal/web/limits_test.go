@@ -7,6 +7,8 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -173,5 +175,26 @@ func TestSessionCookieName(t *testing.T) {
 	dev.Handler().ServeHTTP(rec, login)
 	if c := rec.Result().Cookies(); rec.Code != http.StatusSeeOther || len(c) != 1 || c[0].Name != "mwga_session" || c[0].Secure {
 		t.Fatalf("dev login: %d %+v", rec.Code, c)
+	}
+}
+
+// A failed login is remembered by the throttle, whatever the length of the name
+// typed, for the same few bytes: huge usernames can't fill the server's memory.
+func TestLoginThrottleMemory(t *testing.T) {
+	ts := newTestServer(t)
+	ts.cookie = nil
+	pad := strings.Repeat("a", 900<<10)
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	for i := range 40 {
+		if rec := ts.post(t, "/login", url.Values{"username": {pad + strconv.Itoa(i)}, "password": {"x"}}); rec.Code != http.StatusUnauthorized {
+			t.Fatalf("login %d: %d", i, rec.Code)
+		}
+	}
+	runtime.GC()
+	runtime.ReadMemStats(&after)
+	if kept := (int64(after.HeapAlloc) - int64(before.HeapAlloc)) >> 20; kept > 8 {
+		t.Fatalf("40 failed logins with 900 KB usernames kept %d MiB", kept)
 	}
 }

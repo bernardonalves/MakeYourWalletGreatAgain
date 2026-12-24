@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"runtime"
@@ -33,10 +34,20 @@ var ErrBusy = errors.New("too many logins at once")
 // a restart forgets the counts.
 type throttle struct {
 	mu     sync.Mutex
-	fails  map[string]*failures
+	fails  map[throttleKey]*failures
 	pruned time.Time
 	// slots bounds concurrent bcrypt checks, so a flood of logins can't take every CPU.
 	slots chan struct{}
+}
+
+// throttleKey is a hash of what is counted, so a name of any length, and a typed
+// username can be 1 MB, takes the same few bytes for as long as it is remembered.
+type throttleKey [sha256.Size]byte
+
+// nameKey files failed logins under the username as logins match it: trimmed, in
+// any letter case.
+func nameKey(username string) throttleKey {
+	return sha256.Sum256([]byte("name:" + strings.ToLower(strings.TrimSpace(username))))
 }
 
 type failures struct {
@@ -45,7 +56,7 @@ type failures struct {
 }
 
 func newThrottle() *throttle {
-	return &throttle{fails: map[string]*failures{}, slots: make(chan struct{}, max(1, runtime.NumCPU()/2))}
+	return &throttle{fails: map[throttleKey]*failures{}, slots: make(chan struct{}, max(1, runtime.NumCPU()/2))}
 }
 
 // wait is how long after its last failure a username with n failures waits.
@@ -60,10 +71,9 @@ func wait(n int) time.Duration {
 	return min(d, maxWait)
 }
 
-// attempt counts a login for username as failed until succeeded says otherwise, so
-// parallel guesses can't slip past the count. It refuses while the username waits.
-func (t *throttle) attempt(username string, now time.Time) error {
-	key := strings.ToLower(strings.TrimSpace(username))
+// attempt counts a try for key as failed until succeeded says otherwise, so
+// parallel guesses can't slip past the count. It refuses while the key waits.
+func (t *throttle) attempt(key throttleKey, now time.Time) error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if now.Sub(t.pruned) > time.Minute {
@@ -87,8 +97,8 @@ func (t *throttle) attempt(username string, now time.Time) error {
 	return nil
 }
 
-func (t *throttle) succeeded(username string) {
+func (t *throttle) succeeded(key throttleKey) {
 	t.mu.Lock()
-	delete(t.fails, strings.ToLower(strings.TrimSpace(username)))
+	delete(t.fails, key)
 	t.mu.Unlock()
 }
