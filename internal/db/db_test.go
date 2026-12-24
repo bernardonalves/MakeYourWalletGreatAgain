@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -585,6 +586,49 @@ func TestImportedIDsAreURLSafe(t *testing.T) {
 	} {
 		if _, err := conn.ExecContext(ctx, q); err == nil || !strings.Contains(err.Error(), "ids are letters, digits") {
 			t.Errorf("%s: got %v", q, err)
+		}
+	}
+}
+
+// The database holds password hashes and the household's money, so only its owner
+// can read the file, its write-ahead log and a backup, whatever the umask.
+func TestDatabaseFilesAreOwnerOnly(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	mode := func(name string) fs.FileMode {
+		t.Helper()
+		info, err := os.Stat(filepath.Join(dir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return info.Mode().Perm()
+	}
+
+	// A file from before, readable by everyone, is closed off when it is opened.
+	if err := os.WriteFile(filepath.Join(dir, "old.db"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"new.db", "old.db"} {
+		conn, err := Open(ctx, filepath.Join(dir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer conn.Close()
+		for _, f := range []string{name, name + "-wal"} {
+			if m := mode(f); m != 0o600 {
+				t.Errorf("%s: mode %o, want 600", f, m)
+			}
+		}
+		if name == "new.db" {
+			if err := Backup(ctx, conn, filepath.Join(dir, "backup.db")); err != nil {
+				t.Fatal(err)
+			}
+			if m := mode("backup.db"); m != 0o600 {
+				t.Errorf("backup: mode %o, want 600", m)
+			}
+			if err := Backup(ctx, conn, filepath.Join(dir, "backup.db")); err == nil {
+				t.Error("a backup over an existing file went through")
+			}
 		}
 	}
 }
