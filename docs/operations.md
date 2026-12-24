@@ -166,6 +166,14 @@ Everything CI downloads is pinned to a version and checked against a checksum or
 
   An annotated tag lists two lines; use the one ending in `^{}`, which is the commit.
 
+- **An image:** the Dockerfile's `golang` base and its `# syntax=docker/dockerfile:1` line, and the SBOM scanner in `release.yml`, are pinned by digest after the tag (decision 49). Change the tag, then take the new index digest:
+
+  ```sh
+  docker buildx imagetools inspect golang:1.27.6-alpine | sed -n 3p
+  ```
+
+  Go's version is in four places: `mise.toml`, `go.mod`, the Dockerfile's tag and its digest.
+
 ## Reading CI results
 
 On Gitea, with the `tea` CLI logged in to your Gitea and `<repo>` as `owner/name`:
@@ -199,8 +207,13 @@ The two places number their releases on their own: Gitea's tags never reach GitH
 
 1. For a GitHub release, publish to GitHub first (above): it releases GitHub's `master`, not Gitea's.
 2. Check that CI is green for the commit on `master`. A commit that only changed docs has no CI run of its own; the last code commit's run counts.
-3. Actions tab, **Release**, **Run workflow**, enter the version (`v1.2.3`, one higher than that place's last tag).
-4. Check the result: the release page lists the image, and `docker pull` of it works.
+3. Actions tab, **Release**, **Run workflow** from `master` (any other branch fails at once), enter the version (`v1.2.3`, one higher than that place's last tag).
+4. Check the result: the release page lists the image, and `docker pull` of it works. The image carries its provenance and SBOM:
+
+   ```sh
+   docker buildx imagetools inspect <image>:1.2.3 --format '{{json .Provenance}}' | head -c 300
+   docker buildx imagetools inspect <image>:1.2.3 --format '{{json .SBOM}}' | head -c 300
+   ```
 
 What a Gitea release relies on: the variables and secret in "Gitea: one-time setup", with `REGISTRY_USER`'s team allowed to write the organization's packages. A GitHub release relies only on the workflow's `packages: write` permission.
 

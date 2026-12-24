@@ -7,6 +7,9 @@ name: Mirror
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   mirror:
     if: ${{ github.server_url != 'https://github.com' }}
@@ -30,4 +33,10 @@ jobs:
           if [ -z "$MIRROR_REPO" ] || [ -z "$MIRROR_TOKEN" ]; then
             echo "Set the MIRROR_REPO variable and the MIRROR_TOKEN secret (docs/operations.md)"; exit 1
           fi
-          git push "https://x-access-token:${MIRROR_TOKEN}@github.com/${MIRROR_REPO}.git" HEAD:refs/heads/master
+          # The token goes in a header set through the environment, so it is neither in
+          # the URL git may print nor on a command line other processes can read.
+          auth=$(printf 'x-access-token:%s' "$MIRROR_TOKEN" | base64 | tr -d '\n')
+          echo "::add-mask::$auth"
+          GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader \
+            GIT_CONFIG_VALUE_0="Authorization: basic $auth" \
+            git push "https://github.com/${MIRROR_REPO}.git" HEAD:refs/heads/master

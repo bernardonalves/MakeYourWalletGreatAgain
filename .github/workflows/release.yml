@@ -38,6 +38,9 @@ jobs:
       - name: Check the version and tag, and pick the registry
         id: target
         run: |
+          if [ "$GITHUB_REF" != "refs/heads/master" ]; then
+            echo "Release from master, not $GITHUB_REF"; exit 1
+          fi
           if ! echo "$VERSION" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
             echo "Version must look like v1.2.3, got '$VERSION'"; exit 1
           fi
@@ -81,6 +84,11 @@ jobs:
           context: .
           platforms: linux/amd64,linux/arm64
           push: true
+          # Provenance (how and from what the image was built) and an SBOM (the Go
+          # modules in the binary) go into the image index. The SBOM scanner is an
+          # image too, pinned like the actions.
+          provenance: mode=max
+          sbom: generator=docker/buildkit-syft-scanner:stable-1@sha256:a190379321cf51fba8c284a1834555b55e7bf58d577d574db23370461defc430
           build-args: VERSION=${{ github.event.inputs.version }}
           tags: |
             ${{ steps.target.outputs.image }}:${{ steps.target.outputs.version }}

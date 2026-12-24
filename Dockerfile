@@ -1,8 +1,9 @@
-# syntax=docker/dockerfile:1
+# syntax=docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
 
 # Build on the runner's own platform and cross-compile, so arm64 images need no emulation.
 # Generated code (sqlc, templ) and the CSS are committed, so only the Go toolchain is needed.
-FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine AS build
+# Pinned by digest, the multi-platform index's: a tag can be moved to another image.
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
