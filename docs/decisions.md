@@ -425,3 +425,15 @@ Each entry records a choice, why it was made, and what it costs. Add one when yo
   - Go's version is in four places, the digest among them (`docs/operations.md`, "Bump mise, a tool or an action");
   - provenance in `mode=max` records the git remote of the build: on Gitea, the private host, in an image that stays on that host;
   - each image index holds an attestation manifest (`unknown/unknown`) next to the two platforms.
+
+## 51. The Add page fills its form from the URL (2026-12-25)
+
+- **Decision:**
+  - `GET /transactions/new` takes `id`, `amount`, `payee`, `date` and `cleared=0` in the query, next to `account`, and fills the form with them; anything that doesn't fit falls back to the default;
+  - Add with an id that is already saved says "Already added", with the saved amount and account, instead of "Added".
+- **Why:**
+  - the Android app (its own repository) turns a card payment notification into a link to this page: the server's own form, pickers, validation and rules do the rest, and the phone needs no API token;
+  - the link carries the prompt's id, so tapping it twice, or going Back and adding again, saves one transaction, and says so.
+- **Cost:**
+  - any link can fill the form, though nothing is saved until the user presses Add and the values are in plain view;
+  - a link with the id of another transaction answers "Already added" with that transaction's amount and account, which tells a signed-in user nothing they couldn't already see.

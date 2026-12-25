@@ -2,8 +2,11 @@ package web
 
 import (
 	"net/http"
+	"strings"
+	"time"
 
 	"github.com/a-h/templ"
+	"github.com/google/uuid"
 
 	"mwga/internal/auth"
 	"mwga/internal/ledger"
@@ -11,7 +14,9 @@ import (
 )
 
 // newTransactionPage is the phone's Add tab. The account defaults to ?account=, else
-// the first open on-budget account, else the first open one.
+// the first open on-budget account, else the first open one. The Android app's payment
+// prompts fill the form from the query too: id, amount, payee, date and cleared=0.
+// A value that doesn't fit falls back to the default; Save validates the rest.
 func (s *Server) newTransactionPage(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	accounts, err := s.ledger.Accounts(ctx)
@@ -20,7 +25,8 @@ func (s *Server) newTransactionPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	open := views.OpenAccounts(accounts)
-	account := r.URL.Query().Get("account")
+	q := r.URL.Query()
+	account := q.Get("account")
 	for _, a := range open {
 		if account == "" && a.OnBudget {
 			account = a.ID
@@ -29,8 +35,15 @@ func (s *Server) newTransactionPage(w http.ResponseWriter, r *http.Request) {
 	if account == "" && len(open) > 0 {
 		account = open[0].ID
 	}
-	form := views.TxForm{ID: ledger.NewID(), AccountID: account, Date: s.ledger.Today(), Kind: "expense", Cleared: true,
+	form := views.TxForm{ID: ledger.NewID(), AccountID: account, Date: s.ledger.Today(), Kind: "expense",
+		Amount: q.Get("amount"), Payee: strings.TrimSpace(q.Get("payee")), Cleared: q.Get("cleared") != "0",
 		ForUserID: whoValue(currentUser(r).ID)}
+	if id, err := uuid.Parse(q.Get("id")); err == nil {
+		form.ID = id.String()
+	}
+	if _, err := time.Parse(ledger.DateLayout, q.Get("date")); err == nil {
+		form.Date = q.Get("date")
+	}
 	opts, err := s.formOptions(r, account)
 	if err != nil {
 		s.serverError(w, r, err)
@@ -40,12 +53,21 @@ func (s *Server) newTransactionPage(w http.ResponseWriter, r *http.Request) {
 }
 
 // addTransaction saves and answers with a fresh form for the same account, date and kind.
+// An id that is already saved adds nothing and says so, with what was saved under it.
 func (s *Server) addTransaction(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	form := readTxForm(r)
 	in, err := s.txInput(r, form)
+	var id string
+	created := true
 	if err == nil {
-		_, _, err = s.ledger.CreateTransaction(ctx, in)
+		id, created, err = s.ledger.CreateTransaction(ctx, in)
+	}
+	if err == nil && !created {
+		var t ledger.Transaction
+		if t, err = s.ledger.Transaction(ctx, id); err == nil {
+			in.Amount, in.AccountID = t.Amount, t.AccountID
+		}
 	}
 	page := views.AddPage{Form: form}
 	status := http.StatusOK
@@ -55,12 +77,12 @@ func (s *Server) addTransaction(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, err)
 		return
 	} else {
-		a, err := s.ledger.Account(ctx, form.AccountID)
+		a, err := s.ledger.Account(ctx, in.AccountID)
 		if err != nil {
 			s.serverError(w, r, err)
 			return
 		}
-		page.AddedAmount, page.AddedAccount = in.Amount, a.Name
+		page.AddedAmount, page.AddedAccount, page.AlreadyAdded = in.Amount, a.Name, !created
 		page.Form = views.TxForm{ID: ledger.NewID(), AccountID: form.AccountID, Date: form.Date, Kind: form.Kind, Cleared: true,
 			ForUserID: whoValue(currentUser(r).ID)}
 	}

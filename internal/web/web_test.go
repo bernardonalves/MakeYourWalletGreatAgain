@@ -566,10 +566,11 @@ func TestMobileNavSettingsAndAdd(t *testing.T) {
 	}
 
 	form := url.Values{"id": {ledger.NewID()}, "account_id": {off}, "date": {"2026-12-06"}, "kind": {"income"}, "amount": {"12.34"}}
-	for range 2 {
+	for i, want := range []string{"Added ", "Already added "} {
 		rec := ts.post(t, "/transactions/new", form)
-		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "to Brokerage") || !strings.Contains(rec.Body.String(), `<option value="`+off+`" selected>`) {
-			t.Fatalf("add: %d %s", rec.Code, rec.Body.String())
+		if b := rec.Body.String(); rec.Code != http.StatusOK || !strings.Contains(b, want+`<span class="money">12.34</span> to Brokerage`) ||
+			!strings.Contains(b, `<option value="`+off+`" selected>`) || (i == 0) == strings.Contains(b, "Already") {
+			t.Fatalf("add %d: %d %s", i, rec.Code, b)
 		}
 	}
 	if a, _ := ts.l.Account(ctx, off); a.Balance != 1234 {
@@ -578,6 +579,59 @@ func TestMobileNavSettingsAndAdd(t *testing.T) {
 	rec := ts.post(t, "/transactions/new", url.Values{"id": {ledger.NewID()}, "account_id": {chk}, "date": {"2026-12-06"}, "amount": {"x"}})
 	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "not a valid amount") {
 		t.Fatalf("add error: %d", rec.Code)
+	}
+}
+
+// TestAddPageFillsFromTheURL covers the Android app's payment prompts, which open the Add
+// page with the payment in the query.
+func TestAddPageFillsFromTheURL(t *testing.T) {
+	ts := newTestServer(t)
+	ctx := context.Background()
+	chk, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Checking", BudgetID: ledger.DefaultBudget})
+	page := func(q url.Values) string {
+		t.Helper()
+		rec := ts.do(t, httptest.NewRequest(http.MethodGet, "/transactions/new?"+q.Encode(), nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("add page: %d", rec.Code)
+		}
+		return rec.Body.String()
+	}
+	id := ledger.NewID()
+	body := page(url.Values{"id": {"{" + strings.ToUpper(id) + "}"}, "amount": {"34.62"}, "payee": {" TRADER JOE S "},
+		"date": {"2026-12-20"}, "cleared": {"0"}})
+	for _, want := range []string{`name="id" value="` + id + `"`, `name="amount" value="34.62"`, `name="payee" value="TRADER JOE S"`,
+		`name="date" type="date" value="2026-12-20"`, `<option value="` + chk + `" selected>`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("filled add page lacks %s", want)
+		}
+	}
+	if strings.Contains(body, `name="cleared" value="1" checked`) {
+		t.Error("cleared=0 left Cleared ticked")
+	}
+
+	// Values that don't fit fall back to the defaults.
+	body = page(url.Values{"id": {"x"}, "date": {"20/12/2026"}, "cleared": {"1"}})
+	if strings.Contains(body, `name="id" value="x"`) || !strings.Contains(body, `name="date" type="date" value="`+ts.l.Today()+`"`) ||
+		!strings.Contains(body, `name="cleared" value="1" checked`) || !strings.Contains(body, `name="amount" value=""`) {
+		t.Fatalf("defaults: %s", body)
+	}
+
+	// An id saved before answers with what was saved under it, and adds nothing.
+	first := url.Values{"id": {id}, "account_id": {chk}, "date": {"2026-12-20"}, "kind": {"expense"}, "amount": {"34.62"}, "payee": {"TRADER JOE S"}}
+	if rec := ts.post(t, "/transactions/new", first); !strings.Contains(rec.Body.String(), `Added <span class="money">-34.62</span> to Checking`) {
+		t.Fatalf("first save: %d %s", rec.Code, rec.Body.String())
+	}
+	other, _ := ts.l.CreateAccount(ctx, ledger.NewAccount{Name: "Savings", BudgetID: ledger.DefaultBudget})
+	again := url.Values{"id": {id}, "account_id": {other}, "date": {"2026-12-20"}, "kind": {"expense"}, "amount": {"1"}}
+	rec := ts.post(t, "/transactions/new", again)
+	if b := rec.Body.String(); rec.Code != http.StatusOK || !strings.Contains(b, `Already added <span class="money">-34.62</span> to Checking; nothing changed.`) ||
+		strings.Contains(b, `name="id" value="`+id+`"`) {
+		t.Fatalf("second save: %d %s", rec.Code, b)
+	}
+	for acc, want := range map[string]int64{chk: -3462, other: 0} {
+		if a, _ := ts.l.Account(ctx, acc); a.Balance != want {
+			t.Errorf("%s balance %d, want %d", a.Name, a.Balance, want)
+		}
 	}
 }
 
