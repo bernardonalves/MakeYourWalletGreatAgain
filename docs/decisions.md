@@ -437,3 +437,17 @@ Each entry records a choice, why it was made, and what it costs. Add one when yo
 - **Cost:**
   - any link can fill the form, though nothing is saved until the user presses Add and the values are in plain view;
   - a link with the id of another transaction answers "Already added" with that transaction's amount and account, which tells a signed-in user nothing they couldn't already see.
+
+## 52. The offline page is styled from a cached stylesheet, and Retry reloads the failed address (2026-12-25)
+
+- **Decision:**
+  - the offline page's styles move from an inline `<style>` to `static/offline.css`; the service worker caches both files and answers requests for the stylesheet from its cache;
+  - Retry is `<a href="">`, which loads the address that failed, query included;
+  - the cache is renamed `mwga-v2`, so installed workers update.
+- **Why:**
+  - the `Content-Security-Policy` (`default-src 'self'`) blocks inline styles, so the page showed unstyled; a hash for the inline style would tie the header of every page to one file's bytes;
+  - the Android app's payment prompt opens a filled-in Add page URL (decision 51) and is gone once tapped; a Retry to `/` lost that form;
+  - a browser replaces an installed worker only when `sw.js` changes.
+- **Cost:**
+  - a second cached file, still nothing but the offline page's own: decision 1 holds;
+  - Retry after a failed form post (not an htmx one) loads its address as a GET, so what was typed is lost.

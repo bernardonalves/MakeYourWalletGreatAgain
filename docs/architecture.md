@@ -128,7 +128,7 @@ The migrations in `internal/db/migrations` are the schema. The invariants worth 
 
 **Preferences.** Theme (`light`/`dark`/system), privacy (blur amounts) and the account page's cards panel are per-browser cookies set by `POST /preferences`. The server renders them as classes on `<html>`. `app.css` defines a `dark` variant that follows the system unless `<html>` says otherwise, a `privacy` variant and a `cards-open` variant. Every displayed amount is wrapped in `class="money"` so privacy mode can blur it.
 
-**Static files** are embedded and served at `/static/<name>?v=<hash>` with immutable caching. The service worker and manifest are at the root. The service worker caches only `offline.html`: the app is online-only and never queues writes.
+**Static files** are embedded and served at `/static/<name>?v=<hash>` with immutable caching. The service worker and manifest are at the root. The service worker caches only the offline page (`offline.html`) and its stylesheet (`offline.css`, answered from the cache, since the server may be what's down), and shows the page when a navigation fails, under the failed address: its Retry (`href=""`) loads that address again, query included ([spec](specs/offline-page.md)). The app is online-only and never queues writes. A change to what the worker caches renames its cache (`mwga-v2`), so installed workers update and drop the old one.
 
 **Styling.** Tailwind 4 with a `navy` palette built around `#1F2638` (`internal/web/app.css`). Primary buttons, links, progress bars and checkboxes are navy; red and green mean money out and in.
 
