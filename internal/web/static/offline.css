@@ -1,0 +1,3 @@
+body { margin: 0; min-height: 100vh; display: grid; place-items: center; font: 17px -apple-system, system-ui, sans-serif; background: #f6f7fa; color: #1f2638; text-align: center; }
+@media (prefers-color-scheme: dark) { body { background: #151926; color: #f6f7fa; } }
+a { display: inline-block; margin-top: 1rem; padding: .75rem 1.5rem; border-radius: .5rem; background: #1f2638; color: #fff; text-decoration: none; }

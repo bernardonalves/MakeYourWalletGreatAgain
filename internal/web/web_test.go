@@ -203,6 +203,33 @@ func TestPagesRender(t *testing.T) {
 	}
 }
 
+// TestOfflinePage covers the page the service worker shows when mwga can't be reached:
+// styled from the same origin (the CSP blocks inline styles), and Retry reloads the failed address.
+func TestOfflinePage(t *testing.T) {
+	ts := newTestServer(t)
+	body := func(path string, want ...string) string {
+		t.Helper()
+		rec := ts.do(t, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET %s: %d", path, rec.Code)
+		}
+		b := rec.Body.String()
+		for _, w := range want {
+			if !strings.Contains(b, w) {
+				t.Errorf("GET %s lacks %s", path, w)
+			}
+		}
+		return rec.Header().Get("Content-Type") + "\n" + b
+	}
+	if b := body("/static/offline.css", "prefers-color-scheme: dark"); !strings.HasPrefix(b, "text/css") {
+		t.Errorf("offline.css content type: %s", strings.SplitN(b, "\n", 2)[0])
+	}
+	if b := body("/static/offline.html", `href="/static/offline.css"`, `<a href="">Retry</a>`); strings.Contains(b, "<style") {
+		t.Error("offline.html still has an inline style, which the CSP blocks")
+	}
+	body("/sw.js", `"/static/offline.css"`, `"mwga-v2"`)
+}
+
 func TestBudgetPages(t *testing.T) {
 	ts := newTestServer(t)
 	ctx := context.Background()
